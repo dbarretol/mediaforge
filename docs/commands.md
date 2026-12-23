@@ -1,0 +1,198 @@
+# Commands
+
+Everything that `mediaforge` does from the command line, with all its options. The
+[README](../README.md) has the overview and how to install it.
+
+- [mux](#mux-put-an-audio-track-into-a-video): put an audio track into a video
+- [split](#split-cut-a-video-into-parts): cut a video into parts
+- [sheet and snapshots](#sheet-and-snapshots): contact sheets and single pictures
+- [Many files at once](#many-files-at-once)
+- [transcribe](#transcribe-speech-to-markdown): speech to Markdown and subtitles
+- [archive and lookup](#archive-and-lookup-keep-the-essence-of-a-heavy-video): keep the essence of
+  a heavy video, and recognise it later
+
+`uv run mediaforge COMMAND --help` lists the options of each one.
+
+## mux: put an audio track into a video
+
+```bash
+uv run mediaforge mux talk.mp4 voice.m4a                  # writes talk_mux.mp4
+uv run mediaforge mux talk.mp4 voice.m4a --add            # keep the old audio as well
+uv run mediaforge mux talk.mp4 voice.m4a -o result.mkv
+```
+
+The picture is always copied, without loss. So is the audio when the container can hold it;
+otherwise nothing is written, and you choose between an `.mkv` result and `--encode-audio`.
+
+| Option | What it does |
+|---|---|
+| `--offset TIME` | Delay the new audio: `600ms`, `0.6`, `1:30`. Negative to make it start earlier |
+| `--test TIME` | Write only the start, as `talk_test.mp4`, to check the offset |
+| `--add` | Add the audio as a second track instead of replacing the first |
+| `--shortest` | End when the video or the new audio ends. Without it, nothing is cut |
+| `--encode-audio` | Convert the new audio to AAC (Opus in `.webm`) |
+| `--overwrite` | Replace the result if it exists |
+| `--dry-run` | Show the plan and the FFmpeg command |
+
+To find the right offset:
+
+```bash
+uv run mediaforge mux talk.mp4 voice.m4a --offset 600ms --test 2:00 --overwrite
+```
+
+If the sound comes **before** the picture, raise the offset; if it comes **after**, lower it.
+
+Copied audio can only start at the edge of a packet, so a negative offset is exact to about
+0.02 s with AAC. Results can be `.mp4`, `.m4v`, `.mov`, `.mkv` or `.webm`.
+
+## split: cut a video into parts
+
+```bash
+uv run mediaforge split talk.mkv --at 00:10:00 --at 00:20:00   # talk_parte01.mkv, 02 and 03
+uv run mediaforge split cuts.yaml
+```
+
+```yaml
+# cuts.yaml. Relative paths count from the folder of this file.
+input: C:\Videos\talk.mkv
+breakpoints:
+  - 00:10:00
+  - 00:20:00
+output_dir: parts   # optional: by default, the folder of the video
+exact: false        # optional
+```
+
+| Mode | Picture | Where it cuts |
+|---|---|---|
+| By default | Copied, without loss, in seconds | At the keyframe nearest to each point |
+| `--exact` | Re-encoded to H.264 (slow) | At the point |
+
+No picture is lost or repeated between parts. The command says how far each cut moved, and
+`--dry-run` shows it without writing. Around a cut, about 0.1 s of sound may go to the other part.
+Chapters and cover images are not kept.
+
+## sheet and snapshots
+
+```bash
+uv run mediaforge sheet talk.mkv                       # talk_sheet.jpg, 5x4 pictures
+uv run mediaforge sheet C:\Videos --columns 6 --rows 5  # one sheet for each video in the folder
+uv run mediaforge snapshots talk.mkv --count 10        # talk_snapshots/, at full size
+uv run mediaforge snapshots talk.mkv --every 5:00
+uv run mediaforge snapshots talk.mkv --at 12:30 --at 47:05
+uv run mediaforge snapshots talk.mkv --every 5:00 --zip  # talk_snapshots.zip, one file
+```
+
+`--width` sets the width of each picture of a sheet, and `--quality` that of the JPEG files.
+
+In a sheet, each picture is the keyframe just before its moment, which is much faster to read, and
+its label says the time it really shows. Where the keyframes are too far apart, it is the exact one.
+Snapshots are always exact.
+
+With `--zip`, each video gives one ZIP file and no loose pictures. Inside, they are in a folder with
+the name of the video. It is easier to move or share, but not smaller: JPEG files do not compress.
+
+If some pictures of a sheet cannot be read, as in a video that was cut short, the sheet is kept with
+those places empty, and a warning says how many are missing.
+
+## Many files at once
+
+`sheet`, `snapshots`, `transcribe`, `archive` and `lookup` take any number of files and folders:
+
+```bash
+uv run mediaforge sheet C:\Videos -r                 # with the folders inside it
+uv run mediaforge sheet C:\Videos -r -o C:\Sheets    # the same folders are made there
+```
+
+- One that fails does not stop the rest. The exit code is 0 only if every result is complete.
+- Results go beside each file, or in the folder that `-o` (`--output-dir`) names. Archives have
+  their own folder.
+- `-r` (`--recursive`) skips hidden folders and the archives that `archive` makes.
+- On Windows, the computer does not go to sleep while a job runs. The screen can turn off, and
+  closing the lid still does what you have set.
+
+## transcribe: speech to Markdown
+
+```bash
+uv run mediaforge transcribe talk.mp4                       # writes talk_transcript.md
+uv run mediaforge transcribe talk.mp4 --srt                 # and the subtitles, talk.srt
+uv run mediaforge transcribe meeting.m4a --speakers 4       # says who speaks
+uv run mediaforge transcribe meeting.m4a --speakers auto    # guesses how many people there are
+```
+
+It takes audio or video, in English or Spanish, and finds the language by itself. The audio never
+leaves your computer: the network is only used to download the models, the first time.
+
+```mermaid
+flowchart LR
+    file["Video or audio"] --> sound["Read the<br/>audio track"]
+    sound --> speech["Find the speech<br/>Silero VAD"]
+    speech --> words["Turn it into words<br/>Parakeet"]
+    words --> ask{"--speakers?"}
+    ask -- no --> text["_transcript.md<br/>.srt with --srt"]
+    ask -- yes --> who["Tell the voices apart<br/>pyannote + TitaNet"]
+    who --> text
+```
+
+- `==Marked words==` are the ones the model was least sure of. They help you review, but most
+  mistakes are not marked: listen again to anything that matters.
+- `--speakers auto` is good with clear recordings, such as online meetings, and often wrong with
+  others. If it is, give the number.
+- In talks in Spanish, now and then a sentence can come out in English. Most are detected and done
+  again, not all.
+- `--track` chooses the audio track when there are several.
+
+| Model | Used for | Download | License |
+|---|---|---|---|
+| [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), by NVIDIA | Text | 660 MB | CC BY 4.0 |
+| [Silero VAD](https://github.com/snakers4/silero-vad) | Finding speech | 2 MB | MIT |
+| [pyannote segmentation 3.0](https://huggingface.co/pyannote/segmentation-3.0) | `--speakers` | 6 MB | MIT |
+| [TitaNet small](https://catalog.ngc.nvidia.com/orgs/nvidia/teams/nemo/models/titanet_small), by NVIDIA | `--speakers` | 40 MB | Apache 2.0 |
+
+They are kept in `%LOCALAPPDATA%\mediaforge\models`, or in the folder that `MEDIAFORGE_MODELS` names.
+
+## archive and lookup: keep the essence of a heavy video
+
+```bash
+uv run mediaforge archive talk.mkv                 # its own folder, in Videos\mediaforge-archive
+uv run mediaforge archive talk.mkv --transcript    # with what is said (slow)
+uv run mediaforge archive C:\Videos --delete       # then asks whether to delete the originals
+uv run mediaforge lookup downloaded.mp4            # was this one archived already?
+```
+
+Each video gets a folder, usually of 1 to 5 MB, with:
+
+| File | What it is |
+|---|---|
+| `summary.mp4` | One minute: 24 clips spread evenly over the video, with sound, up to 640 pixels |
+| `thumbnail.jpg`, `sheet.jpg` | One picture, and a contact sheet |
+| `ffprobe.json` | All the technical facts |
+| `fingerprint.npz` | How it looks and sounds, to recognise it later |
+| `archive.json` | Name, size, dates, and the SHA-256 of the original and of each file here |
+| `transcript.md` | Only with `--transcript` |
+
+**These do not replace the video:** it cannot be rebuilt from them.
+
+```mermaid
+flowchart TD
+    video["Heavy video"] --> same{"The same file is<br/>archived already?"}
+    same -- yes --> kept["Keep that archive"]
+    same -- no --> make["Fingerprint, summary, pictures and facts"]
+    make --> check["Check every file of the archive"]
+    check --> done["Archive ready.<br/>Says if it looks like another one"]
+    done --> ask{"--delete, and you say yes?"}
+    kept --> ask
+    ask -- no --> stay["The original stays"]
+    ask -- yes --> again["Check the archive again"]
+    again --> bin["Original to the Recycle Bin"]
+```
+
+- `lookup` answers "the same file", "the same video, in another file" (picture and sound agree), or
+  "possibly the same video" (only one of them does). `archive` also says it when a video looks like
+  another one already there.
+- It recognises copies with another size, quality or format, or without the start. It may not
+  recognise videos that are mirrored, cropped or played at another speed.
+- `--delete` checks each archive again, shows the list and asks. The originals go to the Recycle Bin,
+  so the space is only free once you empty it. If one does not fit there, Windows asks before
+  deleting it for good.
+- An hour of video at 1080p and 60 fps takes a few minutes.
+- `--archive-dir`, or the variable `MEDIAFORGE_ARCHIVE`, chooses another folder.
