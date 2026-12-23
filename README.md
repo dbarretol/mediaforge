@@ -6,7 +6,7 @@ Local tools for audio and video, built on FFmpeg.
 - An unfinished result never gets the final name. If something fails or you stop it, nothing is left.
 - Everything runs on your computer.
 
-> **Status:** early development. Only `mux` works so far. Splitting, contact sheets, transcripts,
+> **Status:** early development. `mux`, `split`, `sheet` and `snapshots` work. Transcripts,
 > archiving and an interface in the browser are planned.
 
 ## Install
@@ -50,10 +50,48 @@ If the sound comes **before** the picture, raise the offset; if it comes **after
 Copied audio can only start at the edge of a packet, so a negative offset is exact to about
 0.02 s with AAC. Results can be `.mp4`, `.m4v`, `.mov`, `.mkv` or `.webm`.
 
+## split: cut a video into parts
+
+```bash
+uv run mediaforge split talk.mkv --at 00:10:00 --at 00:20:00   # talk_parte01.mkv, 02 and 03
+uv run mediaforge split cuts.yaml
+```
+
+```yaml
+# cuts.yaml. Relative paths count from the folder of this file.
+input: C:\Videos\talk.mkv
+breakpoints:
+  - 00:10:00
+  - 00:20:00
+output_dir: parts   # optional: by default, the folder of the video
+exact: false        # optional
+```
+
+| Mode | Picture | Where it cuts |
+|---|---|---|
+| By default | Copied, without loss, in seconds | At the keyframe nearest to each point |
+| `--exact` | Re-encoded to H.264 (slow) | At the point |
+
+No picture is lost or repeated between parts. The command says how far each cut moved, and
+`--dry-run` shows it without writing. Around a cut, about 0.1 s of sound may go to the other part.
+Chapters and cover images are not kept.
+
+## sheet and snapshots
+
+```bash
+uv run mediaforge sheet talk.mkv                       # talk_sheet.jpg, 5x4 pictures
+uv run mediaforge sheet C:\Videos --columns 6 --rows 5  # one sheet for each video in the folder
+uv run mediaforge snapshots talk.mkv --count 10        # talk_snapshots/, at full size
+uv run mediaforge snapshots talk.mkv --every 5:00
+uv run mediaforge snapshots talk.mkv --at 12:30 --at 47:05
+```
+
+With several videos, one that fails does not stop the rest.
+
 ## Development
 
 See [AGENTS.md](AGENTS.md) for the layout and the checks.
 
 ## License
 
-[AGPL-3.0-or-later](LICENSE).
+[MIT](LICENSE).

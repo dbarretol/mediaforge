@@ -3,10 +3,13 @@ name = "mediaforge"
 version = "0.1.0"
 description = "Local tools for audio and video: mux, split, contact sheets, transcripts and archiving."
 readme = "README.md"
-license = "AGPL-3.0-or-later"
+license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.13"
 dependencies = [
+    "pillow>=13.0.0",
+    "pydantic>=2.14.4",
+    "pyyaml>=6.0.5",
     "rich>=15.0.0",
     "typer>=0.29.5",
 ]
@@ -38,11 +41,13 @@ typeCheckingMode = "standard"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"
+addopts = "-q -n 4"
 
 [dependency-groups]
 dev = [
     "pyright>=1.1.414",
     "pytest>=9.2.0",
+    "pytest-xdist>=3.9.0",
     "ruff>=0.17.8",
+    "types-pyyaml>=6.0.12.20261220",
 ]

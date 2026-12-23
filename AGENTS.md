@@ -27,15 +27,17 @@
 ## Layout
 
 - `src/mediaforge/media/` is what every tool shares: `probe.py` reads files, `ffmpeg.py` runs
-  FFmpeg with progress and cancellation, `output.py` writes results safely.
-- Each tool has its own folder. `mux/plan.py` decides everything without writing, and
-  `mux/run.py` writes and checks the result.
+  FFmpeg with progress and cancellation, `output.py` writes results safely, `frames.py` takes
+  still pictures and `files.py` finds the videos in a folder.
+- Each tool has its own folder. In `mux/` and `split/`, `plan.py` decides everything without
+  writing, and `run.py` writes and checks the result. `split/cuts.py` reads the YAML file.
+- `sheet/` makes contact sheets and snapshots; `moments.py` chooses what to show.
 - `cli.py` holds the commands, with no logic of its own.
 - Tools never import `cli.py`, nor another tool unless the design says so.
 
 ## Rules
 
-- Never change an original. Write through `finished_file`, so that a failed or cancelled run
+- Never change an original. Write through `finished_file` or `finished_files`, so that a failed or cancelled run
   leaves nothing behind.
 - Pass FFmpeg arguments as a list, never through a shell.
 - Never lose quality, tracks or length without saying so in `notes`.
