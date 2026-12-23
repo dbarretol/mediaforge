@@ -15,6 +15,7 @@ from rich.progress import BarColumn, Progress, TaskProgressColumn, TextColumn, T
 from mediaforge import __version__
 from mediaforge.archive.catalog import ARCHIVE_VARIABLE, archive_folder, read_catalog
 from mediaforge.archive.run import Done, Stage, archive, let_go, look_up
+from mediaforge.awake import awake
 from mediaforge.errors import MediaError
 from mediaforge.media.files import find_recordings, find_videos
 from mediaforge.mux import run as muxing
@@ -35,7 +36,10 @@ Overwrite = Annotated[bool, typer.Option("--overwrite", help="Replace the result
 DryRun = Annotated[bool, typer.Option("--dry-run", help="Show the plan, without writing.")]
 Quality = Annotated[int, typer.Option(min=1, max=95, help="JPEG quality.")]
 Videos = Annotated[
-    list[Path], typer.Argument(exists=True, help="Videos, or folders with videos directly inside.")
+    list[Path], typer.Argument(exists=True, help="Videos, or folders with videos inside.")
+]
+Recursive = Annotated[
+    bool, typer.Option("--recursive", "-r", help="Look in the folders inside the folders too.")
 ]
 OutputDir = Annotated[
     Path | None,
@@ -209,25 +213,26 @@ def sheet_command(
     rows: Annotated[int, typer.Option(min=1, help="Pictures down.")] = 4,
     width: Annotated[int, typer.Option(min=64, help="Width of each picture, in pixels.")] = 320,
     quality: Quality = 90,
+    recursive: Recursive = False,
     output_dir: OutputDir = None,
     overwrite: Overwrite = False,
 ) -> None:
     """Make a contact sheet of each video: <video>_sheet.jpg."""
     options = SheetOptions(columns, rows, width, quality)
 
-    def make(video: Path, folder: Path, progress: Progress) -> Path:
+    def make(video: Path, folder: Path, progress: Progress) -> tuple[Path, list[str]]:
         out = folder / f"{video.stem}_sheet.jpg"
         task = progress.add_task(video.name, total=columns * rows)
-        make_sheet(
+        notes = make_sheet(
             video,
             out,
             options,
             overwrite=overwrite,
             on_progress=lambda done: progress.update(task, completed=done),
         )
-        return out
+        return out, notes
 
-    _for_each(videos, output_dir, make)
+    _for_each(videos, output_dir, make, deep=recursive)
 
 
 @app.command("snapshots")
@@ -244,6 +249,7 @@ def snapshots_command(
         typer.Option("--at", metavar="TIME", help="At this moment. Repeat it for more."),
     ] = None,
     quality: Quality = 90,
+    recursive: Recursive = False,
     output_dir: OutputDir = None,
     overwrite: Overwrite = False,
 ) -> None:
@@ -258,7 +264,7 @@ def snapshots_command(
             return every(duration, step)
         return chosen(duration, moments) if moments else spread(duration, count or 10)
 
-    def make(video: Path, folder: Path, progress: Progress) -> Path:
+    def make(video: Path, folder: Path, progress: Progress) -> tuple[Path, list[str]]:
         out = folder / f"{video.stem}_snapshots"
         task = progress.add_task(video.name, total=None)
         make_snapshots(
@@ -270,9 +276,9 @@ def snapshots_command(
             on_total=lambda total: progress.update(task, total=total),
             on_progress=lambda done: progress.update(task, completed=done),
         )
-        return out
+        return out, []
 
-    _for_each(videos, output_dir, make)
+    _for_each(videos, output_dir, make, deep=recursive)
 
 
 @app.command("transcribe")
@@ -287,6 +293,7 @@ def transcribe_command(
     ] = None,
     subtitles: Annotated[bool, typer.Option("--srt", help="Write subtitles as well.")] = False,
     track: Annotated[int, typer.Option(min=1, help="Which audio track, if there are many.")] = 1,
+    recursive: Recursive = False,
     output_dir: OutputDir = None,
     overwrite: Overwrite = False,
 ) -> None:
@@ -298,18 +305,19 @@ def transcribe_command(
 
     tools = SpeechTools(tell_apart=speakers is not None, people=people)
 
-    def make(path: Path, folder: Path, progress: Progress) -> Path:
+    def make(path: Path, folder: Path, progress: Progress) -> tuple[Path, list[str]]:
         show = _stages(path, progress)
-        return transcribe(
+        written = transcribe(
             path,
             folder,
             options,
             lambda: tools.load(show),
             overwrite=overwrite,
             on_stage=show,
-        )[0]
+        )
+        return written[0], []
 
-    _for_each(recordings, output_dir, make, find=find_recordings)
+    _for_each(recordings, output_dir, make, deep=recursive, sounds=True)
 
 
 def _people(text: str | None) -> int | None:
@@ -332,6 +340,7 @@ def archive_command(
             "--delete", help="At the end, ask whether to send the originals to the Recycle Bin."
         ),
     ] = False,
+    recursive: Recursive = False,
     archive_dir: ArchiveDir = ARCHIVE_DIR,
     overwrite: Annotated[
         bool, typer.Option("--overwrite", help="Archive again what is already archived.")
@@ -357,14 +366,15 @@ def archive_command(
         )
         done.append(one)
         head = "Archived" if one.new else "Already archived"
-        return [f"{head}: {one.archived.folder}", *(f"- {found.text}" for found in one.alike)]
+        lines = [f"{head}: {one.archived.folder}", *(f"- {found.text}" for found in one.alike)]
+        return [*lines, *(f"Warning: {note}" for note in one.notes)]
 
     with _errors():
         _warn_unreadable(read_catalog(archive_dir)[1])
-        failed = _each(find_videos(videos), work)
+        failed = _each(find_videos(videos, deep=recursive), work)
         if delete and done:
             failed += _delete(done)
-    if failed:
+    if failed or any(one.notes for one in done):
         raise typer.Exit(1)
 
 
@@ -387,7 +397,9 @@ def _delete(done: list[Done]) -> int:
 
 
 @app.command("lookup")
-def lookup_command(videos: Videos, archive_dir: ArchiveDir = ARCHIVE_DIR) -> None:
+def lookup_command(
+    videos: Videos, recursive: Recursive = False, archive_dir: ArchiveDir = ARCHIVE_DIR
+) -> None:
     """Say whether videos are already in the archive, even in another size or quality."""
     with _errors():
         known, unreadable = read_catalog(archive_dir)
@@ -400,7 +412,7 @@ def lookup_command(videos: Videos, archive_dir: ArchiveDir = ARCHIVE_DIR) -> Non
             head = f"{video.name}: {'found' if found else 'not in the archive'}"
             return [head, *(f"- {one.text}" for one in found)]
 
-        failed = _each(find_videos(videos), work)
+        failed = _each(find_videos(videos, deep=recursive), work)
     if failed:
         raise typer.Exit(1)
 
@@ -439,25 +451,36 @@ def ui_command(
 def _for_each(
     sources: list[Path],
     folder: Path | None,
-    make: Callable[[Path, Path, Progress], Path],
-    find: Callable[[list[Path]], list[Path]] = find_videos,
+    make: Callable[[Path, Path, Progress], tuple[Path, list[str]]],
+    *,
+    deep: bool,
+    sounds: bool = False,
 ) -> None:
-    """Write one result for each file."""
+    """Write one result for each file. ``make`` returns it, and what is wrong with it."""
     made: set[Path] = set()
+    incomplete = 0
+    tops = [source.resolve() for source in sources if source.is_dir()]
 
     def work(video: Path, progress: Progress) -> list[str]:
-        target = (folder or video.parent).resolve()
+        nonlocal incomplete
+        target = video.parent
+        if folder is not None:
+            # The folders inside are repeated there, so that equal names do not meet.
+            top = next((top for top in tops if video.is_relative_to(top)), video.parent)
+            target = folder.resolve() / video.parent.relative_to(top)
         target.mkdir(parents=True, exist_ok=True)
         # Two files can share a name and differ in extension: a.mp4 and a.mkv.
         if target / video.stem in made:
             raise MediaError("Another file here has the same name: do it separately.")
-        out = make(video, target, progress)
+        out, notes = make(video, target, progress)
         made.add(target / video.stem)
-        return [f"Written: {out}"]
+        incomplete += bool(notes)
+        return [f"Written: {out}", *(f"Warning: {note}" for note in notes)]
 
+    find = find_recordings if sounds else find_videos
     with _errors():
-        failed = _each(find(sources), work)
-    if failed:
+        failed = _each(find(sources, deep=deep), work)
+    if failed or incomplete:
         raise typer.Exit(1)
 
 
@@ -495,12 +518,17 @@ def _show(notes: list[str]) -> None:
         typer.echo(f"- {note}")
 
 
-def _progress() -> Progress:
-    return Progress(
-        TextColumn("{task.description}"),
-        BarColumn(),
-        TaskProgressColumn(),
-        TimeRemainingColumn(),
-        console=Console(stderr=True),
-        transient=True,
-    )
+@contextmanager
+def _progress() -> Iterator[Progress]:
+    with (
+        awake(),
+        Progress(
+            TextColumn("{task.description}"),
+            BarColumn(),
+            TaskProgressColumn(),
+            TimeRemainingColumn(),
+            console=Console(stderr=True),
+            transient=True,
+        ) as progress,
+    ):
+        yield progress
