@@ -1,6 +1,7 @@
 """The archived videos: one folder for each, and nothing else to keep in step with them."""
 
 import hashlib
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -16,6 +17,8 @@ from pydantic import BaseModel, ValidationError
 from mediaforge.archive.fingerprint import PICTURE_STEP, SOUND_STEP, Match, Votes, best_match
 from mediaforge.errors import Cancelled, MediaError
 from mediaforge.media.ffmpeg import run_ffmpeg
+
+ARCHIVE_VARIABLE = "MEDIAFORGE_ARCHIVE"
 
 RECORD = "archive.json"
 FINGERPRINT = "fingerprint.npz"
@@ -75,6 +78,21 @@ class Found:
     archived: Archived
     likeness: Likeness
     detail: str = ""
+
+    @property
+    def text(self) -> str:
+        record = self.archived.record
+        detail = f" ({self.detail})" if self.detail else ""
+        return (
+            f"{self.likeness.value}{detail}: {record.name}, "
+            f"archived on {record.archived.astimezone():%Y-%m-%d} in {self.archived.folder}"
+        )
+
+
+def archive_folder() -> Path:
+    """Where the archives are kept, unless another folder is asked for."""
+    chosen = os.environ.get(ARCHIVE_VARIABLE)
+    return Path(chosen) if chosen else Path.home() / "Videos" / "mediaforge-archive"
 
 
 def read_catalog(root: Path) -> tuple[list[Archived], list[Path]]:
