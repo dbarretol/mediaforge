@@ -65,3 +65,33 @@ def finished_files(outs: list[Path], *, overwrite: bool) -> Iterator[Path]:
         raise
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+@contextmanager
+def finished_folder(out: Path, *, overwrite: bool) -> Iterator[Path]:
+    """A work folder beside ``out`` that takes its name only if the block succeeds."""
+    work, old = (out.with_name(f"{uuid.uuid4().hex[:8]}.part") for _ in range(2))
+    work.mkdir()
+    try:
+        yield work
+        if out.exists():
+            if not overwrite:
+                raise MediaError(f"{out} already exists. Use --overwrite to replace it.")
+            _rename(out, old)
+        try:
+            _rename(work, out)
+        except MediaError:
+            if old.exists():
+                old.rename(out)
+            raise
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+        if out.exists():
+            shutil.rmtree(old, ignore_errors=True)
+
+
+def _rename(folder: Path, name: Path) -> None:
+    try:
+        folder.rename(name)
+    except PermissionError as error:
+        raise MediaError(f"{folder} is in use by another program.") from error
