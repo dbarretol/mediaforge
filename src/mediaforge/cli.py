@@ -3,6 +3,8 @@
 import io
 import subprocess
 import sys
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated
 
@@ -12,11 +14,29 @@ from rich.progress import BarColumn, Progress, TaskProgressColumn, TextColumn, T
 
 from mediaforge import __version__
 from mediaforge.errors import MediaError
+from mediaforge.media.files import find_videos
+from mediaforge.mux import run as muxing
 from mediaforge.mux.plan import Mode, MuxOptions, default_output
-from mediaforge.mux.run import prepare, write
-from mediaforge.times import parse_time
+from mediaforge.sheet.moments import chosen, every, spread
+from mediaforge.sheet.sheet import SheetOptions, make_sheet
+from mediaforge.sheet.snapshots import make_snapshots
+from mediaforge.split import run as splitting
+from mediaforge.split.cuts import read_cuts
+from mediaforge.split.plan import SplitPlan, output_folder
+from mediaforge.times import format_time, parse_time
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
+
+Overwrite = Annotated[bool, typer.Option("--overwrite", help="Replace the result if it exists.")]
+DryRun = Annotated[bool, typer.Option("--dry-run", help="Show the plan, without writing.")]
+Quality = Annotated[int, typer.Option(min=1, max=95, help="JPEG quality.")]
+Videos = Annotated[
+    list[Path], typer.Argument(exists=True, help="Videos, or folders with videos directly inside.")
+]
+OutputDir = Annotated[
+    Path | None,
+    typer.Option("--output-dir", "-o", help="Folder for the results. By default, each video's."),
+]
 
 
 def _version(value: bool) -> None:
@@ -86,12 +106,8 @@ def mux_command(
             help="Write only the start, such as 2:00, to check the offset.",
         ),
     ] = None,
-    overwrite: Annotated[
-        bool, typer.Option("--overwrite", help="Replace the result if it exists.")
-    ] = False,
-    dry_run: Annotated[
-        bool, typer.Option("--dry-run", help="Show what would be done, without writing.")
-    ] = False,
+    overwrite: Overwrite = False,
+    dry_run: DryRun = False,
 ) -> None:
     """Put an audio track into a video. The picture is copied, never re-encoded."""
     options = MuxOptions(
@@ -102,29 +118,195 @@ def mux_command(
         test=test,
     )
     out = output or default_output(video, options)
-    try:
-        plan = prepare(video, audio, out, options, overwrite=overwrite)
-        for note in plan.notes:
-            typer.echo(f"- {note}")
+    with _errors():
+        plan = muxing.prepare(video, audio, out, options, overwrite=overwrite)
+        _show(plan.notes)
         if dry_run:
             typer.echo(subprocess.list2cmdline(["ffmpeg", *plan.args, str(out)]))
             return
         with _progress() as progress:
             task = progress.add_task("Muxing", total=plan.duration)
-            write(
+            muxing.write(
                 plan,
                 out,
                 overwrite=overwrite,
                 on_progress=lambda done: progress.update(task, completed=done),
             )
-            progress.update(task, completed=plan.duration)
+    typer.echo(f"Written: {out}")
+
+
+@app.command("split")
+def split_command(
+    source: Annotated[
+        Path,
+        typer.Argument(exists=True, dir_okay=False, help="A YAML file, or a video."),
+    ],
+    at: Annotated[
+        list[str] | None,
+        typer.Option("--at", metavar="TIME", help="Where to cut. Repeat it for each point."),
+    ] = None,
+    exact: Annotated[
+        bool,
+        typer.Option("--exact", help="Cut exactly at the points, re-encoding the picture (slow)."),
+    ] = False,
+    output_dir: Annotated[
+        Path | None,
+        typer.Option("--output-dir", "-o", help="Folder for the parts. By default, the video's."),
+    ] = None,
+    overwrite: Overwrite = False,
+    dry_run: DryRun = False,
+) -> None:
+    """Cut a video into parts: <video>_parte01, _parte02 and so on.
+
+    Without --exact nothing is re-encoded, and each cut moves to the nearest keyframe."""
+    points = [_time(text) for text in at or []]
+    with _errors():
+        video = source
+        if source.suffix.lower() in {".yaml", ".yml"}:
+            if points:
+                raise MediaError("--at is for a video: the YAML file already has its points.")
+            cuts = read_cuts(source)
+            video, points = cuts.input, cuts.breakpoints
+            exact, output_dir = exact or cuts.exact, output_dir or cuts.output_dir
+        folder = output_folder(video, output_dir)
+        plan = splitting.prepare(video, points, exact=exact)
+        _show([*plan.notes, *_parts(plan)])
+        if dry_run:
+            return
+        with _progress() as progress:
+            task = progress.add_task("Splitting", total=plan.duration)
+            splitting.write(
+                plan,
+                folder,
+                overwrite=overwrite,
+                on_progress=lambda done: progress.update(task, completed=done),
+            )
+    typer.echo(f"Written: {len(plan.parts)} parts in {folder}")
+
+
+def _parts(plan: SplitPlan) -> Iterator[str]:
+    for part in plan.parts:
+        moved = part.start - part.asked
+        note = f"  (asked {format_time(part.asked)}, {moved:+.1f} s)" if abs(moved) >= 0.05 else ""
+        yield f"{part.name}: {format_time(part.start)} to {format_time(part.end)}{note}"
+
+
+@app.command("sheet")
+def sheet_command(
+    videos: Videos,
+    columns: Annotated[int, typer.Option(min=1, help="Pictures across.")] = 5,
+    rows: Annotated[int, typer.Option(min=1, help="Pictures down.")] = 4,
+    width: Annotated[int, typer.Option(min=64, help="Width of each picture, in pixels.")] = 320,
+    quality: Quality = 90,
+    output_dir: OutputDir = None,
+    overwrite: Overwrite = False,
+) -> None:
+    """Make a contact sheet of each video: <video>_sheet.jpg."""
+    options = SheetOptions(columns, rows, width, quality)
+
+    def make(video: Path, folder: Path, progress: Progress) -> Path:
+        out = folder / f"{video.stem}_sheet.jpg"
+        task = progress.add_task(video.name, total=columns * rows)
+        make_sheet(
+            video,
+            out,
+            options,
+            overwrite=overwrite,
+            on_progress=lambda done: progress.update(task, completed=done),
+        )
+        return out
+
+    _for_each(videos, output_dir, make)
+
+
+@app.command("snapshots")
+def snapshots_command(
+    videos: Videos,
+    count: Annotated[
+        int | None, typer.Option(min=1, help="How many, evenly spaced. By default, 10.")
+    ] = None,
+    interval: Annotated[
+        str | None, typer.Option("--every", metavar="TIME", help="One each so often, such as 1:00.")
+    ] = None,
+    at: Annotated[
+        list[str] | None,
+        typer.Option("--at", metavar="TIME", help="At this moment. Repeat it for more."),
+    ] = None,
+    quality: Quality = 90,
+    output_dir: OutputDir = None,
+    overwrite: Overwrite = False,
+) -> None:
+    """Save single pictures of each video, at full size, in <video>_snapshots."""
+    if sum(option is not None for option in (count, interval, at)) > 1:
+        raise typer.BadParameter("Use only one of --count, --every and --at.")
+    step = None if interval is None else _time(interval)
+    moments = [_time(text) for text in at or []]
+
+    def choose(duration: float) -> list[float]:
+        if step is not None:
+            return every(duration, step)
+        return chosen(duration, moments) if moments else spread(duration, count or 10)
+
+    def make(video: Path, folder: Path, progress: Progress) -> Path:
+        out = folder / f"{video.stem}_snapshots"
+        task = progress.add_task(video.name, total=None)
+        make_snapshots(
+            video,
+            out,
+            choose,
+            quality=quality,
+            overwrite=overwrite,
+            on_total=lambda total: progress.update(task, total=total),
+            on_progress=lambda done: progress.update(task, completed=done),
+        )
+        return out
+
+    _for_each(videos, output_dir, make)
+
+
+def _for_each(
+    sources: list[Path], folder: Path | None, make: Callable[[Path, Path, Progress], Path]
+) -> None:
+    """Work on each video. One that fails does not stop the rest."""
+    made: set[Path] = set()
+    failed = 0
+    with _errors():
+        videos = find_videos(sources)
+        for video in videos:
+            try:
+                target = (folder or video.parent).resolve()
+                target.mkdir(parents=True, exist_ok=True)
+                with _progress() as progress:
+                    # Two videos can share a name and differ in extension: a.mp4 and a.mkv.
+                    if target / video.stem in made:
+                        raise MediaError("Another video here has the same name: do it separately.")
+                    out = make(video, target, progress)
+                made.add(target / video.stem)
+                typer.echo(f"Written: {out}")
+            except MediaError as error:
+                failed += 1
+                typer.echo(f"Error in {video.name}: {error}", err=True)
+    if failed:
+        if len(videos) > 1:
+            typer.echo(f"{failed} of {len(videos)} videos failed.", err=True)
+        raise typer.Exit(1)
+
+
+@contextmanager
+def _errors() -> Iterator[None]:
+    try:
+        yield
     except MediaError as error:
         typer.echo(f"Error: {error}", err=True)
         raise typer.Exit(1) from error
     except KeyboardInterrupt:
-        typer.echo("Cancelled. Nothing was written.", err=True)
+        typer.echo("Cancelled.", err=True)
         raise typer.Exit(130) from None
-    typer.echo(f"Written: {out}")
+
+
+def _show(notes: list[str]) -> None:
+    for note in notes:
+        typer.echo(f"- {note}")
 
 
 def _progress() -> Progress:
