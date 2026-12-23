@@ -36,7 +36,11 @@
   follow; `parakeet.py` and `speaker_models.py` are the only files that load the models' libraries;
   `text.py` writes the Markdown and the subtitles; `models.py` lists the models.
 - `cli.py` holds the commands, with no logic of its own.
-- Tools never import `cli.py`, nor another tool unless the design says so.
+- `server/` is the local API of the interface, also without logic of the tools: `app.py` has the
+  routes, `jobs.py` the long work and `preview.py` what the browser cannot play.
+- `frontend/` is the interface (Svelte, TypeScript, Vite). `state/sound.ts` keeps a separate sound
+  in step with the picture. The build goes to `server/dist`, which is not in the repository.
+- Tools never import `cli.py` or `server/`, nor another tool unless the design says so.
 
 ## Rules
 
@@ -47,6 +51,9 @@
 - Audio never leaves the computer unless the person asks for it in that run.
 - Pin each model to an exact revision, with its size and SHA-256. Tests never download models:
   they use a pretend engine.
+- The server only listens on 127.0.0.1 and refuses requests from other sites (`security.py`).
+- Messages can name an option of the command line. If the interface shows it, add its label to
+  `_ON_SCREEN` in `server/app.py`.
 - Errors a person can act on are `MediaError`, with what to do next.
 
 ## Checks
@@ -59,3 +66,15 @@ uv run ruff check
 uv run ruff format --check
 uv run pyright
 ```
+
+And in `frontend/`:
+
+```bash
+npm run lint
+npm run check
+npm test
+npm run build
+```
+
+`uv run python scripts/start.py --dev` runs the server and Vite together, to see each change to
+the interface at once.
