@@ -8,10 +8,10 @@ const folder = (path: string) => path.slice(0, -baseName(path).length - 1);
 </script>
 
 <main>
-  <h1>Open a video</h1>
+  <h1>Open a video or a recording</h1>
   <p class="muted">Choose it, or drop it anywhere on this page. It is read where it is, and never changed.</p>
   <button type="button" class="primary" onclick={() => app.attempt(() => app.pickVideo())} disabled={app.busy}>
-    <Icon name="folder" /> Open video… <kbd>Ctrl+O</kbd>
+    <Icon name="folder" /> Open… <kbd>Ctrl+O</kbd>
   </button>
   <PathBox label="Or paste its path" onPath={(path) => app.attempt(() => app.open(path))} />
   {#if app.recent.length}
@@ -34,5 +34,5 @@ const folder = (path: string) => path.slice(0, -baseName(path).length - 1);
   h1 { font-size: var(--text-lg); }
   h2 { display: flex; justify-content: space-between; align-items: baseline; font-size: var(--text-md); margin-bottom: var(--space-2); }
   ul { margin: 0; padding: 0; list-style: none; }
-  li button { display: grid; justify-items: start; gap: 0; width: 100%; padding: var(--space-2); text-align: left; overflow-wrap: anywhere; }
+  li button { display: grid; justify-content: start; justify-items: start; gap: 0; width: 100%; padding: var(--space-2); text-align: left; overflow-wrap: anywhere; }
 </style>

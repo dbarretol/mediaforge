@@ -118,6 +118,8 @@ def look_up(
 
 def let_go(done: Done, throw_away: Callable[[Path], None] = recycle) -> None:
     """Send the original to the Recycle Bin, once its archive is checked again."""
+    if not done.source.is_file():
+        raise MediaError(f"{done.source.name} is no longer there.")
     catalog.check_archive(done.archived)
     if _stamp(done.source) != done.stamp:
         raise MediaError(f"{done.source.name} changed after it was archived, so it was kept.")

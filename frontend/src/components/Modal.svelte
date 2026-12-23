@@ -26,9 +26,10 @@ let dialog: HTMLDialogElement;
 onMount(() => {
   dialog.showModal();
   // Otherwise a list that scrolls would take the focus, and Enter would do nothing.
+  // What deletes never has it first: Enter pressed by habit must not lose anything.
   const first =
     dialog.querySelector<HTMLElement>('input:not([type=checkbox])') ??
-    dialog.querySelector<HTMLElement>('button[type=submit]') ??
+    dialog.querySelector<HTMLElement>('button[type=submit]:not(.danger)') ??
     dialog.querySelector<HTMLElement>('.buttons button');
   first?.focus({ preventScroll: true }); // the title stays in sight
 });

@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { neighbour, withMark } from './marks';
 import { channels, median, piecesAt } from './sound';
 import { clock, parseClock } from './time';
+import { pieces } from './transcript';
 
 test('times are written and read back', () => {
   expect(clock(3723.45)).toBe('1:02:03.450');
@@ -49,4 +50,12 @@ test('samples are split into two channels', () => {
 
 test('one odd picture does not move the sound', () => {
   expect(median([1.001, 1, 9, 1.002, 0.999])).toBe(1.001);
+});
+
+test('a transcript is shown without its marks', () => {
+  const found = pieces('# talk\n\n- **File:** a.mp4\n\n**[00:00:01]**\n\n==So== it is 1 = 1.\n');
+  expect(found.map((piece) => piece.text).join('')).toBe(
+    'File: a.mp4\n\n[00:00:01]\n\nSo it is 1 = 1.\n',
+  );
+  expect(found.find((piece) => piece.kind === 'doubtful')?.text).toBe('So');
 });

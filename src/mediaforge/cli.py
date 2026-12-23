@@ -5,7 +5,6 @@ import subprocess
 import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from functools import cache
 from pathlib import Path
 from typing import Annotated
 
@@ -14,7 +13,7 @@ from rich.console import Console
 from rich.progress import BarColumn, Progress, TaskProgressColumn, TextColumn, TimeRemainingColumn
 
 from mediaforge import __version__
-from mediaforge.archive.catalog import Found, read_catalog
+from mediaforge.archive.catalog import ARCHIVE_VARIABLE, archive_folder, read_catalog
 from mediaforge.archive.run import Done, Stage, archive, let_go, look_up
 from mediaforge.errors import MediaError
 from mediaforge.media.files import find_recordings, find_videos
@@ -27,8 +26,8 @@ from mediaforge.split import run as splitting
 from mediaforge.split.cuts import read_cuts
 from mediaforge.split.plan import SplitPlan, output_folder
 from mediaforge.times import format_time, parse_time
-from mediaforge.transcribe import models
-from mediaforge.transcribe.run import Options, Tools, transcribe
+from mediaforge.transcribe.run import Options, transcribe
+from mediaforge.transcribe.tools import SpeechTools
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 
@@ -45,10 +44,10 @@ OutputDir = Annotated[
 ArchiveDir = Annotated[
     Path,
     typer.Option(
-        "--archive-dir", envvar="MEDIAFORGE_ARCHIVE", help="Folder that holds all the archives."
+        "--archive-dir", envvar=ARCHIVE_VARIABLE, help="Folder that holds all the archives."
     ),
 ]
-ARCHIVE_DIR = Path.home() / "Videos" / "mediaforge-archive"
+ARCHIVE_DIR = archive_folder()
 
 
 def _version(value: bool) -> None:
@@ -297,13 +296,18 @@ def transcribe_command(
     people = _people(speakers)
     options = Options(track=track, subtitles=subtitles)
 
-    @cache
-    def load() -> Tools:
-        return _speech_tools(tell_apart=speakers is not None, people=people)
+    tools = SpeechTools(tell_apart=speakers is not None, people=people)
 
     def make(path: Path, folder: Path, progress: Progress) -> Path:
         show = _stages(path, progress)
-        return transcribe(path, folder, options, load, overwrite=overwrite, on_stage=show)[0]
+        return transcribe(
+            path,
+            folder,
+            options,
+            lambda: tools.load(show),
+            overwrite=overwrite,
+            on_stage=show,
+        )[0]
 
     _for_each(recordings, output_dir, make, find=find_recordings)
 
@@ -314,26 +318,6 @@ def _people(text: str | None) -> int | None:
     if text.isdecimal() and 1 <= int(text) <= 20:
         return int(text)
     raise typer.BadParameter("--speakers takes a number from 1 to 20, or auto.")
-
-
-def _speech_tools(*, tell_apart: bool, people: int | None) -> Tools:
-    needed = (models.PARAKEET, models.SILERO)
-    if tell_apart:
-        needed += (models.SEGMENTATION, models.TITANET)
-    root = models.models_folder()
-    if files := models.missing(needed, root):
-        size = sum(file.size for _, file in files)
-        typer.echo(f"Downloading the speech models ({size / 1e6:.0f} MB) to {root}", err=True)
-        with _progress() as progress:
-            task = progress.add_task("Downloading", total=size)
-            models.download(
-                files, root, on_progress=lambda done: progress.update(task, completed=done)
-            )
-    # These libraries take a while to load, and the other commands do not need them.
-    from mediaforge.transcribe.parakeet import Parakeet
-    from mediaforge.transcribe.speaker_models import Speakers
-
-    return Tools(Parakeet(root), Speakers(root, people) if tell_apart else None)
 
 
 @app.command("archive")
@@ -356,13 +340,10 @@ def archive_command(
     """Keep the essence of heavy videos: a summary, pictures, facts and a fingerprint.
 
     The fingerprint lets "lookup" recognise the video later, even in another size or quality."""
-
-    @cache
-    def load() -> Tools:
-        return _speech_tools(tell_apart=False, people=None)
+    tools = SpeechTools()
 
     def write_transcript(video: Path, folder: Path, report: Stage) -> Path:
-        return transcribe(video, folder, Options(), load, on_stage=report)[0]
+        return transcribe(video, folder, Options(), lambda: tools.load(report), on_stage=report)[0]
 
     done: list[Done] = []
 
@@ -376,7 +357,7 @@ def archive_command(
         )
         done.append(one)
         head = "Archived" if one.new else "Already archived"
-        return [f"{head}: {one.archived.folder}", *map(_alike, one.alike)]
+        return [f"{head}: {one.archived.folder}", *(f"- {found.text}" for found in one.alike)]
 
     with _errors():
         _warn_unreadable(read_catalog(archive_dir)[1])
@@ -417,20 +398,11 @@ def lookup_command(videos: Videos, archive_dir: ArchiveDir = ARCHIVE_DIR) -> Non
         def work(video: Path, progress: Progress) -> list[str]:
             found = look_up(video, known, on_stage=_stages(video, progress))
             head = f"{video.name}: {'found' if found else 'not in the archive'}"
-            return [head, *map(_alike, found)]
+            return [head, *(f"- {one.text}" for one in found)]
 
         failed = _each(find_videos(videos), work)
     if failed:
         raise typer.Exit(1)
-
-
-def _alike(found: Found) -> str:
-    record = found.archived.record
-    detail = f" ({found.detail})" if found.detail else ""
-    return (
-        f"- {found.likeness.value}{detail}: {record.name}, "
-        f"archived on {record.archived.astimezone():%Y-%m-%d} in {found.archived.folder}"
-    )
 
 
 def _warn_unreadable(folders: list[Path]) -> None:

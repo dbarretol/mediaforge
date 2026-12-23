@@ -19,14 +19,28 @@ export interface Media {
   sounds: Sound[];
 }
 
+export type Tool = 'mux' | 'split' | 'sheet' | 'snapshots' | 'transcribe' | 'archive';
+
 export interface Job {
   id: number;
-  tool: 'mux' | 'split' | 'sheet' | 'snapshots' | 'preview';
+  tool: Tool | 'lookup' | 'preview';
   title: string;
   state: 'waiting' | 'working' | 'done' | 'failed' | 'cancelled';
+  /** What it is doing now, if it has several steps. */
+  stage: string;
   progress: number;
   error: string;
   outputs: string[];
+  notes: string[];
+  /** The archived video, while it can still be deleted. */
+  original: { path: string; size: number } | null;
+}
+
+export interface Defaults {
+  archive_dir: string;
+  /** Bytes of the speech models that are not on this computer yet. */
+  to_download: number;
+  to_download_speakers: number;
 }
 
 export interface MuxPlan {
@@ -49,7 +63,7 @@ export interface Cuts {
   output_dir: string | null;
 }
 
-export type PickKind = 'video' | 'videos' | 'sound' | 'cuts' | 'folder';
+export type PickKind = 'video' | 'videos' | 'recordings' | 'sound' | 'cuts' | 'folder';
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   let answer: Response;
@@ -80,16 +94,22 @@ export const api = {
     }),
   recent: () => call<string[]>('GET', 'recent'),
   clearRecent: () => call<null>('DELETE', 'recent'),
-  open: (path: string) => call<Media>('POST', 'open', { path }),
-  videos: (paths: string[]) => call<string[]>('POST', 'videos', { paths }),
+  open: (path: string, aside = false) => call<Media>('POST', 'open', { path, aside }),
+  videos: (paths: string[], sounds = false) => call<string[]>('POST', 'videos', { paths, sounds }),
   preview: (path: string) => call<Job>('POST', 'preview', { path }),
   reveal: (path: string) => call<null>('POST', 'reveal', { path }),
   muxPlan: (body: object) => call<MuxPlan>('POST', 'mux/plan', body),
   splitPlan: (body: object) => call<SplitPlan>('POST', 'split/plan', body),
   saveCuts: (body: object) => call<{ path: string }>('POST', 'cuts/save', body),
   openCuts: (path: string) => call<Cuts>('POST', 'cuts/open', { path }),
-  run: (tool: 'mux' | 'split' | 'sheet' | 'snapshots', body: object) =>
-    call<Job | Job[]>('POST', tool, body),
+  run: (tool: Tool | 'lookup', body: object) => call<Job | Job[]>('POST', tool, body),
+  defaults: () => call<Defaults>('GET', 'defaults'),
+  letGo: (id: number) => call<null>('POST', `jobs/${id}/let-go`),
+  text: async (id: number) => {
+    const answer = await fetch(`/api/jobs/${id}/text`);
+    if (!answer.ok) throw new Error('The transcript is no longer there.');
+    return answer.text();
+  },
   jobs: () => call<Job[]>('GET', 'jobs'),
   cancel: (id: number) => call<null>('POST', `jobs/${id}/cancel`),
   forget: () => call<null>('DELETE', 'jobs'),
@@ -98,4 +118,5 @@ export const api = {
 export const fileUrl = (path: string) => `/api/file?path=${encodeURIComponent(path)}`;
 export const previewUrl = (path: string) => `/api/preview?path=${encodeURIComponent(path)}`;
 export const pictureUrl = (job: number) => `/api/jobs/${job}/picture`;
+export const summaryUrl = (job: number) => `/api/jobs/${job}/summary`;
 export const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;

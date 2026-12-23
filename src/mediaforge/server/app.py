@@ -13,13 +13,16 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from mediaforge import __version__
+from mediaforge.archive import catalog
+from mediaforge.archive.catalog import archive_folder, read_catalog
+from mediaforge.archive.run import Done, Stage, archive, let_go, look_up
 from mediaforge.errors import MediaError
-from mediaforge.media.files import find_videos
+from mediaforge.media.files import find_recordings, find_videos
 from mediaforge.media.probe import Media, probe
 from mediaforge.mux import run as muxing
 from mediaforge.mux.plan import Mode, MuxOptions, default_output
 from mediaforge.server import dropped, picker
-from mediaforge.server.jobs import Job, Jobs, Report
+from mediaforge.server.jobs import Job, Jobs, Outcome, Report
 from mediaforge.server.preview import HEARD, make_preview, sound
 from mediaforge.server.recent import Recent
 from mediaforge.server.security import LocalOnly
@@ -29,6 +32,8 @@ from mediaforge.sheet.snapshots import make_snapshots
 from mediaforge.split import run as splitting
 from mediaforge.split.cuts import CutList, read_cuts, write_cuts
 from mediaforge.split.plan import output_folder
+from mediaforge.transcribe.run import Options, transcribe
+from mediaforge.transcribe.tools import SpeechTools
 
 APP_ID = "mediaforge"
 DIST = Path(__file__).parent / "dist"
@@ -91,9 +96,23 @@ class Workspace:
                 def work(report: Report, cancel: Event) -> list[Path]:
                     return make_preview(media, out, report, cancel)
 
-                job = self.jobs.add("preview", media.path.name, work)
+                job = self.jobs.add("preview", media.path.name, work, media.path)
                 self._previews[media.path] = job
         return job
+
+    def let_go(self, job_id: int) -> None:
+        """Send to the Recycle Bin the original of an archive that was just made."""
+        job = self.jobs.get(job_id)
+        with self._lock:  # a second click finds nothing left to do
+            if not isinstance(job.kept, Done):
+                raise MediaError("There is no original to delete.")
+            source = job.kept.source
+            if self.jobs.needed(source):
+                raise MediaError(f"Another job still needs {source.name}. Wait until it ends.")
+            let_go(job.kept)
+            job.kept = None
+            job.notes = [*job.notes, "The original is in the Recycle Bin."]
+            self._media.pop(source, None)
 
     def preview_file(self, path: str) -> Path:
         job = self._previews.get(Path(path))
@@ -103,7 +122,7 @@ class Workspace:
 
 
 class PickIn(BaseModel):
-    kind: Literal["video", "videos", "sound", "cuts", "folder"]
+    kind: Literal["video", "videos", "recordings", "sound", "cuts", "folder"]
 
 
 class DroppedIn(BaseModel):
@@ -116,8 +135,15 @@ class PathIn(BaseModel):
     path: str
 
 
+class OpenIn(PathIn):
+    aside: bool = False
+    """Opened to go with a video, so it does not belong in the recent ones."""
+
+
 class PathsIn(BaseModel):
     paths: list[str]
+    sounds: bool = False
+    """Whether audio files count as well."""
 
 
 class MuxIn(BaseModel):
@@ -174,6 +200,30 @@ class SnapshotsIn(BaseModel):
         return every(duration, self.every) if self.every else spread(duration, self.count or 10)
 
 
+class TranscribeIn(BaseModel):
+    videos: Annotated[list[Path], Field(min_length=1)]
+    speakers: Literal["auto"] | Annotated[int, Field(ge=1, le=20)] | None = None
+    subtitles: bool = False
+    track: Annotated[int, Field(ge=1)] = 1
+    overwrite: bool = False
+
+
+class LookupIn(BaseModel):
+    videos: Annotated[list[Path], Field(min_length=1)]
+    archive_dir: Path | None = None
+
+    def root(self) -> Path:
+        root = self.archive_dir or archive_folder()
+        if not root.is_absolute():
+            raise MediaError("Give the whole path of the archive folder.")
+        return root
+
+
+class ArchiveIn(LookupIn):
+    transcript: bool = False
+    overwrite: bool = False
+
+
 class Interface(StaticFiles):
     """Asks the browser to check for changes, or it would show an earlier version."""
 
@@ -212,13 +262,21 @@ def describe(media: Media) -> dict[str, Any]:
     }
 
 
+def staged(report: Report) -> Stage:
+    return lambda stage, done: report(done, stage)
+
+
 def show(job: Job) -> dict[str, Any]:
+    original = job.kept if isinstance(job.kept, Done) else None
     return {
         "id": job.id,
         "tool": job.tool,
         "title": job.title,
         "state": job.state,
+        "stage": job.stage,
         "progress": job.progress,
+        "notes": job.notes,
+        "original": original and {"path": str(original.source), "size": original.stamp[0]},
         "error": on_screen(job.error),
         "outputs": [str(path) for path in job.outputs],
     }
@@ -257,16 +315,17 @@ def create_app(workspace: Workspace) -> FastAPI:
         workspace.recent.clear()
 
     @app.post("/api/open")
-    def open_file(body: PathIn) -> dict[str, Any]:
+    def open_file(body: OpenIn) -> dict[str, Any]:
         media = workspace.open(body.path)
-        if media.of_kind("video"):
+        if not body.aside:
             workspace.recent.add(media.path)
         return describe(media)
 
     @app.post("/api/videos")
     def videos(body: PathsIn) -> list[str]:
         """The videos given, and those directly inside the folders given."""
-        return [str(path) for path in find_videos([Path(p) for p in body.paths])]
+        find = find_recordings if body.sounds else find_videos
+        return [str(path) for path in find([Path(p) for p in body.paths])]
 
     @app.get("/api/file")
     def file(path: str) -> FileResponse:
@@ -315,7 +374,7 @@ def create_app(workspace: Workspace) -> FastAPI:
             )
             return [out]
 
-        return show(jobs.add("mux", out.name, work))
+        return show(jobs.add("mux", out.name, work, body.video, body.audio))
 
     @app.post("/api/split/plan")
     def split_plan(body: SplitIn) -> dict[str, Any]:
@@ -346,7 +405,8 @@ def create_app(workspace: Workspace) -> FastAPI:
                 cancel=cancel,
             )
 
-        return show(jobs.add("split", f"{body.video.name} in {len(plan.parts)} parts", work))
+        title = f"{body.video.name} in {len(plan.parts)} parts"
+        return show(jobs.add("split", title, work, body.video))
 
     @app.post("/api/cuts/save")
     def save_cuts(body: SplitIn) -> dict[str, str]:
@@ -388,7 +448,7 @@ def create_app(workspace: Workspace) -> FastAPI:
                 )
                 return [out]
 
-            return jobs.add("sheet", video.name, work)
+            return jobs.add("sheet", video.name, work, video)
 
         return [show(job(video)) for video in body.videos]
 
@@ -412,18 +472,119 @@ def create_app(workspace: Workspace) -> FastAPI:
                     cancel=cancel,
                 )
 
-            return jobs.add("snapshots", video.name, work)
+            return jobs.add("snapshots", video.name, work, video)
 
         return [show(job(video)) for video in body.videos]
+
+    @app.get("/api/defaults")
+    def defaults() -> dict[str, Any]:
+        """What the page cannot know: where the archives go, and what is left to download."""
+        return {
+            "archive_dir": str(archive_folder()),
+            "to_download": SpeechTools().to_download(),
+            "to_download_speakers": SpeechTools(tell_apart=True).to_download(),
+        }
+
+    @app.post("/api/transcribe")
+    def transcripts(body: TranscribeIn) -> list[dict[str, Any]]:
+        people = body.speakers if isinstance(body.speakers, int) else None
+        tools = SpeechTools(tell_apart=body.speakers is not None, people=people)
+        options = Options(track=body.track, subtitles=body.subtitles)
+
+        def job(path: Path) -> Job:
+            def work(report: Report, cancel: Event) -> list[Path]:
+                stage = staged(report)
+                return transcribe(
+                    path,
+                    path.parent,
+                    options,
+                    lambda: tools.load(stage, cancel),
+                    overwrite=body.overwrite,
+                    on_stage=stage,
+                    cancel=cancel,
+                )
+
+            return jobs.add("transcribe", path.name, work, path)
+
+        return [show(job(path)) for path in body.videos]
+
+    @app.post("/api/archive")
+    def archives(body: ArchiveIn) -> list[dict[str, Any]]:
+        root, tools = body.root(), SpeechTools()
+
+        def job(video: Path) -> Job:
+            def work(report: Report, cancel: Event) -> Outcome:
+                def transcript(video: Path, folder: Path, stage: Stage) -> Path:
+                    return transcribe(
+                        video,
+                        folder,
+                        Options(),
+                        lambda: tools.load(stage, cancel),
+                        on_stage=stage,
+                        cancel=cancel,
+                    )[0]
+
+                done = archive(
+                    video,
+                    root,
+                    transcript=transcript if body.transcript else None,
+                    overwrite=body.overwrite,
+                    on_stage=staged(report),
+                    cancel=cancel,
+                )
+                notes = [] if done.new else ["This file was already archived."]
+                notes += [f"It looks like {found.text}" for found in done.alike]
+                return Outcome([done.archived.folder], notes, done)
+
+            return jobs.add("archive", video.name, work, video)
+
+        return [show(job(video)) for video in body.videos]
+
+    @app.post("/api/lookup")
+    def lookups(body: LookupIn) -> list[dict[str, Any]]:
+        root = body.root()
+
+        def job(video: Path) -> Job:
+            def work(report: Report, cancel: Event) -> Outcome:
+                known, unreadable = read_catalog(root)
+                found = look_up(video, known, on_stage=staged(report), cancel=cancel)
+                notes = [f"It is {one.text}" for one in found] or ["It is not in the archive."]
+                notes += [f"The archive in {folder} cannot be read." for folder in unreadable]
+                return Outcome([one.archived.folder for one in found], notes)
+
+            return jobs.add("lookup", video.name, work, video)
+
+        return [show(job(video)) for video in body.videos]
+
+    @app.post("/api/jobs/{job_id}/let-go")
+    def delete_original(job_id: int) -> None:
+        workspace.let_go(job_id)
 
     # --- Jobs ---
 
     @app.get("/api/jobs/{job_id}/picture")
     def picture(job_id: int) -> FileResponse:
+        return result(job_id, ".jpg", catalog.SHEET)
+
+    @app.get("/api/jobs/{job_id}/summary")
+    def summary(job_id: int) -> FileResponse:
+        return result(job_id, ".mp4", catalog.SUMMARY)
+
+    @app.get("/api/jobs/{job_id}/text")
+    def text(job_id: int) -> FileResponse:
+        return result(job_id, ".md", catalog.TRANSCRIPT)
+
+    def result(job_id: int, suffix: str, archived: str) -> FileResponse:
+        """The first file that a job wrote, or one of those in the archive it made or found."""
         for job in jobs.all():
-            if job.id == job_id and job.outputs and job.outputs[0].suffix == ".jpg":
-                return FileResponse(job.outputs[0], headers={"Cache-Control": "no-cache"})
-        raise HTTPException(404, "There is no picture.")
+            if job.id == job_id and job.outputs:
+                archives = job.tool in {"archive", "lookup"}
+                file = job.outputs[0] / archived if archives else job.outputs[0]
+                if file.suffix == suffix and file.is_file():
+                    kind = "text/plain; charset=utf-8" if suffix == ".md" else None
+                    headers = {"Cache-Control": "no-cache"}
+                    return FileResponse(file, media_type=kind, headers=headers)
+        raise HTTPException(404, "There is no such result.")
 
     @app.get("/api/jobs")
     def list_jobs() -> list[dict[str, Any]]:
