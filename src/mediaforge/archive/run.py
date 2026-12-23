@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Event
@@ -37,6 +37,8 @@ class Done:
     new: bool
     """False if this same file was already archived."""
     alike: list[Found]
+    notes: list[str] = field(default_factory=list)
+    """What the archive lacks, to know before letting go of the original."""
 
 
 def archive(
@@ -74,7 +76,7 @@ def archive(
     folder = twin.folder if twin else root / f"{video.stem[:80]}_{digest[:8]}"
     root.mkdir(parents=True, exist_ok=True)
     with finished_folder(folder, overwrite=twin is not None) as work:
-        _write(media, work, votes, report, cancel)
+        notes = _write(media, work, votes, report, cancel)
         if transcript is not None:
             transcript(video, work, report).rename(work / catalog.TRANSCRIPT)
         record = Record(
@@ -94,7 +96,7 @@ def archive(
         catalog.check_archive(Archived(work, record))
         if _stamp(video) != stamp:
             raise MediaError(f"{video.name} changed while it was being archived. Try again.")
-    return Done(video, stamp, Archived(folder, record), True, alike)
+    return Done(video, stamp, Archived(folder, record), True, alike, notes)
 
 
 def look_up(
@@ -132,7 +134,7 @@ def _write(
     votes: tuple[Votes, Votes | None],
     report: Stage,
     cancel: Event | None,
-) -> None:
+) -> list[str]:
     picture, sound = votes
     tables = {"picture": picture} if sound is None else {"picture": picture, "sound": sound}
     np.savez_compressed(work / catalog.FINGERPRINT, allow_pickle=False, **tables)
@@ -145,7 +147,7 @@ def _write(
         cancel=cancel,
     )
     pictures = _SHEET.columns * _SHEET.rows
-    make_sheet(
+    notes = make_sheet(
         media.path,
         work / catalog.SHEET,
         _SHEET,
@@ -153,6 +155,7 @@ def _write(
         cancel=cancel,
     )
     make_thumbnail(media, work / catalog.THUMBNAIL, cancel=cancel)
+    return [f"In its sheet, {note}" for note in notes]
 
 
 def _votes(media: Media, report: Stage, cancel: Event | None) -> tuple[Votes, Votes | None]:

@@ -144,6 +144,8 @@ class PathsIn(BaseModel):
     paths: list[str]
     sounds: bool = False
     """Whether audio files count as well."""
+    deep: bool = False
+    """Whether to look in the folders inside the folders."""
 
 
 class MuxIn(BaseModel):
@@ -323,9 +325,9 @@ def create_app(workspace: Workspace) -> FastAPI:
 
     @app.post("/api/videos")
     def videos(body: PathsIn) -> list[str]:
-        """The videos given, and those directly inside the folders given."""
+        """The videos given, and those inside the folders given."""
         find = find_recordings if body.sounds else find_videos
-        return [str(path) for path in find([Path(p) for p in body.paths])]
+        return [str(path) for path in find([Path(p) for p in body.paths], deep=body.deep)]
 
     @app.get("/api/file")
     def file(path: str) -> FileResponse:
@@ -437,8 +439,8 @@ def create_app(workspace: Workspace) -> FastAPI:
         def job(video: Path) -> Job:
             out = video.with_name(f"{video.stem}_sheet.jpg")
 
-            def work(report: Report, cancel: Event) -> list[Path]:
-                make_sheet(
+            def work(report: Report, cancel: Event) -> Outcome:
+                notes = make_sheet(
                     video,
                     out,
                     options,
@@ -446,7 +448,7 @@ def create_app(workspace: Workspace) -> FastAPI:
                     on_progress=lambda done: report(done / (body.columns * body.rows)),
                     cancel=cancel,
                 )
-                return [out]
+                return Outcome([out], notes)
 
             return jobs.add("sheet", video.name, work, video)
 
@@ -534,6 +536,7 @@ def create_app(workspace: Workspace) -> FastAPI:
                 )
                 notes = [] if done.new else ["This file was already archived."]
                 notes += [f"It looks like {found.text}" for found in done.alike]
+                notes += done.notes
                 return Outcome([done.archived.folder], notes, done)
 
             return jobs.add("archive", video.name, work, video)
