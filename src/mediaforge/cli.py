@@ -331,6 +331,23 @@ def _speech_tools(*, tell_apart: bool, people: int | None) -> Tools:
     return Tools(Parakeet(root), Speakers(root, people) if tell_apart else None)
 
 
+@app.command("ui")
+def ui_command(
+    video: Annotated[
+        Path | None, typer.Argument(exists=True, dir_okay=False, help="A video to open.")
+    ] = None,
+    port: Annotated[int, typer.Option(min=1, max=65535, help="Port of the local server.")] = 8040,
+    browser: Annotated[
+        bool, typer.Option("--browser/--no-browser", help="Open the browser as well.")
+    ] = True,
+) -> None:
+    """Open the interface in the browser. Only this computer can reach it."""
+    from mediaforge.server.run import serve  # the other commands do not need its libraries
+
+    with _errors():
+        serve(video, port=port, browser=browser)
+
+
 def _for_each(
     sources: list[Path],
     folder: Path | None,

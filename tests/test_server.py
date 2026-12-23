@@ -1,0 +1,219 @@
+"""The API of the interface, with real files and without a browser."""
+
+import shutil
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from threading import Event
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+import samples
+from mediaforge.errors import Cancelled, MediaError
+from mediaforge.media.probe import probe
+from mediaforge.server import dropped, picker
+from mediaforge.server.app import Workspace, create_app
+from mediaforge.server.jobs import Jobs, Report
+from mediaforge.server.preview import RATE
+from mediaforge.server.recent import Recent
+from mediaforge.split.cuts import CutList, read_cuts, write_cuts
+
+
+@pytest.fixture
+def client(tmp_path: Path) -> Iterator[TestClient]:
+    with Workspace(Recent(tmp_path / "state" / "recent.json")) as workspace:
+        yield TestClient(create_app(workspace), base_url="http://127.0.0.1")
+
+
+@pytest.fixture
+def talk(media: Path, tmp_path: Path) -> Path:
+    """A copy, as the results are written beside the video."""
+    return Path(shutil.copy(media / "talk.mp4", tmp_path / "talk.mp4"))
+
+
+def finish(client: TestClient, job_id: int) -> dict[str, Any]:
+    end = time.monotonic() + 30
+    while time.monotonic() < end:
+        job = next(j for j in client.get("/api/jobs").json() if j["id"] == job_id)
+        if job["state"] not in {"waiting", "working"}:
+            return job
+        time.sleep(0.05)
+    raise AssertionError("The job did not end.")
+
+
+def opened(client: TestClient, path: Path) -> dict[str, Any]:
+    answer = client.post("/api/open", json={"path": str(path)})
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Host": "evil.example"},
+        {"Origin": "https://evil.example"},
+        {"Origin": "null"},
+        {"Sec-Fetch-Site": "cross-site"},
+    ],
+)
+def test_other_sites_are_refused(client: TestClient, headers: dict[str, str]) -> None:
+    assert client.get("/api/recent", headers=headers).status_code == 403
+
+
+def test_a_link_to_the_interface_works(client: TestClient) -> None:
+    headers = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Dest": "document"}
+    assert client.get("/api/health", headers=headers).status_code == 200
+    assert client.delete("/api/recent", headers=headers).status_code == 403
+
+
+def test_open_describes_and_remembers(client: TestClient, talk: Path) -> None:
+    found = opened(client, talk)
+    assert (found["picture"]["codec"], found["sounds"][0]["heard"]) == ("h264", True)
+    assert client.get("/api/recent").json() == [str(talk.resolve())]
+    client.delete("/api/recent")
+    assert client.get("/api/recent").json() == []
+
+
+def test_quoted_paths_work_and_relative_ones_do_not(client: TestClient, talk: Path) -> None:
+    assert client.post("/api/open", json={"path": f'"{talk}"'}).status_code == 200
+    assert client.post("/api/open", json={"path": "talk.mp4"}).status_code == 400
+
+
+def test_only_opened_files_are_served_and_by_ranges(client: TestClient, talk: Path) -> None:
+    path = str(talk.resolve())
+    assert client.get("/api/file", params={"path": path}).status_code == 404
+    opened(client, talk)
+    part = client.get("/api/file", params={"path": path}, headers={"Range": "bytes=100-199"})
+    assert part.status_code == 206
+    assert part.content == talk.read_bytes()[100:200]
+
+
+def test_sound_pieces_are_in_their_place(client: TestClient, media: Path) -> None:
+    voice = opened(client, media / "voice.wav")
+    asked = {"path": voice["path"], "stream": 0, "length": 1.0}
+
+    def piece(start: float) -> memoryview:
+        answer = client.get("/api/sound", params={**asked, "start": start})
+        return memoryview(answer.content).cast("h")
+
+    beep = piece(1.5)
+    assert len(beep) == 2 * RATE
+    first = next(i for i, value in enumerate(beep) if abs(value) > 1000) / 2 / RATE
+    assert first + 1.5 == pytest.approx(samples.beep_start(media / "voice.wav"), abs=0.002)
+    assert len(piece(samples.AUDIO_SECONDS + 1)) == 0
+
+
+def test_mux(client: TestClient, media: Path, talk: Path) -> None:
+    body = {"video": str(talk), "audio": str(media / "voice.m4a"), "offset": 0.2}
+    plan = client.post("/api/mux/plan", json=body).json()
+    assert not plan["exists"]
+    assert any("End at the shorter one" in note for note in plan["notes"])
+    job = finish(client, client.post("/api/mux", json=body).json()["id"])
+    assert (job["state"], job["progress"], job["outputs"]) == ("done", 1.0, [plan["out"]])
+    assert samples.beep_start(Path(plan["out"])) == pytest.approx(samples.BEEP_AT + 0.2, abs=0.03)
+
+    again = client.post("/api/mux", json=body)
+    assert again.status_code == 400
+    assert "Replace existing results" in again.json()["detail"]
+    assert client.post("/api/mux/plan", json=body).json()["exists"]
+
+
+def test_split_plans_writes_and_saves_the_cuts(
+    client: TestClient, media: Path, tmp_path: Path
+) -> None:
+    video = Path(shutil.copy(media / "long.mkv", tmp_path / "long.mkv"))
+    body = {"video": str(video), "breakpoints": [5.4, 12.0]}
+    plan = client.post("/api/split/plan", json=body).json()
+    assert [part["start"] for part in plan["parts"]] == pytest.approx([0, 5.0, 12.5], abs=0.01)
+    job = finish(client, client.post("/api/split", json=body).json()["id"])
+    assert [Path(p).name for p in job["outputs"]] == [part["name"] for part in plan["parts"]]
+    assert client.post("/api/split/plan", json=body).json()["exists"]
+
+    saved = client.post("/api/cuts/save", json=body).json()["path"]
+    assert client.post("/api/cuts/save", json=body).status_code == 400
+    found = client.post("/api/cuts/open", json={"path": saved}).json()
+    assert found["breakpoints"] == [5.4, 12.0]
+    assert Path(found["video"]) == video.resolve()
+
+
+def test_pictures_of_several_videos(client: TestClient, media: Path, tmp_path: Path) -> None:
+    videos = [str(shutil.copy(media / name, tmp_path)) for name in ("talk.mp4", "long.mkv")]
+    videos.append(str(tmp_path / "missing.mp4"))
+    asked = client.post("/api/sheet", json={"videos": videos, "columns": 2, "rows": 1}).json()
+    jobs = [finish(client, job["id"]) for job in asked]
+    assert [job["state"] for job in jobs] == ["done", "done", "failed"]
+    picture = client.get(f"/api/jobs/{jobs[0]['id']}/picture")
+    assert picture.headers["content-type"] == "image/jpeg"
+
+    body = {"videos": videos[:1], "at": [1.0, 2.5]}
+    (job,) = client.post("/api/snapshots", json=body).json()
+    assert len(finish(client, job["id"])["outputs"]) == 2
+
+
+def test_preview_of_what_the_browser_cannot_show(client: TestClient, tmp_path: Path) -> None:
+    old = tmp_path / "old.avi"
+    samples.ffmpeg("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=25:d=2", "-c:v", "mpeg4", old)
+    path = opened(client, old)["path"]
+    assert client.get("/api/preview", params={"path": path}).status_code == 404
+    job = client.post("/api/preview", json={"path": path}).json()
+    assert client.post("/api/preview", json={"path": path}).json()["id"] == job["id"]
+    made = finish(client, job["id"])
+    picture = probe(Path(made["outputs"][0])).of_kind("video")[0]
+    assert (picture.codec, picture.height) == ("h264", 480)
+    assert client.get("/api/preview", params={"path": path}).status_code == 200
+
+
+def test_jobs_run_in_turn_and_stop() -> None:
+    jobs = Jobs()
+    started = Event()
+
+    def wait(_: Report, cancel: Event) -> list[Path]:
+        started.set()
+        cancel.wait(10)
+        raise Cancelled
+
+    first = jobs.add("mux", "first", wait)
+    second = jobs.add("mux", "second", wait)
+    assert started.wait(5)
+    jobs.cancel(second.id)
+    assert (first.state, second.state) == ("working", "cancelled")
+    jobs.close()
+    assert first.state == "cancelled"
+    jobs.forget_ended()
+    assert jobs.all() == []
+    with pytest.raises(MediaError):
+        jobs.cancel(first.id)
+
+
+def test_dropped_files_are_found_by_what_the_browser_knows(tmp_path: Path) -> None:
+    near, deep = tmp_path / "near", tmp_path / "home" / "a" / "b"
+    skipped = tmp_path / "home" / "AppData"
+    for folder in (near, deep, skipped):
+        folder.mkdir(parents=True)
+        (folder / "talk.mp4").write_bytes(b"12345")
+    changed = (deep / "talk.mp4").stat().st_mtime
+    home = tmp_path / "home"
+    assert dropped.find("talk.mp4", 5, changed, [near], home) == [near / "talk.mp4"]
+    assert dropped.find("talk.mp4", 5, changed, [], home) == [deep / "talk.mp4"]
+    assert dropped.find("talk.mp4", 6, changed, [near], home) == []
+    assert dropped.find("talk.mp4", 5, changed - 60, [near], home) == []
+    assert dropped.find("../near/talk.mp4", 5, changed, [home], home) == []
+
+
+def test_written_cuts_are_read_back(tmp_path: Path) -> None:
+    cuts = CutList(
+        input=tmp_path / "talk: año.mkv",
+        breakpoints=[41.367, 3723.5],
+        exact=True,
+        output_dir=tmp_path / "parts",
+    )
+    write_cuts(cuts, tmp_path / "cuts.yaml")
+    assert read_cuts(tmp_path / "cuts.yaml") == cuts
+    assert "input: 'talk: año.mkv'" in (tmp_path / "cuts.yaml").read_text(encoding="utf-8")
+
+
+def test_a_missing_file_cannot_be_shown(tmp_path: Path) -> None:
+    with pytest.raises(MediaError):
+        picker.reveal(tmp_path / "gone.mp4")

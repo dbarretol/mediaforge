@@ -6,8 +6,8 @@ Local tools for audio and video, built on FFmpeg.
 - An unfinished result never gets the final name. If something fails or you stop it, nothing is left.
 - Everything runs on your computer.
 
-> **Status:** early development. `mux`, `split`, `sheet`, `snapshots` and `transcribe` work.
-> Archiving and an interface in the browser are planned.
+> **Status:** early development. `mux`, `split`, `sheet`, `snapshots` and `transcribe` work, and
+> the first four also in the browser. Archiving is planned.
 
 ## Install
 
@@ -17,6 +17,32 @@ You need [uv](https://docs.astral.sh/uv/) and [FFmpeg](https://ffmpeg.org) in th
 ```bash
 uv sync
 ```
+
+## In the browser
+
+```bash
+uv run python scripts/start.py            # or double-click mediaforge.cmd
+uv run python scripts/start.py talk.mkv   # or drop a video on mediaforge.cmd
+```
+
+The first time, and after each change to `frontend/`, this builds the interface, which needs
+[Node.js](https://nodejs.org) 26 or later. After that, `uv run mediaforge ui` starts it as well.
+
+- **Mux:** play the video with the new audio, and adjust the offset while you listen.
+- **Split:** go to the first picture of each part and press `M`. The cuts can be saved in the same
+  YAML file that the command line reads.
+- **Sheet and snapshots:** of one or several videos, or of the moments you mark.
+
+Press `?` to see all the keys. The work goes on if you close the page; Ctrl+C in the window of the
+server stops it. The server is at `http://127.0.0.1:8040` (`--port` changes it, and `--no-browser`
+does not open the page). Only this computer can reach it, and videos are read where they are, never
+uploaded. The paths of the last videos are kept in `%LOCALAPPDATA%\mediaforge\recent.json`, and
+what you decided about each, in the browser; **Forget them** clears both.
+
+Tested in Chrome, which plays most MP4, MKV and WebM files. When it cannot play the picture, the
+page offers to make a small temporary copy. Sound such as AC3 or DTS is converted while it plays.
+
+To use less memory, close the page while a long job runs, or use the command line.
 
 ## mux: put an audio track into a video
 
@@ -102,7 +128,10 @@ leaves your computer: the network is only used to download the models, the first
 
 - `==Marked words==` are the ones the model was least sure of. They help you review, but most
   mistakes are not marked: listen again to anything that matters.
-- Give the number of speakers if you know it. The guess is often wrong.
+- `--speakers auto` is good with clear recordings, such as online meetings, and often wrong with
+  others. If it is, give the number.
+- In talks in Spanish, now and then a sentence can come out in English. Most are detected and done
+  again, not all.
 - `--track` chooses the audio track when there are several.
 
 | Model | Used for | Download | License |

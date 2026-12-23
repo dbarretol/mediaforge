@@ -7,7 +7,9 @@ from collections.abc import Iterator
 from pathlib import Path
 from threading import Event
 
+import numpy as np
 import pytest
+from onnx_asr.adapters import TimestampedSegmentResult
 from typer.testing import CliRunner
 
 import samples
@@ -16,7 +18,7 @@ from mediaforge.errors import Cancelled, MediaError
 from mediaforge.media.files import find_recordings
 from mediaforge.media.probe import probe
 from mediaforge.transcribe import models
-from mediaforge.transcribe.parakeet import join_tokens
+from mediaforge.transcribe.parakeet import Parakeet, common_words, join_tokens, slipped
 from mediaforge.transcribe.run import Options, Tools, read_sound, transcribe
 from mediaforge.transcribe.speakers import assign
 from mediaforge.transcribe.text import markdown, srt
@@ -195,3 +197,48 @@ def test_models_are_checked_when_downloaded(
     assert not list((tmp_path / "m").iterdir())
     models.download(models.missing((model,), tmp_path), tmp_path)
     assert models.missing((model,), tmp_path) == []
+
+
+def test_words_in_other_alphabets_are_doubtful() -> None:
+    words = list(join_tokens(0, [" así", " Дасифо", "."], [0, 1, 2], [1, 2, 3], [0, 0, 0]))
+    assert [(word.text, word.confidence) for word in words] == [("así", 1), ("Дасифо.", 0)]
+
+
+@pytest.mark.parametrize(
+    ("before", "text", "expected"),
+    [
+        ("", "Es un modelo, there are much for diagrams of the architecture que en", True),
+        ("la idea es que se use en el equipo", "we are going to use the tool", True),
+        ("this is the plan that we have", "we are going to use the tool", False),
+        ("", "we are going to use the tool", False),
+        ("la idea es que se use", "un framework de agentes con human in", False),
+    ],
+)
+def test_slips_into_english(before: str, text: str, expected: bool) -> None:
+    assert slipped(common_words(text), [common_words(before)]) == expected
+
+
+def test_only_long_mixed_pieces_are_done_again() -> None:
+    def piece(start: float, end: float, text: str) -> TimestampedSegmentResult:
+        return TimestampedSegmentResult(start, end, text, [0.5], [f" {text}"], [0.0], [1.0])
+
+    class Model:
+        def recognize(
+            self, sound: Sound, *, sample_rate: int, max_speech_duration_s: float = 20
+        ) -> Iterator[TimestampedSegmentResult]:
+            if max_speech_duration_s < 20:
+                assert len(sound) == 10 * RATE
+                yield piece(2, 5, "again")
+            else:
+                yield piece(0, 5, "que the la of")
+                yield piece(5, 15, "que the la of")
+                yield piece(15, 25, "que la")
+
+    parakeet = Parakeet.__new__(Parakeet)
+    parakeet._model = Model()  # pyright: ignore
+    words = list(parakeet.words(np.zeros(25 * RATE, dtype=np.float32)))
+    assert [(word.start, word.text) for word in words] == [
+        (0.5, "que the la of"),
+        (7.5, "again"),
+        (15.5, "que la"),
+    ]

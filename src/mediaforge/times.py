@@ -27,3 +27,10 @@ def format_time(seconds: float) -> str:
     hours, minutes = divmod(minutes, 60)
     sign = "-" if seconds < 0 else ""
     return f"{sign}{hours:02d}:{minutes:02d}:{tenths // 10:02d}.{tenths % 10}"
+
+
+def format_exact(seconds: float) -> str:
+    """``hh:mm:ss.mmm``, enough to tell one picture of a video from the next."""
+    minutes, thousandths = divmod(round(seconds * 1000), 60_000)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours:02d}:{minutes:02d}:{thousandths // 1000:02d}.{thousandths % 1000:03d}"

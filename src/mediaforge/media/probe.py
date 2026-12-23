@@ -3,6 +3,7 @@
 import json
 import subprocess
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -70,9 +71,16 @@ def probe(path: Path) -> Media:
 
 
 def keyframe_times(media: Media, stream: Stream) -> list[float]:
-    """When each keyframe is shown, counting from the start. Reads the whole file."""
-    command = [find_tool("ffprobe"), "-v", "error", "-select_streams", str(stream.index)]
-    command += ["-show_entries", "packet=pts_time,flags", "-of", "csv=p=0", str(media.path)]
+    """When each keyframe is shown, counting from the start. Reads the whole file, but only once
+    while the file does not change."""
+    shown = _keyframes(media.path, stream.index, media.size, media.path.stat().st_mtime_ns)
+    return [moment - media.start for moment in shown]
+
+
+@lru_cache(maxsize=8)
+def _keyframes(path: Path, index: int, size: int, changed: int) -> tuple[float, ...]:
+    command = [find_tool("ffprobe"), "-v", "error", "-select_streams", str(index)]
+    command += ["-show_entries", "packet=pts_time,flags", "-of", "csv=p=0", str(path)]
     done = subprocess.run(
         command, stdin=subprocess.DEVNULL, capture_output=True, text=True, creationflags=NO_WINDOW
     )
@@ -80,8 +88,8 @@ def keyframe_times(media: Media, stream: Stream) -> list[float]:
     for line in done.stdout.splitlines():
         moment, _, flags = line.partition(",")
         if flags.startswith("K") and moment != "N/A":
-            times.append(float(moment) - media.start)
-    return sorted(times)
+            times.append(float(moment))
+    return tuple(sorted(times))
 
 
 def _stream(data: dict[str, Any], whole: float) -> Stream:

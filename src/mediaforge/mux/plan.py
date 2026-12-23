@@ -17,7 +17,7 @@ AUDIO_FOR: dict[str, frozenset[str]] = {
     ".mp4": _MP4,
     ".m4v": _MP4,
     ".mov": _MP4 | _PCM,
-    ".mkv": _MP4 | _PCM | {"opus", "vorbis", "flac", "dts", "truehd"},
+    ".mkv": _MP4 | _PCM | {"opus", "vorbis", "flac", "dts", "truehd", "mp2", "wmav1", "wmav2"},
     ".webm": frozenset({"opus", "vorbis"}),
 }
 _MP4_FAMILY = frozenset({".mp4", ".m4v", ".mov"})
@@ -83,8 +83,8 @@ def plan_mux(video: Media, audio: Media, out: Path, options: MuxOptions) -> MuxP
     for stream in kept:
         if stream.codec not in AUDIO_FOR[container]:
             raise MediaError(
-                f"The video's own audio ({stream.codec}) cannot be copied into {container}. "
-                "Use an .mkv result."
+                f"The video's own audio ({stream.codec}) cannot be copied into {container}."
+                + (" Use an .mkv result." if _fits_mkv(stream) else "")
             )
 
     args = ["-i", str(video.path)]
@@ -138,11 +138,16 @@ def _audio_codec(
         notes.append(f"The new audio is re-encoded: {track.codec} to {codec}, {rate} kb/s.")
         return [f"-c:a:{position}", codec, f"-b:a:{position}", f"{rate}k"]
     if track.codec not in AUDIO_FOR[container]:
+        keep = "Use an .mkv result to keep it as it is, or" if _fits_mkv(track) else "Use"
         raise MediaError(
-            f"{track.codec} audio cannot be copied into {container}. Use an .mkv result to keep "
-            "it as it is, or --encode-audio to convert only the audio."
+            f"{track.codec} audio cannot be copied into {container}. "
+            f"{keep} --encode-audio to convert only the audio."
         )
     return []
+
+
+def _fits_mkv(stream: Stream) -> bool:
+    return stream.codec in AUDIO_FOR[".mkv"]
 
 
 def _extras(video: Media, container: str, notes: list[str]) -> list[str]:
