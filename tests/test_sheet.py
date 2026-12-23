@@ -1,6 +1,8 @@
 """Contact sheets and snapshots."""
 
+import zipfile
 from pathlib import Path
+from threading import Event
 
 import pytest
 from PIL import Image
@@ -8,11 +10,12 @@ from typer.testing import CliRunner
 
 import samples
 from mediaforge.cli import app
-from mediaforge.errors import MediaError
+from mediaforge.errors import Cancelled, MediaError
 from mediaforge.media.frames import grab, grab_near
 from mediaforge.media.probe import probe
 from mediaforge.sheet.moments import chosen, every, spread
 from mediaforge.sheet.sheet import SheetOptions, make_sheet
+from mediaforge.sheet.snapshots import make_snapshots
 
 run = CliRunner().invoke
 
@@ -88,6 +91,54 @@ def test_snapshots(colours: Path, tmp_path: Path) -> None:
         assert strongest(picture, (80, 60)) == 2
     assert run(app, [*base, "--at", "1"]).exit_code == 1  # already there
     assert run(app, [*base, "--every", "3", "--count", "2"]).exit_code == 2
+
+
+def test_snapshots_in_a_zip_file(colours: Path, tmp_path: Path) -> None:
+    video = tmp_path / "in" / "Mañana v1.5.mp4"
+    video.parent.mkdir()
+    video.write_bytes(colours.read_bytes())
+    out = tmp_path / "out"
+    base = ["snapshots", str(video), "-o", str(out), "--zip"]
+    result = run(app, [*base, "--every", "4"])
+    assert result.exit_code == 0, result.output
+    assert "_snapshots.zip" in result.output.replace("\n", "")
+    pack = out / "Mañana v1.5_snapshots.zip"
+    assert list(out.iterdir()) == [pack]  # no loose pictures
+    with zipfile.ZipFile(pack) as inside:
+        assert inside.testzip() is None
+        times = ("001_00-00-00.0", "002_00-00-04.0", "003_00-00-08.0")
+        assert inside.namelist() == [f"Mañana v1.5_snapshots/{time}.jpg" for time in times]
+        for n, name in enumerate(inside.namelist()):
+            with inside.open(name) as file, Image.open(file) as picture:
+                assert picture.size == (160, 120)
+                assert strongest(picture, (80, 60)) == n
+
+    before = pack.read_bytes()
+    assert run(app, [*base, "--at", "1"]).exit_code == 1  # already there
+    assert run(app, [*base, "--at", "99", "--overwrite"]).exit_code == 1
+    assert pack.read_bytes() == before
+    assert run(app, [*base, "--at", "1", "--overwrite"]).exit_code == 0
+    with zipfile.ZipFile(pack) as inside:
+        assert len(inside.namelist()) == 1
+    assert list(out.iterdir()) == [pack]
+
+
+def test_a_cancelled_zip_leaves_nothing(colours: Path, tmp_path: Path) -> None:
+    cancel = Event()
+
+    def stop(_: float) -> None:
+        cancel.set()
+
+    with pytest.raises(Cancelled):
+        make_snapshots(
+            colours,
+            tmp_path / "x_snapshots",
+            lambda _: [1, 4, 7],
+            zipped=True,
+            on_progress=stop,
+            cancel=cancel,
+        )
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_failed_snapshots_leave_nothing(colours: Path, tmp_path: Path) -> None:
