@@ -72,7 +72,7 @@ def test_sheet_command_goes_on_after_a_bad_file(colours: Path, tmp_path: Path) -
     out = tmp_path / "out"
     result = run(app, ["sheet", str(folder), "-o", str(out), "--columns", "2", "--rows", "2"])
     assert result.exit_code == 1
-    assert "2 of 3 videos failed" in result.output
+    assert "2 of 3 files failed" in result.output
     assert "same name" in result.output
     assert [p.name for p in out.iterdir()] == ["b_sheet.jpg"]
 
