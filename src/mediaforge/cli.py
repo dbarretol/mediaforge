@@ -14,12 +14,14 @@ from rich.console import Console
 from rich.progress import BarColumn, Progress, TaskProgressColumn, TextColumn, TimeRemainingColumn
 
 from mediaforge import __version__
+from mediaforge.archive.catalog import Found, read_catalog
+from mediaforge.archive.run import Done, Stage, archive, let_go, look_up
 from mediaforge.errors import MediaError
 from mediaforge.media.files import find_recordings, find_videos
 from mediaforge.mux import run as muxing
 from mediaforge.mux.plan import Mode, MuxOptions, default_output
 from mediaforge.sheet.moments import chosen, every, spread
-from mediaforge.sheet.sheet import SheetOptions, make_sheet
+from mediaforge.sheet.sheet import SheetOptions, file_size, make_sheet
 from mediaforge.sheet.snapshots import make_snapshots
 from mediaforge.split import run as splitting
 from mediaforge.split.cuts import read_cuts
@@ -40,6 +42,13 @@ OutputDir = Annotated[
     Path | None,
     typer.Option("--output-dir", "-o", help="Folder for the results. By default, each video's."),
 ]
+ArchiveDir = Annotated[
+    Path,
+    typer.Option(
+        "--archive-dir", envvar="MEDIAFORGE_ARCHIVE", help="Folder that holds all the archives."
+    ),
+]
+ARCHIVE_DIR = Path.home() / "Videos" / "mediaforge-archive"
 
 
 def _version(value: bool) -> None:
@@ -293,11 +302,7 @@ def transcribe_command(
         return _speech_tools(tell_apart=speakers is not None, people=people)
 
     def make(path: Path, folder: Path, progress: Progress) -> Path:
-        task = progress.add_task(path.name, total=1.0)
-
-        def show(stage: str, done: float) -> None:
-            progress.update(task, description=f"{path.name}: {stage}", completed=done)
-
+        show = _stages(path, progress)
         return transcribe(path, folder, options, load, overwrite=overwrite, on_stage=show)[0]
 
     _for_each(recordings, output_dir, make, find=find_recordings)
@@ -331,6 +336,117 @@ def _speech_tools(*, tell_apart: bool, people: int | None) -> Tools:
     return Tools(Parakeet(root), Speakers(root, people) if tell_apart else None)
 
 
+@app.command("archive")
+def archive_command(
+    videos: Videos,
+    transcript: Annotated[
+        bool, typer.Option("--transcript", help="Keep what is said as well (slow).")
+    ] = False,
+    delete: Annotated[
+        bool,
+        typer.Option(
+            "--delete", help="At the end, ask whether to send the originals to the Recycle Bin."
+        ),
+    ] = False,
+    archive_dir: ArchiveDir = ARCHIVE_DIR,
+    overwrite: Annotated[
+        bool, typer.Option("--overwrite", help="Archive again what is already archived.")
+    ] = False,
+) -> None:
+    """Keep the essence of heavy videos: a summary, pictures, facts and a fingerprint.
+
+    The fingerprint lets "lookup" recognise the video later, even in another size or quality."""
+
+    @cache
+    def load() -> Tools:
+        return _speech_tools(tell_apart=False, people=None)
+
+    def write_transcript(video: Path, folder: Path, report: Stage) -> Path:
+        return transcribe(video, folder, Options(), load, on_stage=report)[0]
+
+    done: list[Done] = []
+
+    def work(video: Path, progress: Progress) -> list[str]:
+        one = archive(
+            video,
+            archive_dir,
+            transcript=write_transcript if transcript else None,
+            overwrite=overwrite,
+            on_stage=_stages(video, progress),
+        )
+        done.append(one)
+        head = "Archived" if one.new else "Already archived"
+        return [f"{head}: {one.archived.folder}", *map(_alike, one.alike)]
+
+    with _errors():
+        _warn_unreadable(read_catalog(archive_dir)[1])
+        failed = _each(find_videos(videos), work)
+        if delete and done:
+            failed += _delete(done)
+    if failed:
+        raise typer.Exit(1)
+
+
+def _delete(done: list[Done]) -> int:
+    for one in done:
+        typer.echo(f"- {one.source} ({file_size(one.stamp[0])})")
+    total = file_size(sum(one.stamp[0] for one in done))
+    if not typer.confirm(f"Send {len(done)} original(s), {total}, to the Recycle Bin?"):
+        typer.echo("The originals were kept.")
+        return 0
+    failed = 0
+    for one in done:
+        try:
+            let_go(one)
+            typer.echo(f"In the Recycle Bin: {one.source.name}")
+        except MediaError as error:
+            failed += 1
+            typer.echo(f"Kept {one.source.name}: {error}", err=True)
+    return failed
+
+
+@app.command("lookup")
+def lookup_command(videos: Videos, archive_dir: ArchiveDir = ARCHIVE_DIR) -> None:
+    """Say whether videos are already in the archive, even in another size or quality."""
+    with _errors():
+        known, unreadable = read_catalog(archive_dir)
+        _warn_unreadable(unreadable)
+        if not known:
+            raise MediaError(f"There are no archived videos in {archive_dir}")
+
+        def work(video: Path, progress: Progress) -> list[str]:
+            found = look_up(video, known, on_stage=_stages(video, progress))
+            head = f"{video.name}: {'found' if found else 'not in the archive'}"
+            return [head, *map(_alike, found)]
+
+        failed = _each(find_videos(videos), work)
+    if failed:
+        raise typer.Exit(1)
+
+
+def _alike(found: Found) -> str:
+    record = found.archived.record
+    detail = f" ({found.detail})" if found.detail else ""
+    return (
+        f"- {found.likeness.value}{detail}: {record.name}, "
+        f"archived on {record.archived.astimezone():%Y-%m-%d} in {found.archived.folder}"
+    )
+
+
+def _warn_unreadable(folders: list[Path]) -> None:
+    for folder in folders:
+        typer.echo(f"Warning: the archive in {folder} cannot be read, so it is skipped.", err=True)
+
+
+def _stages(video: Path, progress: Progress) -> Stage:
+    task = progress.add_task(video.name, total=1.0)
+
+    def show(stage: str, done: float) -> None:
+        progress.update(task, description=f"{video.name}: {stage}", completed=done)
+
+    return show
+
+
 @app.command("ui")
 def ui_command(
     video: Annotated[
@@ -354,29 +470,40 @@ def _for_each(
     make: Callable[[Path, Path, Progress], Path],
     find: Callable[[list[Path]], list[Path]] = find_videos,
 ) -> None:
-    """Work on each file. One that fails does not stop the rest."""
+    """Write one result for each file."""
     made: set[Path] = set()
-    failed = 0
+
+    def work(video: Path, progress: Progress) -> list[str]:
+        target = (folder or video.parent).resolve()
+        target.mkdir(parents=True, exist_ok=True)
+        # Two files can share a name and differ in extension: a.mp4 and a.mkv.
+        if target / video.stem in made:
+            raise MediaError("Another file here has the same name: do it separately.")
+        out = make(video, target, progress)
+        made.add(target / video.stem)
+        return [f"Written: {out}"]
+
     with _errors():
-        videos = find(sources)
-        for video in videos:
-            try:
-                target = (folder or video.parent).resolve()
-                target.mkdir(parents=True, exist_ok=True)
-                with _progress() as progress:
-                    # Two files can share a name and differ in extension: a.mp4 and a.mkv.
-                    if target / video.stem in made:
-                        raise MediaError("Another file here has the same name: do it separately.")
-                    out = make(video, target, progress)
-                made.add(target / video.stem)
-                typer.echo(f"Written: {out}")
-            except MediaError as error:
-                failed += 1
-                typer.echo(f"Error in {video.name}: {error}", err=True)
+        failed = _each(find(sources), work)
     if failed:
-        if len(videos) > 1:
-            typer.echo(f"{failed} of {len(videos)} files failed.", err=True)
         raise typer.Exit(1)
+
+
+def _each(files: list[Path], work: Callable[[Path, Progress], list[str]]) -> int:
+    """Work on each file and show what it says. One that fails does not stop the rest."""
+    failed = 0
+    for file in files:
+        try:
+            with _progress() as progress:
+                lines = work(file, progress)
+            for line in lines:
+                typer.echo(line)
+        except MediaError as error:
+            failed += 1
+            typer.echo(f"Error in {file.name}: {error}", err=True)
+    if failed and len(files) > 1:
+        typer.echo(f"{failed} of {len(files)} files failed.", err=True)
+    return failed
 
 
 @contextmanager

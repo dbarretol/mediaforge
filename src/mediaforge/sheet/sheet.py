@@ -91,12 +91,12 @@ def describe(media: Media) -> str:
         f"{picture.width}x{picture.height}",
         f"{picture.frame_rate:.4g} fps",
         " / ".join([picture.codec, *dict.fromkeys(s.codec for s in media.of_kind("audio"))]),
-        _size(media.size),
+        file_size(media.size),
     ]
     return "  |  ".join(facts)
 
 
-def _size(size: float) -> str:
+def file_size(size: float) -> str:
     for unit in ("B", "KB", "MB"):
         if size < 1024:
             return f"{size:.4g} {unit}"
