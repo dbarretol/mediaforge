@@ -1,6 +1,7 @@
 <script lang="ts">
 import { onMount } from 'svelte';
-import { baseName } from './api';
+import { baseName, type Tool } from './api';
+import ArchivePanel from './components/ArchivePanel.svelte';
 import Icon from './components/Icon.svelte';
 import JobsPanel from './components/JobsPanel.svelte';
 import KeysDialog from './components/KeysDialog.svelte';
@@ -11,7 +12,8 @@ import PicturesPanel from './components/PicturesPanel.svelte';
 import Player from './components/Player.svelte';
 import SplitPanel from './components/SplitPanel.svelte';
 import StartPage from './components/StartPage.svelte';
-import { app, type Tool } from './state/app.svelte';
+import TranscribePanel from './components/TranscribePanel.svelte';
+import { app } from './state/app.svelte';
 import { neighbour } from './state/marks';
 import { clock, fileSize } from './state/time';
 
@@ -20,7 +22,11 @@ const TOOLS: [Tool, string][] = [
   ['split', 'Split'],
   ['sheet', 'Sheet'],
   ['snapshots', 'Snapshots'],
+  ['transcribe', 'Transcribe'],
+  ['archive', 'Archive'],
 ];
+/** A recording without picture can only be transcribed. */
+const tools = $derived(TOOLS.filter(([tool]) => app.video?.picture || tool === 'transcribe'));
 
 let hear = $state<'new' | 'own' | 'both'>('new');
 let split = $state<ReturnType<typeof SplitPanel> | undefined>();
@@ -137,7 +143,7 @@ function drop(e: DragEvent) {
     <strong class="brand">mediaforge</strong>
     {#if app.video}
       <span class="title" title={app.video.path}>{app.video.name}</span>
-      <span class="muted facts">{app.video.picture?.width}×{app.video.picture?.height} · {clock(app.video.duration, 0)} · {fileSize(app.video.size)}</span>
+      <span class="muted facts">{#if app.video.picture}{app.video.picture.width}×{app.video.picture.height} · {/if}{clock(app.video.duration, 0)} · {fileSize(app.video.size)}</span>
       <button type="button" class="quiet" onclick={() => app.close()}>Close</button>
     {/if}
     <span class="space"></span>
@@ -162,13 +168,15 @@ function drop(e: DragEvent) {
         <Player media={app.video} {added} own={!track || hear !== 'new'} marks={app.marks} />
         <aside>
           <nav aria-label="Tools">
-            {#each TOOLS as [tool, name] (tool)}
+            {#each tools as [tool, name] (tool)}
               <button type="button" class="tab" aria-current={app.tool === tool ? 'page' : undefined} onclick={() => (app.tool = tool)}>{name}</button>
             {/each}
           </nav>
           <div class="panel">
             {#if app.tool === 'mux'}<MuxPanel bind:hear />
             {:else if app.tool === 'split'}<SplitPanel bind:this={split} />
+            {:else if app.tool === 'transcribe'}<TranscribePanel />
+            {:else if app.tool === 'archive'}<ArchivePanel />
             {:else}{#key app.tool}<PicturesPanel kind={app.tool} />{/key}{/if}
             <JobsPanel />
           </div>
@@ -201,7 +209,7 @@ function drop(e: DragEvent) {
   .work { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 22rem; min-height: 0; }
   aside { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); background: var(--paper); }
   nav { display: flex; border-bottom: 1px solid var(--line); }
-  .tab { flex: 1; padding: 0; min-height: 2.5rem; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; }
+  .tab { flex: auto; padding: 0 0.3rem; min-height: 2.5rem; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; }
   .tab[aria-current] { border-bottom-color: var(--accent); color: var(--accent-strong); }
   .panel { flex: 1; overflow-y: auto; }
   .start { flex: 1; overflow-y: auto; }
