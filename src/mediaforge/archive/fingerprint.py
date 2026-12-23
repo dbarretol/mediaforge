@@ -56,7 +56,9 @@ def read_votes(
     with tempfile.TemporaryDirectory(prefix="mediaforge-") as folder:
         seen, heard = Path(folder) / "picture.raw", Path(folder) / "sound.raw"
         shape = f"fps=1/{PICTURE_STEP:g}:start_time=0,scale={_SIDE}:{_SIDE}:flags=area,format=gray"
-        args = ["-i", str(media.path), "-map", f"0:{pictures[0].index}", "-vf", shape]
+        # Pictures that no other needs, and smoothing, take most of the time and change few votes.
+        args = ["-skip_frame:v", "noref", "-skip_loop_filter:v", "all", "-i", str(media.path)]
+        args += ["-map", f"0:{pictures[0].index}", "-vf", shape]
         args += ["-f", "rawvideo", str(seen)]
         if sounds:
             args += ["-map", f"0:{sounds[0].index}", "-ac", "1"]
