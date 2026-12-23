@@ -1,0 +1,4 @@
+# Keep LF line endings in the working tree on every platform (ruff expects LF).
+* text=auto eol=lf
+# Batch files need CRLF: cmd misreads some lines with LF only.
+*.cmd text eol=crlf

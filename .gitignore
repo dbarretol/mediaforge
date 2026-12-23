@@ -1,0 +1,32 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Node
+node_modules/
+
+# Tool caches
+.ruff_cache/
+.pytest_cache/
+
+# Scratch files
+tmp/
+.tmp/
+desktop.ini
+
+# Media never belongs in the repository: tests make their own
+*.mp4
+*.mkv
+*.mov
+*.webm
+*.m4a
+*.mp3
+*.wav
+*.flac
