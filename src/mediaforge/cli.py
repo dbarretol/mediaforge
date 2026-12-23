@@ -171,7 +171,7 @@ def split_command(
     overwrite: Overwrite = False,
     dry_run: DryRun = False,
 ) -> None:
-    """Cut a video into parts: <video>_parte01, _parte02 and so on.
+    """Cut a video into parts: <video>_part01, _part02 and so on.
 
     Without --exact nothing is re-encoded, and each cut moves to the nearest keyframe."""
     points = [_time(text) for text in at or []]
