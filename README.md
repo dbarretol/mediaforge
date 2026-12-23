@@ -110,7 +110,7 @@ leaves your computer: the network is only used to download the models, the first
 | [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), by NVIDIA | Text | 660 MB | CC BY 4.0 |
 | [Silero VAD](https://github.com/snakers4/silero-vad) | Finding speech | 2 MB | MIT |
 | [pyannote segmentation 3.0](https://huggingface.co/pyannote/segmentation-3.0) | `--speakers` | 6 MB | MIT |
-| TitaNet small, by NVIDIA | `--speakers` | 40 MB | See NVIDIA's terms |
+| [TitaNet small](https://catalog.ngc.nvidia.com/orgs/nvidia/teams/nemo/models/titanet_small), by NVIDIA | `--speakers` | 40 MB | Apache 2.0 |
 
 They are kept in `%LOCALAPPDATA%\mediaforge\models`, or in the folder that `MEDIAFORGE_MODELS` names.
 
