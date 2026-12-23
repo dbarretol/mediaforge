@@ -6,8 +6,8 @@ Local tools for audio and video, built on FFmpeg.
 - An unfinished result never gets the final name. If something fails or you stop it, nothing is left.
 - Everything runs on your computer.
 
-> **Status:** early development. `mux`, `split`, `sheet` and `snapshots` work. Transcripts,
-> archiving and an interface in the browser are planned.
+> **Status:** early development. `mux`, `split`, `sheet`, `snapshots` and `transcribe` work.
+> Archiving and an interface in the browser are planned.
 
 ## Install
 
@@ -87,6 +87,32 @@ uv run mediaforge snapshots talk.mkv --at 12:30 --at 47:05
 ```
 
 With several videos, one that fails does not stop the rest.
+
+## transcribe: speech to Markdown
+
+```bash
+uv run mediaforge transcribe talk.mp4                       # writes talk_transcript.md
+uv run mediaforge transcribe talk.mp4 --srt                 # and the subtitles, talk.srt
+uv run mediaforge transcribe meeting.m4a --speakers 4       # says who speaks
+uv run mediaforge transcribe meeting.m4a --speakers auto    # guesses how many people there are
+```
+
+It takes audio or video, in English or Spanish, and finds the language by itself. The audio never
+leaves your computer: the network is only used to download the models, the first time.
+
+- `==Marked words==` are the ones the model was least sure of. They help you review, but most
+  mistakes are not marked: listen again to anything that matters.
+- Give the number of speakers if you know it. The guess is often wrong.
+- `--track` chooses the audio track when there are several.
+
+| Model | Used for | Download | License |
+|---|---|---|---|
+| [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), by NVIDIA | Text | 660 MB | CC BY 4.0 |
+| [Silero VAD](https://github.com/snakers4/silero-vad) | Finding speech | 2 MB | MIT |
+| [pyannote segmentation 3.0](https://huggingface.co/pyannote/segmentation-3.0) | `--speakers` | 6 MB | MIT |
+| TitaNet small, by NVIDIA | `--speakers` | 40 MB | See NVIDIA's terms |
+
+They are kept in `%LOCALAPPDATA%\mediaforge\models`, or in the folder that `MEDIAFORGE_MODELS` names.
 
 ## Development
 

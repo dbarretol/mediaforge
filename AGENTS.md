@@ -32,6 +32,9 @@
 - Each tool has its own folder. In `mux/` and `split/`, `plan.py` decides everything without
   writing, and `run.py` writes and checks the result. `split/cuts.py` reads the YAML file.
 - `sheet/` makes contact sheets and snapshots; `moments.py` chooses what to show.
+- `transcribe/` turns speech into text. `words.py` has the types and the interfaces that engines
+  follow; `parakeet.py` and `speaker_models.py` are the only files that load the models' libraries;
+  `text.py` writes the Markdown and the subtitles; `models.py` lists the models.
 - `cli.py` holds the commands, with no logic of its own.
 - Tools never import `cli.py`, nor another tool unless the design says so.
 
@@ -41,6 +44,9 @@
   or cancelled run leaves nothing behind.
 - Pass FFmpeg arguments as a list, never through a shell.
 - Never lose quality, tracks or length without saying so in `notes`.
+- Audio never leaves the computer unless the person asks for it in that run.
+- Pin each model to an exact revision, with its size and SHA-256. Tests never download models:
+  they use a pretend engine.
 - Errors a person can act on are `MediaError`, with what to do next.
 
 ## Checks
