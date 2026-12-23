@@ -1,41 +1,95 @@
 # mediaforge
 
-Local tools for audio and video, built on FFmpeg.
+**Everyday work with audio and video, on your own computer:** replace the sound of a video, cut it
+into parts, see it at a glance, turn speech into text, and keep the essence of the ones that take
+too much space. In the browser or from the command line, built on [FFmpeg](https://ffmpeg.org).
 
-- The originals are never changed: every result is a new file. Only `archive` can remove
-  them, if you ask for it, and it always asks for confirmation.
-- An unfinished result never gets the final name. If something fails or you stop it, nothing is left.
-- Everything runs on your computer.
+![The Split tool: a video, three marks on its timeline, and the list of the parts that they make](docs/images/split.png)
 
-> **Status:** early development. All the commands work, and all of them also in the browser.
+> **Status:** early development. Every tool works, in the browser and from the command line.
+> It is made and tested on Windows 11; other systems are untested.
 
-## Install
+[What it does](#what-it-does) · [Get started](#get-started) · [In the browser](#in-the-browser) ·
+[From the command line](#from-the-command-line) · [How it works](#how-it-works) ·
+[Development](#development)
 
-You need [uv](https://docs.astral.sh/uv/) and [FFmpeg](https://ffmpeg.org) in the PATH
-(on Windows: `winget install Gyan.FFmpeg`). Then, in this folder:
+## What it does
+
+| Tool | What it is for | What you get |
+|---|---|---|
+| **Mux** | Put a better recording of the sound into a video, and adjust when it starts | `talk_mux.mp4` |
+| **Split** | Cut a long video into parts, without losing quality | `talk_part01.mp4`, `talk_part02.mp4`… |
+| **Sheet** | See a whole video in one picture | `talk_sheet.jpg` |
+| **Snapshots** | Save single pictures at full size, loose or in a ZIP file | `talk_snapshots/` |
+| **Transcribe** | Turn speech in English or Spanish into text, and say who speaks | `talk_transcript.md`, `talk.srt` |
+| **Archive** | Keep a summary, pictures and a fingerprint of a heavy video, and recognise it later | A folder, usually of 1 to 5 MB |
+
+What you can count on:
+
+- **Your originals are never changed.** Every result is a new file. Only `archive` can remove an
+  original, if you ask for it, and it always asks for confirmation.
+- **No half-made files.** An unfinished result never gets the final name. If something fails or you
+  stop it, nothing is left.
+- **Private.** Everything runs on your computer, and your files are never uploaded. The network is
+  only used to download the speech models, the first time that you transcribe.
+
+## Get started
+
+You need:
+
+- [uv](https://docs.astral.sh/uv/), which also installs Python and the libraries.
+- [FFmpeg](https://ffmpeg.org) in the PATH. On Windows: `winget install Gyan.FFmpeg`.
+- [Node.js](https://nodejs.org) 26 or later, to build the interface. The command line does not need it.
 
 ```bash
+git clone https://github.com/dbarretol/mediaforge.git
+cd mediaforge
 uv sync
 ```
 
-## In the browser
+Then open it in the browser:
 
 ```bash
 uv run python scripts/start.py            # or double-click mediaforge.cmd
 uv run python scripts/start.py talk.mkv   # or drop a video on mediaforge.cmd
 ```
 
-The first time, and after each change to `frontend/`, this builds the interface, which needs
-[Node.js](https://nodejs.org) 26 or later. After that, `uv run mediaforge ui` starts it as well.
+Or use the command line:
 
-- **Mux:** play the video with the new audio, and adjust the offset while you listen.
-- **Split:** go to the first picture of each part and press `M`. The cuts can be saved in the same
-  YAML file that the command line reads.
-- **Sheet and snapshots:** of one or several videos, of a folder and those inside it, or of the
-  moments you mark.
-- **Transcribe:** videos or audio files, with or without speakers. The result can be read there.
-- **Archive:** keep the essence of a video, watch its summary, find out whether you had it already,
-  and then, if you want, send the original to the Recycle Bin.
+```bash
+uv run mediaforge sheet talk.mkv
+```
+
+`start.py` builds the interface the first time, and after each change to `frontend/`. After that,
+`uv run mediaforge ui` starts it as well.
+
+## In the browser
+
+Open a video, choose a tool, and press **Generate**.
+
+**Mux:** play the video with the new audio, and adjust the offset while you listen.
+
+![The Mux tool, with a new audio file and its offset in milliseconds](docs/images/mux.png)
+
+**Split:** go to the first picture of each part and press `M`. The cuts can be saved in the same YAML
+file that the command line reads.
+
+**Sheet and snapshots:** of one or several videos, of a folder and those inside it, or, for
+snapshots, of the moments you mark. This is a sheet of 4 by 3 pictures:
+
+![A contact sheet: twelve pictures of a video, each with its time](docs/images/sheet.jpg)
+
+**Transcribe:** videos or audio files, with or without speakers. The result can be read there, with
+the words that the model was least sure of marked.
+
+![A transcript open in the page, with one doubtful word marked](docs/images/transcribe.png)
+
+**Archive:** keep the essence of a video, watch its summary, find out whether you had it already, and
+then, if you want, send the original to the Recycle Bin.
+
+![The Archive tool, with a finished archive and the button to delete the original](docs/images/archive.png)
+
+### Good to know
 
 Press `?` to see all the keys. The work goes on if you close the page; Ctrl+C in the window of the
 server stops it. The server is at `http://127.0.0.1:8040` (`--port` changes it, and `--no-browser`
@@ -48,169 +102,59 @@ page offers to make a small temporary copy. Sound such as AC3 or DTS is converte
 
 To use less memory, close the page while a long job runs, or use the command line.
 
-## mux: put an audio track into a video
+## From the command line
 
 ```bash
-uv run mediaforge mux talk.mp4 voice.m4a                  # writes talk_mux.mp4
-uv run mediaforge mux talk.mp4 voice.m4a --add            # keep the old audio as well
-uv run mediaforge mux talk.mp4 voice.m4a -o result.mkv
+uv run mediaforge mux talk.mp4 voice.m4a --offset 600ms        # new sound, 0.6 s later
+uv run mediaforge split talk.mkv --at 00:10:00 --at 00:20:00   # three parts
+uv run mediaforge sheet C:\Videos -r                           # a sheet of every video in there
+uv run mediaforge snapshots talk.mkv --every 5:00 --zip        # a picture every 5 minutes
+uv run mediaforge transcribe meeting.m4a --speakers 4 --srt    # text and subtitles
+uv run mediaforge archive talk.mkv                             # keep its essence
+uv run mediaforge lookup downloaded.mp4                        # was it archived already?
 ```
 
-The picture is always copied, without loss. So is the audio when the container can hold it;
-otherwise nothing is written, and you choose between an `.mkv` result and `--encode-audio`.
+**[All the commands and their options](docs/commands.md)**, with what each one can and cannot do.
 
-| Option | What it does |
-|---|---|
-| `--offset TIME` | Delay the new audio: `600ms`, `0.6`, `1:30`. Negative to make it start earlier |
-| `--test TIME` | Write only the start, as `talk_test.mp4`, to check the offset |
-| `--add` | Add the audio as a second track instead of replacing the first |
-| `--shortest` | End when the video or the new audio ends. Without it, nothing is cut |
-| `--encode-audio` | Convert the new audio to AAC (Opus in `.webm`) |
-| `--overwrite` | Replace the result if it exists |
-| `--dry-run` | Show the plan and the FFmpeg command |
+## How it works
 
-To find the right offset:
+The browser and the command line are two doors to the same tools, so both give the same results.
 
-```bash
-uv run mediaforge mux talk.mp4 voice.m4a --offset 600ms --test 2:00 --overwrite
+```mermaid
+flowchart TD
+    browser["Browser<br/>Svelte"] --> server["Local server<br/>FastAPI, 127.0.0.1 only"]
+    terminal["Command line<br/>Typer"] --> tools
+    server --> tools["Tools<br/>mux · split · sheet · snapshots<br/>transcribe · archive"]
+    tools --> ffmpeg["FFmpeg"]
+    tools --> models["Speech models<br/>only to transcribe"]
+    originals[("Your files")] -. "only read" .-> tools
+    tools --> results[("New files")]
 ```
 
-If the sound comes **before** the picture, raise the offset; if it comes **after**, lower it.
+A result takes its final name only when it is complete:
 
-Copied audio can only start at the edge of a packet, so a negative offset is exact to about
-0.02 s with AAC. Results can be `.mp4`, `.m4v`, `.mov`, `.mkv` or `.webm`.
-
-## split: cut a video into parts
-
-```bash
-uv run mediaforge split talk.mkv --at 00:10:00 --at 00:20:00   # talk_parte01.mkv, 02 and 03
-uv run mediaforge split cuts.yaml
+```mermaid
+flowchart LR
+    ask["You ask for<br/>a result"] --> plan{"Can it<br/>be done?"}
+    plan -- no --> why["Says why, and<br/>what to do next"]
+    plan -- yes --> work["Write under a<br/>temporary name"]
+    work --> ok{"Finished?"}
+    ok -- yes --> final["Give it the<br/>final name"]
+    ok -- "failed or stopped" --> clean["Remove what<br/>was written"]
 ```
-
-```yaml
-# cuts.yaml. Relative paths count from the folder of this file.
-input: C:\Videos\talk.mkv
-breakpoints:
-  - 00:10:00
-  - 00:20:00
-output_dir: parts   # optional: by default, the folder of the video
-exact: false        # optional
-```
-
-| Mode | Picture | Where it cuts |
-|---|---|---|
-| By default | Copied, without loss, in seconds | At the keyframe nearest to each point |
-| `--exact` | Re-encoded to H.264 (slow) | At the point |
-
-No picture is lost or repeated between parts. The command says how far each cut moved, and
-`--dry-run` shows it without writing. Around a cut, about 0.1 s of sound may go to the other part.
-Chapters and cover images are not kept.
-
-## sheet and snapshots
-
-```bash
-uv run mediaforge sheet talk.mkv                       # talk_sheet.jpg, 5x4 pictures
-uv run mediaforge sheet C:\Videos --columns 6 --rows 5  # one sheet for each video in the folder
-uv run mediaforge snapshots talk.mkv --count 10        # talk_snapshots/, at full size
-uv run mediaforge snapshots talk.mkv --every 5:00
-uv run mediaforge snapshots talk.mkv --at 12:30 --at 47:05
-uv run mediaforge snapshots talk.mkv --every 5:00 --zip  # talk_snapshots.zip, one file
-```
-
-`--width` sets the width of each picture of a sheet, and `--quality` that of the JPEG files.
-
-In a sheet, each picture is the keyframe just before its moment, which is much faster to read, and
-its label says the time it really shows. Where the keyframes are too far apart, it is the exact one.
-Snapshots are always exact.
-
-With `--zip`, each video gives one ZIP file and no loose pictures. Inside, they are in a folder with
-the name of the video. It is easier to move or share, but not smaller: JPEG files do not compress.
-
-If some pictures of a sheet cannot be read, as in a video that was cut short, the sheet is kept with
-those places empty, and a warning says how many are missing.
-
-## Many files at once
-
-`sheet`, `snapshots`, `transcribe`, `archive` and `lookup` take any number of files and folders:
-
-```bash
-uv run mediaforge sheet C:\Videos -r                 # with the folders inside it
-uv run mediaforge sheet C:\Videos -r -o C:\Sheets    # the same folders are made there
-```
-
-- One that fails does not stop the rest. The exit code is 0 only if every result is complete.
-- Results go beside each file, or in the folder that `-o` (`--output-dir`) names. Archives have
-  their own folder.
-- `-r` (`--recursive`) skips hidden folders and the archives that `archive` makes.
-- On Windows, the computer does not go to sleep while a job runs. The screen can turn off, and
-  closing the lid still does what you have set.
-
-## transcribe: speech to Markdown
-
-```bash
-uv run mediaforge transcribe talk.mp4                       # writes talk_transcript.md
-uv run mediaforge transcribe talk.mp4 --srt                 # and the subtitles, talk.srt
-uv run mediaforge transcribe meeting.m4a --speakers 4       # says who speaks
-uv run mediaforge transcribe meeting.m4a --speakers auto    # guesses how many people there are
-```
-
-It takes audio or video, in English or Spanish, and finds the language by itself. The audio never
-leaves your computer: the network is only used to download the models, the first time.
-
-- `==Marked words==` are the ones the model was least sure of. They help you review, but most
-  mistakes are not marked: listen again to anything that matters.
-- `--speakers auto` is good with clear recordings, such as online meetings, and often wrong with
-  others. If it is, give the number.
-- In talks in Spanish, now and then a sentence can come out in English. Most are detected and done
-  again, not all.
-- `--track` chooses the audio track when there are several.
-
-| Model | Used for | Download | License |
-|---|---|---|---|
-| [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), by NVIDIA | Text | 660 MB | CC BY 4.0 |
-| [Silero VAD](https://github.com/snakers4/silero-vad) | Finding speech | 2 MB | MIT |
-| [pyannote segmentation 3.0](https://huggingface.co/pyannote/segmentation-3.0) | `--speakers` | 6 MB | MIT |
-| [TitaNet small](https://catalog.ngc.nvidia.com/orgs/nvidia/teams/nemo/models/titanet_small), by NVIDIA | `--speakers` | 40 MB | Apache 2.0 |
-
-They are kept in `%LOCALAPPDATA%\mediaforge\models`, or in the folder that `MEDIAFORGE_MODELS` names.
-
-## archive and lookup: keep the essence of a heavy video
-
-```bash
-uv run mediaforge archive talk.mkv                 # its own folder, in Videos\mediaforge-archive
-uv run mediaforge archive talk.mkv --transcript    # with what is said (slow)
-uv run mediaforge archive C:\Videos --delete       # then asks whether to delete the originals
-uv run mediaforge lookup downloaded.mp4            # was this one archived already?
-```
-
-Each video gets a folder, usually of 1 to 5 MB, with:
-
-| File | What it is |
-|---|---|
-| `summary.mp4` | One minute: 24 clips spread evenly over the video, with sound, up to 640 pixels |
-| `thumbnail.jpg`, `sheet.jpg` | One picture, and a contact sheet |
-| `ffprobe.json` | All the technical facts |
-| `fingerprint.npz` | How it looks and sounds, to recognise it later |
-| `archive.json` | Name, size, dates, and the SHA-256 of the original and of each file here |
-| `transcript.md` | Only with `--transcript` |
-
-**These do not replace the video:** it cannot be rebuilt from them.
-
-- `lookup` answers "the same file", "the same video, in another file" (picture and sound agree), or
-  "possibly the same video" (only one of them does). `archive` also says it when a video looks like
-  another one already there.
-- It recognises copies with another size, quality or format, or without the start. It may not
-  recognise videos that are mirrored, cropped or played at another speed.
-- `--delete` checks each archive again, shows the list and asks. The originals go to the Recycle Bin,
-  so the space is only free once you empty it. If one does not fit there, Windows asks before
-  deleting it for good.
-- An hour of video at 1080p and 60 fps takes a few minutes.
-- `--archive-dir`, or the variable `MEDIAFORGE_ARCHIVE`, chooses another folder.
 
 ## Development
 
-See [AGENTS.md](AGENTS.md) for the layout and the checks.
+Python 3.13 and Svelte 5. [AGENTS.md](AGENTS.md) has the layout of the code, the rules and the checks
+to pass. To see each change to the interface at once:
+
+```bash
+uv run python scripts/start.py --dev
+```
+
+The pictures on this page come from a video made for them, with a synthetic voice.
 
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE). The speech models are downloaded apart and have
+[their own licenses](docs/commands.md#transcribe-speech-to-markdown).

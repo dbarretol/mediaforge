@@ -85,7 +85,7 @@ def plan_split(video: Media, breakpoints: list[float], keyframes: list[float] | 
     ends = [0.0, *cuts, duration]
     asked = [0.0, *breakpoints]
     parts = [
-        Part(f"{video.path.stem}_parte{n:0{digits}d}{video.path.suffix}", start, end, wanted)
+        Part(f"{video.path.stem}_part{n:0{digits}d}{video.path.suffix}", start, end, wanted)
         for n, ((start, end), wanted) in enumerate(zip(pairwise(ends), asked, strict=True), 1)
     ]
 

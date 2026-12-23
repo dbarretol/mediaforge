@@ -46,6 +46,8 @@
   routes, `jobs.py` the long work and `preview.py` what the browser cannot play.
 - `frontend/` is the interface (Svelte, TypeScript, Vite). `state/sound.ts` keeps a separate sound
   in step with the picture. The build goes to `server/dist`, which is not in the repository.
+- `README.md` is the overview for visitors, and `docs/commands.md` the reference of every option: a
+  new or changed option goes there. Pictures in `docs/images` never show personal media or paths.
 - Tools never import `cli.py` or `server/`, nor another tool unless the design says so.
 
 ## Rules
