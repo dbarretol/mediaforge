@@ -37,8 +37,8 @@
 
 ## Rules
 
-- Never change an original. Write through `finished_file` or `finished_files`, so that a failed or cancelled run
-  leaves nothing behind.
+- Never change an original. Write through `finished_file` or `finished_files`, so that a failed
+  or cancelled run leaves nothing behind.
 - Pass FFmpeg arguments as a list, never through a shell.
 - Never lose quality, tracks or length without saying so in `notes`.
 - Errors a person can act on are `MediaError`, with what to do next.
