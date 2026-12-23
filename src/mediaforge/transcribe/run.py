@@ -1,0 +1,119 @@
+"""From a file to its transcript."""
+
+import tempfile
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from threading import Event
+
+import numpy as np
+
+from mediaforge.errors import Cancelled, MediaError
+from mediaforge.media.ffmpeg import run_ffmpeg
+from mediaforge.media.output import check_output, finished_files
+from mediaforge.media.probe import Media, Stream, probe
+from mediaforge.times import format_time
+from mediaforge.transcribe.speakers import assign
+from mediaforge.transcribe.text import markdown, srt
+from mediaforge.transcribe.words import RATE, Engine, Sound, SpeakerFinder, Word
+
+Stage = Callable[[str, float], None]
+"""Called with what is being done, and the part of it done, from 0 to 1."""
+
+
+@dataclass(frozen=True)
+class Tools:
+    engine: Engine
+    speakers: SpeakerFinder | None = None
+
+
+@dataclass(frozen=True)
+class Options:
+    track: int = 1
+    subtitles: bool = False
+
+
+def outputs(path: Path, folder: Path, options: Options) -> list[Path]:
+    outs = [folder / f"{path.stem}_transcript.md"]
+    if options.subtitles:  # players find it by themselves when it is named like the video
+        outs.append(folder / f"{path.stem}.srt")
+    return outs
+
+
+def transcribe(
+    path: Path,
+    folder: Path,
+    options: Options,
+    load: Callable[[], Tools],
+    *,
+    overwrite: bool = False,
+    on_stage: Stage | None = None,
+    cancel: Event | None = None,
+) -> list[Path]:
+    """Write the transcript, and the subtitles if asked. ``load`` is called once all is checked."""
+    report = on_stage or (lambda stage, done: None)
+    outs = outputs(path, folder, options)
+    for out in outs:
+        check_output(out, [path], overwrite=overwrite)
+    media = probe(path)
+    stream = _track(media, options.track)
+    tools = load()
+
+    sound = read_sound(media, stream, report, cancel)
+    length = len(sound) / RATE
+    words: list[Word] = []
+    report("Transcribing", 0)
+    for word in tools.engine.words(sound):
+        if cancel is not None and cancel.is_set():
+            raise Cancelled
+        words.append(word)
+        report("Transcribing", min(1.0, word.end / length))
+    if not words:
+        raise MediaError(f"No speech was found in {path.name}.")
+    if tools.speakers is not None:
+        report("Finding speakers", 0)
+        turns = tools.speakers.turns(
+            sound, on_progress=lambda done: report("Finding speakers", done), cancel=cancel
+        )
+        words = assign(words, turns)
+
+    facts = [("File", path.name), ("Length", format_time(media.duration).partition(".")[0])]
+    if len(media.of_kind("audio")) > 1:
+        facts.append(("Audio track", str(options.track)))
+    if people := {word.speaker for word in words if word.speaker}:
+        facts.append(("Speakers", f"{len(people)}, told apart by voice: there can be mistakes"))
+    facts.append(("Made with", tools.engine.name))
+    with finished_files(outs, overwrite=overwrite) as work:
+        (work / outs[0].name).write_text(
+            markdown(path.stem, facts, words), encoding="utf-8", newline="\n"
+        )
+        if options.subtitles:
+            (work / outs[1].name).write_text(srt(words), encoding="utf-8", newline="\n")
+    return outs
+
+
+def read_sound(media: Media, stream: Stream, report: Stage, cancel: Event | None = None) -> Sound:
+    """The whole track, with its gaps, so that the times match those of the file."""
+    with tempfile.TemporaryDirectory(prefix="mediaforge-") as folder:
+        raw = Path(folder) / "sound.f32"
+        args = ["-i", str(media.path), "-map", f"0:{stream.index}"]
+        args += ["-af", f"aresample={RATE}:async=1:first_pts=0", "-ac", "1"]
+        report("Reading", 0)
+        run_ffmpeg(
+            [*args, "-f", "f32le", str(raw)],
+            on_progress=lambda done: report("Reading", min(1.0, done / (media.duration or 1))),
+            cancel=cancel,
+        )
+        sound = np.fromfile(raw, dtype=np.float32)
+    if not len(sound):
+        raise MediaError(f"The audio of {media.path.name} is empty.")
+    return sound
+
+
+def _track(media: Media, number: int) -> Stream:
+    tracks = media.of_kind("audio")
+    if not tracks:
+        raise MediaError(f"{media.path.name} has no audio.")
+    if number > len(tracks):
+        raise MediaError(f"{media.path.name} has {len(tracks)} audio track(s), not {number}.")
+    return tracks[number - 1]
