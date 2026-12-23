@@ -5,6 +5,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from functools import cache
 from pathlib import Path
 from typing import Annotated
 
@@ -14,7 +15,7 @@ from rich.progress import BarColumn, Progress, TaskProgressColumn, TextColumn, T
 
 from mediaforge import __version__
 from mediaforge.errors import MediaError
-from mediaforge.media.files import find_videos
+from mediaforge.media.files import find_recordings, find_videos
 from mediaforge.mux import run as muxing
 from mediaforge.mux.plan import Mode, MuxOptions, default_output
 from mediaforge.sheet.moments import chosen, every, spread
@@ -24,6 +25,8 @@ from mediaforge.split import run as splitting
 from mediaforge.split.cuts import read_cuts
 from mediaforge.split.plan import SplitPlan, output_folder
 from mediaforge.times import format_time, parse_time
+from mediaforge.transcribe import models
+from mediaforge.transcribe.run import Options, Tools, transcribe
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 
@@ -264,22 +267,89 @@ def snapshots_command(
     _for_each(videos, output_dir, make)
 
 
-def _for_each(
-    sources: list[Path], folder: Path | None, make: Callable[[Path, Path, Progress], Path]
+@app.command("transcribe")
+def transcribe_command(
+    recordings: Annotated[
+        list[Path],
+        typer.Argument(exists=True, help="Videos or audio files, or folders with them inside."),
+    ],
+    speakers: Annotated[
+        str | None,
+        typer.Option(metavar="N|auto", help="Tell speakers apart. Give how many, if you know."),
+    ] = None,
+    subtitles: Annotated[bool, typer.Option("--srt", help="Write subtitles as well.")] = False,
+    track: Annotated[int, typer.Option(min=1, help="Which audio track, if there are many.")] = 1,
+    output_dir: OutputDir = None,
+    overwrite: Overwrite = False,
 ) -> None:
-    """Work on each video. One that fails does not stop the rest."""
+    """Write what is said, in English or Spanish, in <name>_transcript.md.
+
+    All the work is done on this computer. The first time, the models are downloaded."""
+    people = _people(speakers)
+    options = Options(track=track, subtitles=subtitles)
+
+    @cache
+    def load() -> Tools:
+        return _speech_tools(tell_apart=speakers is not None, people=people)
+
+    def make(path: Path, folder: Path, progress: Progress) -> Path:
+        task = progress.add_task(path.name, total=1.0)
+
+        def show(stage: str, done: float) -> None:
+            progress.update(task, description=f"{path.name}: {stage}", completed=done)
+
+        return transcribe(path, folder, options, load, overwrite=overwrite, on_stage=show)[0]
+
+    _for_each(recordings, output_dir, make, find=find_recordings)
+
+
+def _people(text: str | None) -> int | None:
+    if text is None or text == "auto":
+        return None
+    if text.isdecimal() and 1 <= int(text) <= 20:
+        return int(text)
+    raise typer.BadParameter("--speakers takes a number from 1 to 20, or auto.")
+
+
+def _speech_tools(*, tell_apart: bool, people: int | None) -> Tools:
+    needed = (models.PARAKEET, models.SILERO)
+    if tell_apart:
+        needed += (models.SEGMENTATION, models.TITANET)
+    root = models.models_folder()
+    if files := models.missing(needed, root):
+        size = sum(file.size for _, file in files)
+        typer.echo(f"Downloading the speech models ({size / 1e6:.0f} MB) to {root}", err=True)
+        with _progress() as progress:
+            task = progress.add_task("Downloading", total=size)
+            models.download(
+                files, root, on_progress=lambda done: progress.update(task, completed=done)
+            )
+    # These libraries take a while to load, and the other commands do not need them.
+    from mediaforge.transcribe.parakeet import Parakeet
+    from mediaforge.transcribe.speaker_models import Speakers
+
+    return Tools(Parakeet(root), Speakers(root, people) if tell_apart else None)
+
+
+def _for_each(
+    sources: list[Path],
+    folder: Path | None,
+    make: Callable[[Path, Path, Progress], Path],
+    find: Callable[[list[Path]], list[Path]] = find_videos,
+) -> None:
+    """Work on each file. One that fails does not stop the rest."""
     made: set[Path] = set()
     failed = 0
     with _errors():
-        videos = find_videos(sources)
+        videos = find(sources)
         for video in videos:
             try:
                 target = (folder or video.parent).resolve()
                 target.mkdir(parents=True, exist_ok=True)
                 with _progress() as progress:
-                    # Two videos can share a name and differ in extension: a.mp4 and a.mkv.
+                    # Two files can share a name and differ in extension: a.mp4 and a.mkv.
                     if target / video.stem in made:
-                        raise MediaError("Another video here has the same name: do it separately.")
+                        raise MediaError("Another file here has the same name: do it separately.")
                     out = make(video, target, progress)
                 made.add(target / video.stem)
                 typer.echo(f"Written: {out}")
@@ -288,7 +358,7 @@ def _for_each(
                 typer.echo(f"Error in {video.name}: {error}", err=True)
     if failed:
         if len(videos) > 1:
-            typer.echo(f"{failed} of {len(videos)} videos failed.", err=True)
+            typer.echo(f"{failed} of {len(videos)} files failed.", err=True)
         raise typer.Exit(1)
 
 
