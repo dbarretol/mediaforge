@@ -7,7 +7,7 @@ Local tools for audio and video, built on FFmpeg.
 - An unfinished result never gets the final name. If something fails or you stop it, nothing is left.
 - Everything runs on your computer.
 
-> **Status:** early development. all the commands work, and all of them also in the browser.
+> **Status:** early development. All the commands work, and all of them also in the browser.
 
 ## Install
 
@@ -31,7 +31,8 @@ The first time, and after each change to `frontend/`, this builds the interface,
 - **Mux:** play the video with the new audio, and adjust the offset while you listen.
 - **Split:** go to the first picture of each part and press `M`. The cuts can be saved in the same
   YAML file that the command line reads.
-- **Sheet and snapshots:** of one or several videos, or of the moments you mark.
+- **Sheet and snapshots:** of one or several videos, of a folder and those inside it, or of the
+  moments you mark.
 - **Transcribe:** videos or audio files, with or without speakers. The result can be read there.
 - **Archive:** keep the essence of a video, watch its summary, find out whether you had it already,
   and then, if you want, send the original to the Recycle Bin.
@@ -115,7 +116,30 @@ uv run mediaforge snapshots talk.mkv --every 5:00
 uv run mediaforge snapshots talk.mkv --at 12:30 --at 47:05
 ```
 
-With several videos, one that fails does not stop the rest.
+`--width` sets the width of each picture of a sheet, and `--quality` that of the JPEG files.
+
+In a sheet, each picture is the keyframe just before its moment, which is much faster to read, and
+its label says the time it really shows. Where the keyframes are too far apart, it is the exact one.
+Snapshots are always exact.
+
+If some pictures of a sheet cannot be read, as in a video that was cut short, the sheet is kept with
+those places empty, and a warning says how many are missing.
+
+## Many files at once
+
+`sheet`, `snapshots`, `transcribe`, `archive` and `lookup` take any number of files and folders:
+
+```bash
+uv run mediaforge sheet C:\Videos -r                 # with the folders inside it
+uv run mediaforge sheet C:\Videos -r -o C:\Sheets    # the same folders are made there
+```
+
+- One that fails does not stop the rest. The exit code is 0 only if every result is complete.
+- Results go beside each file, or in the folder that `-o` (`--output-dir`) names. Archives have
+  their own folder.
+- `-r` (`--recursive`) skips hidden folders and the archives that `archive` makes.
+- On Windows, the computer does not go to sleep while a job runs. The screen can turn off, and
+  closing the lid still does what you have set.
 
 ## transcribe: speech to Markdown
 

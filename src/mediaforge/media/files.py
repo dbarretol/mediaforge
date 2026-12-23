@@ -1,5 +1,7 @@
 """Finding the files to work on."""
 
+import os
+from collections.abc import Iterator
 from pathlib import Path
 
 from mediaforge.errors import MediaError
@@ -13,21 +15,27 @@ AUDIO_SUFFIXES = frozenset(
 )
 
 
-def find_videos(sources: list[Path]) -> list[Path]:
-    return _find(sources, VIDEO_SUFFIXES, "videos")
+# A folder with both holds the archive of a video, and its summary is not one more video.
+ARCHIVE_MARKS = frozenset({"archive.json", "fingerprint.npz"})
 
 
-def find_recordings(sources: list[Path]) -> list[Path]:
+def find_videos(sources: list[Path], *, deep: bool = False) -> list[Path]:
+    """``deep`` looks in the folders inside the folders too."""
+    return _find(sources, VIDEO_SUFFIXES, "videos", deep)
+
+
+def find_recordings(sources: list[Path], *, deep: bool = False) -> list[Path]:
     """Like find_videos, with audio files too."""
-    return _find(sources, VIDEO_SUFFIXES | AUDIO_SUFFIXES, "videos or audio files")
+    return _find(sources, VIDEO_SUFFIXES | AUDIO_SUFFIXES, "videos or audio files", deep)
 
 
-def _find(sources: list[Path], suffixes: frozenset[str], what: str) -> list[Path]:
-    """The given files, and those of the right kind directly inside the folders, without repeats."""
+def _find(sources: list[Path], suffixes: frozenset[str], what: str, deep: bool) -> list[Path]:
+    """The given files, and those of the right kind inside the folders, without repeats."""
     found: dict[Path, None] = {}
     for source in sources:
         if source.is_dir():
-            inside = [p for p in source.iterdir() if p.suffix.lower() in suffixes]
+            files = _walk(source) if deep else source.iterdir()
+            inside = [p for p in files if p.suffix.lower() in suffixes]
             for path in sorted(p for p in inside if p.is_file()):
                 found[path.resolve()] = None
         else:
@@ -35,3 +43,13 @@ def _find(sources: list[Path], suffixes: frozenset[str], what: str) -> list[Path
     if not found:
         raise MediaError(f"There are no {what} there.")
     return list(found)
+
+
+def _walk(top: Path) -> Iterator[Path]:
+    """Every file under ``top``, except in archives, hidden folders and the Recycle Bin."""
+    for folder, folders, files in os.walk(top):
+        if ARCHIVE_MARKS.issubset(files):
+            folders.clear()
+            continue
+        folders[:] = [name for name in folders if not name.startswith((".", "$"))]
+        yield from (Path(folder, name) for name in files)

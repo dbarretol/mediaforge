@@ -28,7 +28,8 @@
 
 - `src/mediaforge/media/` is what every tool shares: `probe.py` reads files, `ffmpeg.py` runs
   FFmpeg with progress and cancellation, `output.py` writes results safely, `frames.py` takes
-  still pictures and `files.py` finds the videos in a folder.
+  still pictures and `files.py` finds the videos in a folder. `awake.py` keeps the computer awake:
+  `cli.py` and `server/jobs.py` use it around every long job.
 - Each tool has its own folder. In `mux/` and `split/`, `plan.py` decides everything without
   writing, and `run.py` writes and checks the result. `split/cuts.py` reads the YAML file.
 - `sheet/` makes contact sheets and snapshots; `moments.py` chooses what to show.

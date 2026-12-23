@@ -9,6 +9,7 @@ from pathlib import Path
 from threading import Event, Lock
 from typing import Any, Literal, Protocol
 
+from mediaforge.awake import awake
 from mediaforge.errors import Cancelled, MediaError
 
 State = Literal["waiting", "working", "done", "failed", "cancelled"]
@@ -112,7 +113,8 @@ class Jobs:
             return
         job.state = "working"
         try:
-            made = work(report, job.cancel)
+            with awake():
+                made = work(report, job.cancel)
             outcome = made if isinstance(made, Outcome) else Outcome(made)
             job.outputs, job.notes, job.kept = outcome.outputs, outcome.notes, outcome.kept
             job.progress = 1.0

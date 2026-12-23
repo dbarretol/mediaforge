@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from mediaforge.errors import MediaError
 from mediaforge.media.ffmpeg import Progress
-from mediaforge.media.frames import grab_all
+from mediaforge.media.frames import Shot, grab_all_near
 from mediaforge.media.output import check_output, finished_file
 from mediaforge.media.probe import Media, probe
 from mediaforge.sheet.moments import spread
@@ -37,8 +37,10 @@ def make_sheet(
     overwrite: bool = False,
     on_progress: Progress | None = None,
     cancel: Event | None = None,
-) -> None:
-    """``on_progress`` receives how many pictures are done."""
+) -> list[str]:
+    """Returns what is wrong with the sheet, if anything.
+
+    ``on_progress`` receives how many pictures are done."""
     if min(options.columns, options.rows) < 1 or options.width < 64:
         raise MediaError("Use at least one column and one row, and a width of 64 or more.")
     media = probe(video)
@@ -47,16 +49,22 @@ def make_sheet(
     if not pictures:
         raise MediaError(f"{video.name} has no video.")
     moments = spread(pictures[0].duration, options.columns * options.rows)
-    frames = grab_all(media, moments, width=options.width, on_progress=on_progress, cancel=cancel)
-    sheet = compose(media, moments, frames, options)
+    shots = grab_all_near(
+        media, moments, width=options.width, on_progress=on_progress, cancel=cancel
+    )
+    sheet = compose(media, moments, shots, options)
     with finished_file(out, overwrite=overwrite) as part:
         sheet.save(part, quality=options.quality)
+    missing = shots.count(None)
+    if not missing:
+        return []
+    return [f"{missing} of {len(shots)} pictures are missing: the video may be damaged or cut."]
 
 
 def compose(
-    media: Media, moments: list[float], frames: list[Image.Image | None], options: SheetOptions
+    media: Media, moments: list[float], shots: list[Shot | None], options: SheetOptions
 ) -> Image.Image:
-    cell_height = next(frame.height for frame in frames if frame is not None)
+    cell_height = next(shot[0].height for shot in shots if shot is not None)
     small, large = _font(max(11, options.width // 20)), _font(max(13, options.width // 15))
     line = _height(large) + 6
     header = line * 2 + _GAP * 3
@@ -71,11 +79,12 @@ def compose(
         shown = _fit(draw, text, large, width - _GAP * 4)
         draw.text((_GAP * 2, _GAP * 2 + n * line), shown, fill=_TEXT, font=large)
 
-    for n, (moment, frame) in enumerate(zip(moments, frames, strict=True)):
+    for n, (moment, shot) in enumerate(zip(moments, shots, strict=True)):
         x = _GAP + n % options.columns * (options.width + _GAP)
         y = header + n // options.columns * (cell_height + _GAP)
-        if frame is not None:
-            sheet.paste(frame, (x, y))
+        if shot is not None:
+            picture, moment = shot
+            sheet.paste(picture, (x, y))
         corner = (x + options.width - 4, y + cell_height - 4)
         label = format_time(moment).partition(".")[0]
         box = draw.textbbox(corner, label, font=small, anchor="rb")

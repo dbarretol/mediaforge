@@ -95,7 +95,8 @@ export const api = {
   recent: () => call<string[]>('GET', 'recent'),
   clearRecent: () => call<null>('DELETE', 'recent'),
   open: (path: string, aside = false) => call<Media>('POST', 'open', { path, aside }),
-  videos: (paths: string[], sounds = false) => call<string[]>('POST', 'videos', { paths, sounds }),
+  videos: (paths: string[], sounds: boolean, deep: boolean) =>
+    call<string[]>('POST', 'videos', { paths, sounds, deep }),
   preview: (path: string) => call<Job>('POST', 'preview', { path }),
   reveal: (path: string) => call<null>('POST', 'reveal', { path }),
   muxPlan: (body: object) => call<MuxPlan>('POST', 'mux/plan', body),
