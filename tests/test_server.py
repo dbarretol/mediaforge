@@ -153,6 +153,8 @@ def test_pictures_of_several_videos(client: TestClient, media: Path, tmp_path: P
     body = {"videos": videos[:1], "at": [1.0, 2.5]}
     (job,) = client.post("/api/snapshots", json=body).json()
     assert len(finish(client, job["id"])["outputs"]) == 2
+    (job,) = client.post("/api/snapshots", json={**body, "zipped": True}).json()
+    assert [Path(p).name for p in finish(client, job["id"])["outputs"]] == ["talk_snapshots.zip"]
 
 
 @pytest.fixture

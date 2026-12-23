@@ -248,6 +248,9 @@ def snapshots_command(
         list[str] | None,
         typer.Option("--at", metavar="TIME", help="At this moment. Repeat it for more."),
     ] = None,
+    zipped: Annotated[
+        bool, typer.Option("--zip", help="Put them in one file, <video>_snapshots.zip.")
+    ] = False,
     quality: Quality = 90,
     recursive: Recursive = False,
     output_dir: OutputDir = None,
@@ -267,16 +270,17 @@ def snapshots_command(
     def make(video: Path, folder: Path, progress: Progress) -> tuple[Path, list[str]]:
         out = folder / f"{video.stem}_snapshots"
         task = progress.add_task(video.name, total=None)
-        make_snapshots(
+        written = make_snapshots(
             video,
             out,
             choose,
             quality=quality,
+            zipped=zipped,
             overwrite=overwrite,
             on_total=lambda total: progress.update(task, total=total),
             on_progress=lambda done: progress.update(task, completed=done),
         )
-        return out, []
+        return written[0] if zipped else out, []
 
     _for_each(videos, output_dir, make, deep=recursive)
 

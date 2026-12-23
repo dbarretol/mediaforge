@@ -14,6 +14,7 @@ let width = $state(320);
 let how = $state<'count' | 'every' | 'at'>('count');
 let count = $state(10);
 let interval = $state('1:00');
+let zipped = $state(false);
 let overwrite = $state(false);
 
 const step = $derived(parseClock(interval));
@@ -23,9 +24,9 @@ const options = $derived.by((): object | null => {
     const whole = [columns, rows, width].every((n) => Number.isInteger(n) && n > 0);
     return whole ? { columns, rows, width } : null;
   }
-  if (how === 'count') return Number.isInteger(count) && count > 0 ? { count } : null;
-  if (how === 'every') return step ? { every: step } : null;
-  return app.draft.moments.length ? { at: app.draft.moments } : null;
+  if (how === 'count') return Number.isInteger(count) && count > 0 ? { count, zipped } : null;
+  if (how === 'every') return step ? { every: step, zipped } : null;
+  return app.draft.moments.length ? { at: app.draft.moments, zipped } : null;
 });
 
 $effect(() => {
@@ -54,7 +55,8 @@ $effect(() => {
       <label class="check"><input type="radio" value="at" bind:group={how} />At the marked moments</label>
     </fieldset>
     <MarkList button="Mark this picture" empty="No moment is marked yet." />
-    <p class="hint">At full size, in the folder <em>video</em>_snapshots beside each video.</p>
+    <label class="check"><input type="checkbox" bind:checked={zipped} />In one ZIP file</label>
+    <p class="hint">At full size, in {zipped ? 'the file' : 'the folder'} <em>video</em>_snapshots{zipped ? '.zip' : ''} beside each video.</p>
   {/if}
 </section>
 

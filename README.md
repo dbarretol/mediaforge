@@ -114,6 +114,7 @@ uv run mediaforge sheet C:\Videos --columns 6 --rows 5  # one sheet for each vid
 uv run mediaforge snapshots talk.mkv --count 10        # talk_snapshots/, at full size
 uv run mediaforge snapshots talk.mkv --every 5:00
 uv run mediaforge snapshots talk.mkv --at 12:30 --at 47:05
+uv run mediaforge snapshots talk.mkv --every 5:00 --zip  # talk_snapshots.zip, one file
 ```
 
 `--width` sets the width of each picture of a sheet, and `--quality` that of the JPEG files.
@@ -121,6 +122,9 @@ uv run mediaforge snapshots talk.mkv --at 12:30 --at 47:05
 In a sheet, each picture is the keyframe just before its moment, which is much faster to read, and
 its label says the time it really shows. Where the keyframes are too far apart, it is the exact one.
 Snapshots are always exact.
+
+With `--zip`, each video gives one ZIP file and no loose pictures. Inside, they are in a folder with
+the name of the video. It is easier to move or share, but not smaller: JPEG files do not compress.
 
 If some pictures of a sheet cannot be read, as in a video that was cut short, the sheet is kept with
 those places empty, and a warning says how many are missing.
