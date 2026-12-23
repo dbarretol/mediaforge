@@ -19,6 +19,9 @@ class Stream:
     codec: str
     duration: float
     channels: int = 0
+    width: int = 0
+    height: int = 0
+    frame_rate: float = 0.0
     cover: bool = False
     """A still image, such as the cover of an album, stored as a video stream."""
 
@@ -28,6 +31,10 @@ class Media:
     path: Path
     duration: float
     streams: tuple[Stream, ...]
+    size: int = 0
+    """In bytes."""
+    start: float = 0.0
+    """The time of the first packet: FFmpeg counts from here."""
 
     def of_kind(self, kind: str) -> list[Stream]:
         """The streams of one kind, without cover images."""
@@ -53,7 +60,28 @@ def probe(path: Path) -> Media:
         raise MediaError(f"{path.name} could not be read as audio or video:\n{done.stderr.strip()}")
     data = json.loads(done.stdout)
     whole = _seconds(data.get("format", {}).get("duration"))
-    return Media(path, whole, tuple(_stream(s, whole) for s in data.get("streams", [])))
+    return Media(
+        path,
+        whole,
+        tuple(_stream(s, whole) for s in data.get("streams", [])),
+        size=path.stat().st_size,
+        start=_seconds(data.get("format", {}).get("start_time")),
+    )
+
+
+def keyframe_times(media: Media, stream: Stream) -> list[float]:
+    """When each keyframe is shown, counting from the start. Reads the whole file."""
+    command = [find_tool("ffprobe"), "-v", "error", "-select_streams", str(stream.index)]
+    command += ["-show_entries", "packet=pts_time,flags", "-of", "csv=p=0", str(media.path)]
+    done = subprocess.run(
+        command, stdin=subprocess.DEVNULL, capture_output=True, text=True, creationflags=NO_WINDOW
+    )
+    times: list[float] = []
+    for line in done.stdout.splitlines():
+        moment, _, flags = line.partition(",")
+        if flags.startswith("K") and moment != "N/A":
+            times.append(float(moment) - media.start)
+    return sorted(times)
 
 
 def _stream(data: dict[str, Any], whole: float) -> Stream:
@@ -65,8 +93,16 @@ def _stream(data: dict[str, Any], whole: float) -> Stream:
         codec=data.get("codec_name", "unknown"),
         duration=_seconds(data.get("duration")) or _seconds(tags.get("DURATION")) or whole,
         channels=int(data.get("channels", 0)),
+        width=int(data.get("width", 0)),
+        height=int(data.get("height", 0)),
+        frame_rate=_ratio(data.get("avg_frame_rate", "0/0")),
         cover=bool(data.get("disposition", {}).get("attached_pic")),
     )
+
+
+def _ratio(value: str) -> float:
+    top, _, bottom = value.partition("/")
+    return float(top) / float(bottom) if float(bottom or 1) else 0.0
 
 
 def _seconds(value: str | None) -> float:

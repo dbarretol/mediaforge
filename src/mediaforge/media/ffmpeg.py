@@ -6,6 +6,7 @@ import subprocess
 import threading
 from collections import deque
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from threading import Event
 from typing import IO
 
@@ -31,7 +32,11 @@ def find_tool(name: str) -> str:
 
 
 def run_ffmpeg(
-    args: Sequence[str], *, on_progress: Progress | None = None, cancel: Event | None = None
+    args: Sequence[str],
+    *,
+    on_progress: Progress | None = None,
+    cancel: Event | None = None,
+    cwd: Path | None = None,
 ) -> None:
     """Run FFmpeg with ``args``. Raises MediaError if it fails and Cancelled if asked to stop."""
     command = [find_tool("ffmpeg"), "-hide_banner", "-nostdin", "-nostats", "-v", "error"]
@@ -44,6 +49,7 @@ def run_ffmpeg(
         text=True,
         encoding="utf-8",
         errors="replace",
+        cwd=cwd,
         creationflags=NO_WINDOW,
     )
     assert process.stdout is not None and process.stderr is not None
