@@ -26,7 +26,7 @@ def test_nothing_is_lost_nor_repeated(media: Path, tmp_path: Path, name: str) ->
     plan = prepare(media / name, [6.0, 11.0])
     assert [part.start for part in plan.parts] == pytest.approx([0, 5, 10], abs=0.01)
     parts = write(plan, tmp_path)
-    assert [p.name for p in parts] == [f"long_parte0{n}{parts[0].suffix}" for n in (1, 2, 3)]
+    assert [p.name for p in parts] == [f"long_part0{n}{parts[0].suffix}" for n in (1, 2, 3)]
     assert [len(samples.pictures_in(p)) for p in parts] == [100, 100, 200]
     assert together(parts, samples.pictures_in) == samples.pictures_in(media / name)
     assert together(parts, samples.packets_in) == samples.packets_in(media / name)
@@ -75,10 +75,10 @@ def test_wrong_points(media: Path, points: list[float], message: str) -> None:
 
 
 def test_all_the_parts_or_none(media: Path, tmp_path: Path) -> None:
-    (tmp_path / "long_parte02.mp4").write_text("mine")
+    (tmp_path / "long_part02.mp4").write_text("mine")
     with pytest.raises(MediaError, match="already exists"):
         write(prepare(media / "long.mp4", [10]), tmp_path)
-    assert [p.name for p in tmp_path.iterdir()] == ["long_parte02.mp4"]
+    assert [p.name for p in tmp_path.iterdir()] == ["long_part02.mp4"]
 
 
 def test_yaml(media: Path, tmp_path: Path) -> None:
