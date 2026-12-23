@@ -22,6 +22,7 @@ from mediaforge.transcribe.parakeet import Parakeet, common_words, join_tokens, 
 from mediaforge.transcribe.run import Options, Tools, read_sound, transcribe
 from mediaforge.transcribe.speakers import assign
 from mediaforge.transcribe.text import markdown, srt
+from mediaforge.transcribe.tools import SpeechTools
 from mediaforge.transcribe.words import RATE, Sound, Turn, Word
 
 
@@ -162,11 +163,11 @@ def test_command_loads_once_and_goes_on_after_a_failure(
 ) -> None:
     loads: list[int | None] = []
 
-    def tools(*, tell_apart: bool, people: int | None) -> Tools:
-        loads.append(people)
+    def pretend(self: SpeechTools, *_: object) -> Tools:
+        loads.append(self.people)
         return HELLO
 
-    monkeypatch.setattr(cli, "_speech_tools", tools)
+    monkeypatch.setattr(SpeechTools, "_open", pretend)
     names = [str(media / name) for name in ("voice.wav", "silent.mp4", "talk.mp4")]
     run = CliRunner().invoke
     result = run(cli.app, ["transcribe", *names, "-o", str(tmp_path), "--speakers", "2"])

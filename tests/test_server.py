@@ -19,6 +19,9 @@ from mediaforge.server.jobs import Jobs, Report
 from mediaforge.server.preview import RATE
 from mediaforge.server.recent import Recent
 from mediaforge.split.cuts import CutList, read_cuts, write_cuts
+from mediaforge.transcribe.run import Tools
+from mediaforge.transcribe.tools import SpeechTools
+from mediaforge.transcribe.words import Sound, Word
 
 
 @pytest.fixture
@@ -150,6 +153,89 @@ def test_pictures_of_several_videos(client: TestClient, media: Path, tmp_path: P
     body = {"videos": videos[:1], "at": [1.0, 2.5]}
     (job,) = client.post("/api/snapshots", json=body).json()
     assert len(finish(client, job["id"])["outputs"]) == 2
+
+
+@pytest.fixture
+def pretend_speech(monkeypatch: pytest.MonkeyPatch) -> list[SpeechTools]:
+    """The real models are too big for the tests."""
+    loaded: list[SpeechTools] = []
+
+    class Engine:
+        name = "Pretend"
+
+        def words(self, sound: Sound) -> Iterator[Word]:
+            yield Word(0, 1, "Hello.", 1)
+
+    def pretend(self: SpeechTools, *_: object) -> Tools:
+        loaded.append(self)
+        return Tools(Engine())
+
+    monkeypatch.setattr(SpeechTools, "_open", pretend)
+    return loaded
+
+
+def test_transcripts_of_video_and_audio(
+    client: TestClient, media: Path, talk: Path, pretend_speech: list[SpeechTools]
+) -> None:
+    voice = Path(shutil.copy(media / "voice.m4a", talk.parent))
+    assert opened(client, voice)["picture"] is None
+    assert client.get("/api/recent").json() == [str(voice.resolve())]
+    both = client.post("/api/videos", json={"paths": [str(talk.parent)], "sounds": True}).json()
+    assert [Path(path).name for path in both] == ["talk.mp4", "voice.m4a"]
+    body = {"videos": both, "speakers": 2, "subtitles": True}
+    jobs = [finish(client, j["id"]) for j in client.post("/api/transcribe", json=body).json()]
+    assert [j["state"] for j in jobs] == ["done", "done"]
+    assert [tools.people for tools in pretend_speech] == [2]  # loaded once for both
+    assert [Path(p).name for p in jobs[1]["outputs"]] == ["voice_transcript.md", "voice.srt"]
+    assert "Hello." in client.get(f"/api/jobs/{jobs[0]['id']}/text").text
+    assert client.post("/api/transcribe", json={**body, "speakers": 0}).status_code == 422
+
+
+def test_archive_look_up_and_let_go(
+    client: TestClient,
+    talk: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    pretend_speech: list[SpeechTools],
+) -> None:
+    gone: list[Path] = []
+    monkeypatch.setattr("mediaforge.server.app.let_go", lambda done: gone.append(done.source))
+    body = {"videos": [str(talk)], "archive_dir": str(tmp_path / "archive")}
+
+    def ask(tool: str, **more: object) -> dict[str, Any]:
+        (job,) = client.post(f"/api/{tool}", json={**body, **more}).json()
+        return finish(client, job["id"])
+
+    lookup = ask("lookup")
+    assert (lookup["notes"], lookup["outputs"]) == (["It is not in the archive."], [])
+    job = ask("archive", transcript=True)
+    assert job["state"] == "done", job["error"]
+    assert job["original"] == {"path": str(talk.resolve()), "size": talk.stat().st_size}
+    for what, kind in (("picture", "image/jpeg"), ("summary", "video/mp4"), ("text", "text/plain")):
+        answer = client.get(f"/api/jobs/{job['id']}/{what}")
+        assert answer.status_code == 200 and answer.headers["content-type"].startswith(kind)
+    lookup = ask("lookup")
+    assert "the same file" in lookup["notes"][0] and lookup["original"] is None
+    assert client.post(f"/api/jobs/{lookup['id']}/let-go").status_code == 400
+
+    assert client.post(f"/api/jobs/{job['id']}/let-go").status_code == 200
+    assert gone == [talk.resolve()]
+    assert client.post(f"/api/jobs/{job['id']}/let-go").status_code == 400  # only once
+    assert client.post("/api/lookup", json={**body, "archive_dir": "here"}).status_code == 400
+
+
+def test_a_file_that_a_job_needs_is_known(tmp_path: Path) -> None:
+    jobs = Jobs()
+
+    def wait(_: Report, cancel: Event) -> list[Path]:
+        cancel.wait(10)
+        raise Cancelled
+
+    jobs.add("sheet", "video", wait, tmp_path / "v.mp4")
+    assert jobs.needed((tmp_path / "v.mp4").resolve())
+    assert not jobs.needed((tmp_path / "other.mp4").resolve())
+    jobs.close()
+    assert not jobs.needed((tmp_path / "v.mp4").resolve())
 
 
 def test_preview_of_what_the_browser_cannot_show(client: TestClient, tmp_path: Path) -> None:
