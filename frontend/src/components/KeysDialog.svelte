@@ -30,7 +30,7 @@ const ROWS: [string, [keys: string[], what: string][]][] = [
   [
     'File',
     [
-      [['Ctrl+O'], 'Open a video'],
+      [['Ctrl+O'], 'Open a video or a recording'],
       [['Ctrl+S'], 'In Split, save the list of cuts. The rest is always saved'],
       [['Ctrl+G'], 'Generate the result'],
       [['Ctrl+Z', 'Ctrl+Y'], 'Undo, redo'],

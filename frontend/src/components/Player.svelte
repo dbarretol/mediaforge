@@ -29,7 +29,7 @@ let previewJob = $state<number | null>(null);
 
 const job = $derived(app.jobs.find((j) => j.id === previewJob));
 const first = $derived(media.sounds[0]);
-const native = $derived(source === 'file' && (!first || first.heard));
+const native = $derived(source === 'file' && (!media.picture || !first || first.heard));
 const length = $derived(media.duration);
 
 let context: AudioContext | null = null;
@@ -85,6 +85,9 @@ onMount(() => {
 
   return () => {
     video.cancelVideoFrameCallback(request);
+    // Otherwise the browser keeps reading the file for a while, and it could not be deleted.
+    video.removeAttribute('src');
+    video.load();
     app.player = null;
     void context?.close();
   };
@@ -149,10 +152,13 @@ function goTo(e: Event & { currentTarget: HTMLInputElement }) {
       onplay={() => (playing = true)}
       onpause={() => { playing = false; silence(); }}
       onwaiting={silence}
+      ontimeupdate={() => { if (!media.picture) app.moment = video.currentTime; }}
       onended={silence}
       onerror={() => { if (source === 'file') source = 'broken'; }}
     ></video>
-    {#if source === 'broken'}
+    {#if source === 'broken' && !media.picture}
+      <div class="broken"><p><strong>The browser cannot play this recording</strong> ({first?.codec}). It can still be transcribed.</p></div>
+    {:else if source === 'broken'}
       <div class="broken">
         <p><strong>The browser cannot show this video</strong> ({media.picture?.codec}).</p>
         <p>A small temporary copy can be made to watch it. The results still come from the original.</p>

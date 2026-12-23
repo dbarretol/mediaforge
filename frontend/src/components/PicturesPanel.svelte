@@ -1,15 +1,13 @@
 <script lang="ts">
 /** Contact sheets and snapshots: the same videos, with different options. */
-import { api, baseName } from '../api';
 import { app } from '../state/app.svelte';
 import { parseClock } from '../state/time';
-import Icon from './Icon.svelte';
+import FileList from './FileList.svelte';
 import MarkList from './MarkList.svelte';
 
 let { kind }: { kind: 'sheet' | 'snapshots' } = $props();
 
-/** Besides the one that is open. */
-let more = $state.raw<string[]>([]);
+let videos = $state.raw<string[]>([]);
 let columns = $state(5);
 let rows = $state(4);
 let width = $state(320);
@@ -18,8 +16,6 @@ let count = $state(10);
 let interval = $state('1:00');
 let overwrite = $state(false);
 
-const own = $derived(app.video?.path ?? '');
-const videos = $derived([own, ...more.filter((path) => path !== own)]);
 const step = $derived(parseClock(interval));
 
 const options = $derived.by((): object | null => {
@@ -34,15 +30,8 @@ const options = $derived.by((): object | null => {
 
 $effect(() => {
   const body = options && { ...options, videos, overwrite };
-  app.generate = body && own ? () => app.run(kind, body) : null;
+  app.generate = body && videos.length ? () => app.run(kind, body) : null;
 });
-
-async function add(from: 'videos' | 'folder') {
-  await app.attempt(async () => {
-    const chosen = await api.pick(from);
-    if (chosen.length) more = [...new Set([...more, ...(await api.videos(chosen))])];
-  });
-}
 </script>
 
 <section>
@@ -71,23 +60,10 @@ async function add(from: 'videos' | 'folder') {
 
 <section>
   <h2>Videos</h2>
-  <ul class="files">
-    {#each videos as path (path)}
-      <li class="file"><span title={path}>{baseName(path)}</span>
-        {#if path !== own}
-          <button type="button" class="icon quiet" onclick={() => (more = more.filter((p) => p !== path))} aria-label="Remove {baseName(path)}" title="Remove"><Icon name="close" size={16} /></button>
-        {/if}
-      </li>
-    {/each}
-  </ul>
-  <div class="row">
-    <button type="button" onclick={() => add('videos')}>Add videos…</button>
-    <button type="button" onclick={() => add('folder')}>Add a folder…</button>
-  </div>
+  <FileList bind:files={videos} />
   <label class="check"><input type="checkbox" bind:checked={overwrite} />Replace existing results</label>
 </section>
 
 <style>
-  .files { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
   input[type="number"], .short { width: 5.5rem; }
 </style>
