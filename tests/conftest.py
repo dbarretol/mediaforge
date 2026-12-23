@@ -14,4 +14,6 @@ def media(tmp_path_factory: pytest.TempPathFactory) -> Path:
     samples.make_video(folder / "talk.mkv")
     samples.make_audio(folder / "voice.m4a", "-c:a", "aac")
     samples.make_audio(folder / "voice.wav")
+    samples.make_long(folder / "long.mp4")
+    samples.ffmpeg("-i", folder / "long.mp4", "-c", "copy", folder / "long.mkv")
     return folder

@@ -1,0 +1,99 @@
+"""Contact sheets and snapshots."""
+
+from pathlib import Path
+
+import pytest
+from PIL import Image
+from typer.testing import CliRunner
+
+import samples
+from mediaforge.cli import app
+from mediaforge.errors import MediaError
+from mediaforge.media.frames import grab
+from mediaforge.media.probe import probe
+from mediaforge.sheet.moments import chosen, every, spread
+from mediaforge.sheet.sheet import SheetOptions, make_sheet
+
+run = CliRunner().invoke
+
+
+@pytest.fixture(scope="session")
+def colours(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """9 s: red, then green, then blue, three seconds each."""
+    out = tmp_path_factory.mktemp("colours") / "colours.mp4"
+    parts = [f"color={c}:s=160x120:r=10:d=3[{c}]" for c in ("red", "lime", "blue")]
+    graph = ";".join([*parts, "[red][lime][blue]concat=n=3[v]"])
+    samples.ffmpeg("-filter_complex", graph, "-map", "[v]", "-pix_fmt", "yuv420p", out)
+    return out
+
+
+def strongest(image: Image.Image, spot: tuple[int, int]) -> int:
+    pixel = image.getpixel(spot)
+    assert isinstance(pixel, tuple)
+    return pixel.index(max(pixel))
+
+
+def test_moments() -> None:
+    assert spread(10, 4) == [2, 4, 6, 8]
+    assert every(10, 4) == [0, 4, 8]
+    assert chosen(10, [5, 2, 5]) == [2, 5]
+    for wrong in (lambda: every(10, 0), lambda: every(1e6, 1), lambda: chosen(10, [10])):
+        with pytest.raises(MediaError):
+            wrong()
+
+
+def test_sheet_shows_each_moment_in_its_place(colours: Path, tmp_path: Path) -> None:
+    out = tmp_path / "s.jpg"
+    make_sheet(colours, out, SheetOptions(columns=2, rows=1, width=100))
+    # Two pictures, at 3 s (green) and 6 s (blue).
+    with Image.open(out) as sheet:
+        assert sheet.width == 2 * 104 + 4
+        assert strongest(sheet, (50, sheet.height - 50)) == 1
+        assert strongest(sheet, (150, sheet.height - 50)) == 2
+
+
+def test_picture_is_upright_with_square_pixels(tmp_path: Path) -> None:
+    plain, turned = tmp_path / "p.mp4", tmp_path / "t.mp4"
+    source = ["-f", "lavfi", "-i", "testsrc2=s=160x120:r=5:d=1,setsar=2"]
+    samples.ffmpeg(*source, "-pix_fmt", "yuv420p", plain)
+    samples.ffmpeg("-display_rotation", "90", "-i", plain, "-c", "copy", turned)
+    wide, tall = grab(probe(plain), 0), grab(probe(turned), 0)
+    assert wide is not None and wide.size == (320, 120)
+    assert tall is not None and tall.height > tall.width
+
+
+def test_sheet_command_goes_on_after_a_bad_file(colours: Path, tmp_path: Path) -> None:
+    folder = tmp_path / "in"
+    folder.mkdir()
+    (folder / "a.mp4").write_text("not a video")
+    (folder / "b.mp4").write_bytes(colours.read_bytes())
+    (folder / "b.mkv").write_bytes(colours.read_bytes())
+    (folder / "notes.txt").write_text("ignored")
+    out = tmp_path / "out"
+    result = run(app, ["sheet", str(folder), "-o", str(out), "--columns", "2", "--rows", "2"])
+    assert result.exit_code == 1
+    assert "2 of 3 videos failed" in result.output
+    assert "same name" in result.output
+    assert [p.name for p in out.iterdir()] == ["b_sheet.jpg"]
+
+
+def test_snapshots(colours: Path, tmp_path: Path) -> None:
+    base = ["snapshots", str(colours), "-o", str(tmp_path)]
+    result = run(app, [*base, "--at", "1", "--at", "7.5"])
+    assert result.exit_code == 0, result.output
+    files = sorted((tmp_path / "colours_snapshots").iterdir())
+    assert [f.name for f in files] == ["001_00-00-01.0.jpg", "002_00-00-07.5.jpg"]
+    with Image.open(files[1]) as picture:
+        assert picture.size == (160, 120)
+        assert strongest(picture, (80, 60)) == 2
+    assert run(app, [*base, "--at", "1"]).exit_code == 1  # already there
+    assert run(app, [*base, "--every", "3", "--count", "2"]).exit_code == 2
+
+
+def test_failed_snapshots_leave_nothing(colours: Path, tmp_path: Path) -> None:
+    result = run(app, ["snapshots", str(colours), "-o", str(tmp_path), "--at", "8.99"])
+    if result.exit_code:  # past the last picture, though inside the length
+        assert list(tmp_path.iterdir()) == []
+    result = run(app, ["snapshots", str(colours), "-o", str(tmp_path / "x"), "--at", "99"])
+    assert result.exit_code == 1
+    assert list((tmp_path / "x").iterdir()) == []
