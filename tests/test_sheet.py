@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 import samples
 from mediaforge.cli import app
 from mediaforge.errors import MediaError
-from mediaforge.media.frames import grab
+from mediaforge.media.frames import grab, grab_near
 from mediaforge.media.probe import probe
 from mediaforge.sheet.moments import chosen, every, spread
 from mediaforge.sheet.sheet import SheetOptions, make_sheet
@@ -97,3 +97,27 @@ def test_failed_snapshots_leave_nothing(colours: Path, tmp_path: Path) -> None:
     result = run(app, ["snapshots", str(colours), "-o", str(tmp_path / "x"), "--at", "99"])
     assert result.exit_code == 1
     assert list((tmp_path / "x").iterdir()) == []
+
+
+def test_a_near_picture_is_a_keyframe_unless_it_is_too_far(media: Path) -> None:
+    long = probe(media / "long.mp4")  # a keyframe every 2.5 s
+    near, exact = grab_near(long, 6, 160, reach=1.5), grab_near(long, 6, 160, reach=0.5)
+    assert near is not None and near[1] == pytest.approx(5, abs=0.01)
+    assert exact is not None and exact[1] == 6
+    assert near[0].tobytes() != exact[0].tobytes()
+
+
+def test_sheet_of_a_cut_video_says_what_is_missing(tmp_path: Path) -> None:
+    whole, cut = tmp_path / "whole.mkv", tmp_path / "cut.mkv"
+    source = ["-f", "lavfi", "-i", "testsrc2=s=320x240:r=10:d=30"]
+    samples.ffmpeg(*source, "-c:v", "libx264", "-preset", "ultrafast", "-g", "10", whole)
+    cut.write_bytes(whole.read_bytes()[: whole.stat().st_size // 2])
+    result = run(app, ["sheet", str(whole), str(cut), "--columns", "5", "--rows", "2"])
+    assert result.exit_code == 1
+    assert (tmp_path / "cut_sheet.jpg").exists()
+    assert result.output.count("Warning") == 1
+    assert "of 10 pictures are missing" in result.output
+    # The last places are empty: the last picture that can be read is not repeated there.
+    with Image.open(tmp_path / "cut_sheet.jpg") as sheet:
+        corner = sheet.getpixel((sheet.width - 160, sheet.height - 120))
+    assert isinstance(corner, tuple) and max(corner) < 60

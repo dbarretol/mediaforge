@@ -303,3 +303,19 @@ def test_written_cuts_are_read_back(tmp_path: Path) -> None:
 def test_a_missing_file_cannot_be_shown(tmp_path: Path) -> None:
     with pytest.raises(MediaError):
         picker.reveal(tmp_path / "gone.mp4")
+
+
+def test_folders_inside_and_what_a_sheet_lacks(client: TestClient, tmp_path: Path) -> None:
+    whole, cut = tmp_path / "whole.mkv", tmp_path / "in" / "deeper" / "cut.mkv"
+    source = ["-f", "lavfi", "-i", "testsrc2=s=320x240:r=10:d=20"]
+    samples.ffmpeg(*source, "-c:v", "libx264", "-preset", "ultrafast", "-g", "10", whole)
+    cut.parent.mkdir(parents=True)
+    cut.write_bytes(whole.read_bytes()[: whole.stat().st_size // 2])
+    paths = [str(tmp_path / "in")]
+    assert client.post("/api/videos", json={"paths": paths}).status_code == 400
+    found = client.post("/api/videos", json={"paths": paths, "deep": True}).json()
+    assert [Path(path).name for path in found] == ["cut.mkv"]
+    [job] = client.post("/api/sheet", json={"videos": found}).json()
+    done = finish(client, job["id"])
+    assert done["state"] == "done"
+    assert "pictures are missing" in done["notes"][0]

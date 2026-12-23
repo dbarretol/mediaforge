@@ -1,6 +1,7 @@
 """Archiving, recognising and letting go. Nothing here reaches the real Recycle Bin."""
 
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -9,6 +10,7 @@ from typer.testing import CliRunner
 import samples
 from mediaforge import cli
 from mediaforge.archive import catalog
+from mediaforge.archive import run as archiving
 from mediaforge.archive.catalog import Likeness, check_archive, compare, read_catalog
 from mediaforge.archive.fingerprint import best_match, picture_votes, sound_votes
 from mediaforge.archive.run import archive, let_go, look_up
@@ -188,3 +190,18 @@ def test_commands(films: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
 
     (next(root.iterdir()) / catalog.RECORD).write_text("{}")
     assert "cannot be read" in run(cli.app, ["lookup", *copy]).output
+
+
+def test_archive_says_when_its_sheet_lacks_pictures(
+    media: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = archiving.make_sheet
+
+    def lacking(*args: Any, **options: Any) -> list[str]:
+        return [*real(*args, **options), "2 of 20 pictures are missing"]
+
+    monkeypatch.setattr(archiving, "make_sheet", lacking)
+    result = run(cli.app, ["archive", str(media / "talk.mp4"), "--archive-dir", str(tmp_path)])
+    assert result.exit_code == 1
+    assert "Archived" in result.output
+    assert "Warning: In its sheet, 2 of 20" in result.output
