@@ -44,10 +44,29 @@ class Media:
 
 def probe(path: Path) -> Media:
     path = path.resolve()
+    data = _ask(path, "-show_format", "-show_streams")
+    whole = _seconds(data.get("format", {}).get("duration"))
+    return Media(
+        path,
+        whole,
+        tuple(_stream(s, whole) for s in data.get("streams", [])),
+        size=path.stat().st_size,
+        start=_seconds(data.get("format", {}).get("start_time")),
+    )
+
+
+def raw_facts(path: Path) -> dict[str, Any]:
+    """All that ffprobe says, to keep it. Only the name of the file, not where it was."""
+    data = _ask(path, "-show_format", "-show_streams", "-show_chapters")
+    data["format"]["filename"] = path.name
+    return data
+
+
+def _ask(path: Path, *what: str) -> dict[str, Any]:
     if not path.is_file():
         raise MediaError(f"There is no file at {path}")
     command = [find_tool("ffprobe"), "-v", "error", "-of", "json"]
-    command += ["-show_format", "-show_streams", str(path)]
+    command += [*what, str(path)]
     done = subprocess.run(
         command,
         stdin=subprocess.DEVNULL,
@@ -59,15 +78,7 @@ def probe(path: Path) -> Media:
     )
     if done.returncode != 0:
         raise MediaError(f"{path.name} could not be read as audio or video:\n{done.stderr.strip()}")
-    data = json.loads(done.stdout)
-    whole = _seconds(data.get("format", {}).get("duration"))
-    return Media(
-        path,
-        whole,
-        tuple(_stream(s, whole) for s in data.get("streams", [])),
-        size=path.stat().st_size,
-        start=_seconds(data.get("format", {}).get("start_time")),
-    )
+    return json.loads(done.stdout)
 
 
 def keyframe_times(media: Media, stream: Stream) -> list[float]:

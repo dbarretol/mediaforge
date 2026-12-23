@@ -2,12 +2,13 @@
 
 Local tools for audio and video, built on FFmpeg.
 
-- The originals are never changed: every result is a new file.
+- The originals are never changed: every result is a new file. Only `archive --delete` can remove
+  them, and it asks first.
 - An unfinished result never gets the final name. If something fails or you stop it, nothing is left.
 - Everything runs on your computer.
 
-> **Status:** early development. `mux`, `split`, `sheet`, `snapshots` and `transcribe` work, and
-> the first four also in the browser. Archiving is planned.
+> **Status:** early development. all the commands work. In the browser, for now, only `mux`,
+> `split`, `sheet` and `snapshots`.
 
 ## Install
 
@@ -142,6 +143,39 @@ leaves your computer: the network is only used to download the models, the first
 | [TitaNet small](https://catalog.ngc.nvidia.com/orgs/nvidia/teams/nemo/models/titanet_small), by NVIDIA | `--speakers` | 40 MB | Apache 2.0 |
 
 They are kept in `%LOCALAPPDATA%\mediaforge\models`, or in the folder that `MEDIAFORGE_MODELS` names.
+
+## archive and lookup: keep the essence of a heavy video
+
+```bash
+uv run mediaforge archive talk.mkv                 # its own folder, in Videos\mediaforge-archive
+uv run mediaforge archive talk.mkv --transcript    # with what is said (slow)
+uv run mediaforge archive C:\Videos --delete       # then asks whether to delete the originals
+uv run mediaforge lookup downloaded.mp4            # was this one archived already?
+```
+
+Each video gets a folder, usually of 1 to 5 MB, with:
+
+| File | What it is |
+|---|---|
+| `summary.mp4` | One minute: 24 clips spread evenly over the video, with sound, up to 640 pixels |
+| `thumbnail.jpg`, `sheet.jpg` | One picture, and a contact sheet |
+| `ffprobe.json` | All the technical facts |
+| `fingerprint.npz` | How it looks and sounds, to recognise it later |
+| `archive.json` | Name, size, dates, and the SHA-256 of the original and of each file here |
+| `transcript.md` | Only with `--transcript` |
+
+**These do not replace the video:** it cannot be rebuilt from them.
+
+- `lookup` answers "the same file", "the same video, in another file" (picture and sound agree), or
+  "possibly the same video" (only one of them does). `archive` also says it when a video looks like
+  another one already there.
+- It recognises copies with another size, quality or format, or without the start. It may not
+  recognise videos that are mirrored, cropped or played at another speed.
+- `--delete` checks each archive again, shows the list and asks. The originals go to the Recycle Bin,
+  so the space is only free once you empty it. If one does not fit there, Windows asks before
+  deleting it for good.
+- An hour of video at 1080p and 60 fps takes a few minutes.
+- `--archive-dir`, or the variable `MEDIAFORGE_ARCHIVE`, chooses another folder.
 
 ## Development
 
