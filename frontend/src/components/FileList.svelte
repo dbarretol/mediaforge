@@ -15,6 +15,7 @@ let {
 
 const own = $derived(app.video?.path ?? '');
 let more = $state.raw<string[]>([]);
+let deep = $state(false);
 $effect(() => {
   files = [own, ...more.filter((path) => path !== own)];
 });
@@ -22,7 +23,7 @@ $effect(() => {
 async function add(from: 'videos' | 'recordings' | 'folder') {
   await app.attempt(async () => {
     const chosen = await api.pick(from);
-    if (chosen.length) more = [...new Set([...more, ...(await api.videos(chosen, sounds))])];
+    if (chosen.length) more = [...new Set([...more, ...(await api.videos(chosen, sounds, deep))])];
   });
 }
 </script>
@@ -39,6 +40,7 @@ async function add(from: 'videos' | 'recordings' | 'folder') {
 <div class="row">
   <button type="button" onclick={() => add(sounds ? 'recordings' : 'videos')}>{sounds ? 'Add files…' : 'Add videos…'}</button>
   <button type="button" onclick={() => add('folder')}>Add a folder…</button>
+  <label class="check"><input type="checkbox" bind:checked={deep} />With the folders inside</label>
 </div>
 
 <style>
