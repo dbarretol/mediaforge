@@ -48,7 +48,7 @@ Copied audio can only start at the edge of a packet, so a negative offset is exa
 ## split: cut a video into parts
 
 ```bash
-uv run mediaforge split talk.mkv --at 00:10:00 --at 00:20:00   # talk_parte01.mkv, 02 and 03
+uv run mediaforge split talk.mkv --at 00:10:00 --at 00:20:00   # talk_part01.mkv, 02 and 03
 uv run mediaforge split cuts.yaml
 ```
 

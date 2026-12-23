@@ -18,7 +18,7 @@ too much space. In the browser or from the command line, built on [FFmpeg](https
 | Tool | What it is for | What you get |
 |---|---|---|
 | **Mux** | Put a better recording of the sound into a video, and adjust when it starts | `talk_mux.mp4` |
-| **Split** | Cut a long video into parts, without losing quality | `talk_parte01.mp4`, `talk_parte02.mp4`… |
+| **Split** | Cut a long video into parts, without losing quality | `talk_part01.mp4`, `talk_part02.mp4`… |
 | **Sheet** | See a whole video in one picture | `talk_sheet.jpg` |
 | **Snapshots** | Save single pictures at full size, loose or in a ZIP file | `talk_snapshots/` |
 | **Transcribe** | Turn speech in English or Spanish into text, and say who speaks | `talk_transcript.md`, `talk.srt` |
