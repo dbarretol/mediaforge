@@ -128,7 +128,10 @@ leaves your computer: the network is only used to download the models, the first
 
 - `==Marked words==` are the ones the model was least sure of. They help you review, but most
   mistakes are not marked: listen again to anything that matters.
-- Give the number of speakers if you know it. The guess is often wrong.
+- `--speakers auto` is good with clear recordings, such as online meetings, and often wrong with
+  others. If it is, give the number.
+- In talks in Spanish, now and then a sentence can come out in English. Most are detected and done
+  again, not all.
 - `--track` chooses the audio track when there are several.
 
 | Model | Used for | Download | License |
