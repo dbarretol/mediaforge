@@ -1,0 +1,17 @@
+from pathlib import Path
+
+import pytest
+
+import samples
+
+
+@pytest.fixture(scope="session")
+def media(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A folder with the originals, shared by all tests: none may change it."""
+    folder = tmp_path_factory.mktemp("media")
+    samples.make_video(folder / "talk.mp4")
+    samples.make_video(folder / "silent.mp4", audio=False)
+    samples.make_video(folder / "talk.mkv")
+    samples.make_audio(folder / "voice.m4a", "-c:a", "aac")
+    samples.make_audio(folder / "voice.wav")
+    return folder
