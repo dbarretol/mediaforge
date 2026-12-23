@@ -192,6 +192,7 @@ class SnapshotsIn(BaseModel):
     count: Annotated[int, Field(ge=1)] | None = None
     every: Annotated[float, Field(gt=0)] | None = None
     at: list[float] | None = None
+    zipped: bool = False
     overwrite: bool = False
 
     def choose(self, duration: float) -> list[float]:
@@ -468,6 +469,7 @@ def create_app(workspace: Workspace) -> FastAPI:
                     video,
                     video.with_name(f"{video.stem}_snapshots"),
                     body.choose,
+                    zipped=body.zipped,
                     overwrite=body.overwrite,
                     on_total=count,
                     on_progress=lambda done: report(done / total),
