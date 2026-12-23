@@ -26,6 +26,15 @@ def test_audio_that_does_not_fit_is_refused_with_a_way_out() -> None:
     assert "aac" not in plan_mux(video(), audio("opus"), Path("o.mkv"), MuxOptions()).args
 
 
+def test_mkv_is_not_advised_when_it_would_not_help() -> None:
+    plan_mux(video(), audio("wmav2"), Path("o.mkv"), MuxOptions())
+    with pytest.raises(MediaError, match=r"Use an \.mkv"):
+        plan_mux(video(), audio("wmav2"), Path("o.mp4"), MuxOptions())
+    with pytest.raises(MediaError) as problem:
+        plan_mux(video(), audio("cook"), Path("o.mkv"), MuxOptions())
+    assert "Use an .mkv" not in str(problem.value)
+
+
 def test_leaving_out_the_old_audio_is_said() -> None:
     old = Stream(1, "audio", "aac", 60)
     plan = plan_mux(video("v.mp4", old), audio(), Path("o.mp4"), MuxOptions())
