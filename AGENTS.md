@@ -35,6 +35,10 @@
 - `transcribe/` turns speech into text. `words.py` has the types and the interfaces that engines
   follow; `parakeet.py` and `speaker_models.py` are the only files that load the models' libraries;
   `text.py` writes the Markdown and the subtitles; `models.py` lists the models.
+- `archive/` keeps the essence of a video. `fingerprint.py` turns it into votes and compares them,
+  `catalog.py` reads, compares and checks the archives, `summary.py` makes the short video,
+  `trash.py` is the only code that removes an original, and `run.py` puts it all together. It uses
+  `sheet/`; `cli.py` hands it the transcripts. The folders are the catalogue: there is no database.
 - `cli.py` holds the commands, with no logic of its own.
 - `server/` is the local API of the interface, also without logic of the tools: `app.py` has the
   routes, `jobs.py` the long work and `preview.py` what the browser cannot play.
@@ -44,7 +48,8 @@
 
 ## Rules
 
-- Never change an original. Write through `finished_file` or `finished_files`, so that a failed
+- Never change an original, and never delete one without asking in that run and checking its archive.
+- Write through `finished_file`, `finished_files` or `finished_folder`, so that a failed
   or cancelled run leaves nothing behind.
 - Pass FFmpeg arguments as a list, never through a shell.
 - Never lose quality, tracks or length without saying so in `notes`.
