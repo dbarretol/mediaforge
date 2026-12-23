@@ -16,8 +16,9 @@ from mediaforge.media.files import AUDIO_SUFFIXES, VIDEO_SUFFIXES
 _open = threading.Lock()
 
 _KINDS = {
-    "video": ("Open a video", VIDEO_SUFFIXES),
+    "video": ("Open a video or a recording", VIDEO_SUFFIXES | AUDIO_SUFFIXES),
     "videos": ("Choose videos", VIDEO_SUFFIXES),
+    "recordings": ("Choose videos or audio files", VIDEO_SUFFIXES | AUDIO_SUFFIXES),
     "sound": ("Choose the new audio", AUDIO_SUFFIXES | VIDEO_SUFFIXES),
     "cuts": ("Open a list of cuts", frozenset({".yaml", ".yml"})),
 }
@@ -73,7 +74,7 @@ def _dialog(kind: str) -> list[str]:
         title, suffixes = _KINDS[kind]
         types = [("Media" if kind != "cuts" else "YAML", " ".join(f"*{s}" for s in suffixes))]
         types.append(("All files", "*.*"))
-        if kind == "videos":
+        if kind in {"videos", "recordings"}:
             chosen = filedialog.askopenfilenames(parent=root, title=title, filetypes=types)
         else:
             chosen = [filedialog.askopenfilename(parent=root, title=title, filetypes=types)]

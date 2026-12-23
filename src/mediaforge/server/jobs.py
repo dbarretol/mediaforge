@@ -7,14 +7,29 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from threading import Event, Lock
-from typing import Literal
+from typing import Any, Literal, Protocol
 
 from mediaforge.errors import Cancelled, MediaError
 
 State = Literal["waiting", "working", "done", "failed", "cancelled"]
-Report = Callable[[float], None]
-"""Called with how much is done, from 0 to 1."""
-Work = Callable[[Report, Event], list[Path]]
+
+
+class Report(Protocol):
+    def __call__(self, done: float, stage: str = "") -> None:
+        """Say how much is done, from 0 to 1, and what is being done if there are several steps."""
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """What a job leaves, when it is more than files."""
+
+    outputs: list[Path]
+    notes: list[str] = field(default_factory=list)
+    kept: Any = None
+    """For the server: what it needs if the person asks for more about this result."""
+
+
+Work = Callable[[Report, Event], list[Path] | Outcome]
 
 _ENDED = frozenset({"done", "failed", "cancelled"})
 
@@ -24,10 +39,14 @@ class Job:
     id: int
     tool: str
     title: str
+    sources: tuple[Path, ...] = ()
     state: State = "waiting"
+    stage: str = ""
     progress: float = 0.0
     error: str = ""
     outputs: list[Path] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+    kept: Any = None
     cancel: Event = field(default_factory=Event)
 
 
@@ -41,9 +60,10 @@ class Jobs:
         self._queue = ThreadPoolExecutor(1, "job")
         self._previews = ThreadPoolExecutor(1, "preview")
 
-    def add(self, tool: str, title: str, work: Work) -> Job:
+    def add(self, tool: str, title: str, work: Work, *sources: Path) -> Job:
+        """``sources`` are the files it reads: they cannot be deleted until it ends."""
         with self._lock:
-            job = Job(next(self._ids), tool, title)
+            job = Job(next(self._ids), tool, title, sources)
             self._jobs[job.id] = job
         (self._previews if tool == "preview" else self._queue).submit(self._run, job, work)
         return job
@@ -52,11 +72,20 @@ class Jobs:
         with self._lock:
             return list(self._jobs.values())
 
-    def cancel(self, job_id: int) -> None:
+    def get(self, job_id: int) -> Job:
         with self._lock:
             job = self._jobs.get(job_id)
         if job is None:
             raise MediaError("That job is no longer in the list.")
+        return job
+
+    def needed(self, path: Path) -> bool:
+        """Whether a job that has not ended reads this file."""
+        active = (job for job in self.all() if job.state not in _ENDED)
+        return any(path == source.resolve() for job in active for source in job.sources)
+
+    def cancel(self, job_id: int) -> None:
+        job = self.get(job_id)
         job.cancel.set()
         if job.state == "waiting":
             job.state = "cancelled"
@@ -75,15 +104,17 @@ class Jobs:
             pool.shutdown()
 
     def _run(self, job: Job, work: Work) -> None:
-        def report(done: float) -> None:
-            job.progress = min(1.0, max(0.0, done))
+        def report(done: float, stage: str = "") -> None:
+            job.progress, job.stage = min(1.0, max(0.0, done)), stage
 
         if job.cancel.is_set():
             job.state = "cancelled"
             return
         job.state = "working"
         try:
-            job.outputs = work(report, job.cancel)
+            made = work(report, job.cancel)
+            outcome = made if isinstance(made, Outcome) else Outcome(made)
+            job.outputs, job.notes, job.kept = outcome.outputs, outcome.notes, outcome.kept
             job.progress = 1.0
             job.state = "done"
         except Cancelled:
