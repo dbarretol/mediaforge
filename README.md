@@ -2,13 +2,12 @@
 
 Local tools for audio and video, built on FFmpeg.
 
-- The originals are never changed: every result is a new file. Only `archive --delete` can remove
-  them, and it asks first.
+- The originals are never changed: every result is a new file. Only `archive` can remove
+  them, if you ask for it, and it always asks for confirmation.
 - An unfinished result never gets the final name. If something fails or you stop it, nothing is left.
 - Everything runs on your computer.
 
-> **Status:** early development. all the commands work. In the browser, for now, only `mux`,
-> `split`, `sheet` and `snapshots`.
+> **Status:** early development. all the commands work, and all of them also in the browser.
 
 ## Install
 
@@ -33,6 +32,9 @@ The first time, and after each change to `frontend/`, this builds the interface,
 - **Split:** go to the first picture of each part and press `M`. The cuts can be saved in the same
   YAML file that the command line reads.
 - **Sheet and snapshots:** of one or several videos, or of the moments you mark.
+- **Transcribe:** videos or audio files, with or without speakers. The result can be read there.
+- **Archive:** keep the essence of a video, watch its summary, find out whether you had it already,
+  and then, if you want, send the original to the Recycle Bin.
 
 Press `?` to see all the keys. The work goes on if you close the page; Ctrl+C in the window of the
 server stops it. The server is at `http://127.0.0.1:8040` (`--port` changes it, and `--no-browser`
