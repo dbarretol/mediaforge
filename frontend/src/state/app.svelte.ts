@@ -1,8 +1,6 @@
 /** What the page is working on. The jobs live in the server; here there is only a copy. */
-import { api, baseName, type Job, type Media } from '../api';
+import { api, baseName, type Job, type Media, type Tool } from '../api';
 import { withMark } from './marks';
-
-export type Tool = 'mux' | 'split' | 'sheet' | 'snapshots';
 
 /** What was decided about a video. Kept in the browser at each change, so nothing is lost. */
 export interface Draft {
@@ -93,7 +91,9 @@ class AppState {
     this.busy = true;
     try {
       const video = await api.open(path);
-      if (!video.picture) throw new Error(`${video.name} has no video.`);
+      if (!video.picture && !video.sounds.length)
+        throw new Error(`${video.name} has no video or audio.`);
+      if (!video.picture) this.tool = 'transcribe';
       this.audio = null;
       this.moment = 0;
       this.video = video;
@@ -104,7 +104,7 @@ class AppState {
       this.recent = await api.recent();
       const { audio } = this.draft;
       // It may have been moved since the last time.
-      if (audio) this.audio = await api.open(audio).catch(() => null);
+      if (audio) this.audio = await api.open(audio, true).catch(() => null);
     } finally {
       this.busy = false;
     }
@@ -120,7 +120,7 @@ class AppState {
   }
 
   async openAudio(path: string): Promise<void> {
-    const audio = await api.open(path);
+    const audio = await api.open(path, true);
     if (!audio.sounds.length) throw new Error(`${audio.name} has no audio.`);
     this.audio = audio;
     this.change({ audio: audio.path });
@@ -141,7 +141,7 @@ class AppState {
   async drop(file: File): Promise<void> {
     const kind = /\.ya?ml$/i.test(file.name)
       ? 'cuts'
-      : file.type.startsWith('audio/') && this.video
+      : file.type.startsWith('audio/') && this.video?.picture
         ? 'sound'
         : 'video';
     const use = (path: string) =>
@@ -209,7 +209,7 @@ class AppState {
       const { audio } = draft;
       if (audio) {
         void this.attempt(async () => {
-          const media = await api.open(audio);
+          const media = await api.open(audio, true);
           if (this.draft.audio === audio) this.audio = media;
         });
       }
@@ -241,7 +241,7 @@ class AppState {
 
   // --- Jobs ---
 
-  async run(tool: Tool, body: object): Promise<void> {
+  async run(tool: Tool | 'lookup', body: object): Promise<void> {
     await this.attempt(async () => {
       await api.run(tool, body);
       this.notice = null;
@@ -259,7 +259,19 @@ class AppState {
     }
   }
 
+  /** Send the original of an archived video to the Recycle Bin. */
+  async letGo(job: Job): Promise<void> {
+    await this.attempt(async () => {
+      // While it plays, Windows would not let it go.
+      if (job.original?.path === this.video?.path) this.close();
+      await api.letGo(job.id);
+      this.recent = await api.recent();
+    });
+    await this.attempt(() => this.refresh());
+  }
+
   jobName(job: Job): string {
+    if (job.tool === 'archive' || job.tool === 'lookup') return job.title;
     return job.outputs.length === 1 ? baseName(job.outputs[0]) : job.title;
   }
 }
