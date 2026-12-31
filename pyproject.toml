@@ -1,6 +1,6 @@
 [project]
 name = "mediaforge"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local tools for audio and video: mux, split, contact sheets, transcripts and archiving."
 readme = "README.md"
 license = "MIT"
