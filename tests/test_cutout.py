@@ -20,7 +20,7 @@ from mediaforge.cutout.birefnet import Birefnet
 from mediaforge.cutout.check import check_cutout
 from mediaforge.cutout.engine import SIDE, Alpha, Stage
 from mediaforge.cutout.picture import read_picture, without_background
-from mediaforge.cutout.run import Cutout, cut_out
+from mediaforge.cutout.run import Cutout, cut_out, output_name
 from mediaforge.cutout.tools import CutoutTools
 from mediaforge.errors import Cancelled, MediaError
 from mediaforge.media.files import find_pictures
@@ -61,12 +61,12 @@ def flat(value: float) -> Alpha:
 
 
 def do(path: Path, engine: Pretend | None = None, **options: Any) -> Cutout:
-    return cut_out(path, path.parent, lambda: engine or Pretend(), **options)
+    return cut_out(path, path.parent, lambda: engine or Pretend(), model="rmbg", **options)
 
 
 def test_the_background_goes_and_the_subject_stays(tmp_path: Path) -> None:
     done = do(draw(tmp_path / "box.png"))
-    assert done.file == tmp_path / "box_cutout.png"
+    assert done.file == tmp_path / "box_cutout_rmbg.png"
     assert done.checked.warnings == []
     result = Image.open(done.file)
     assert (result.mode, result.size) == ("RGBA", (300, 200))
@@ -170,23 +170,56 @@ def test_nothing_is_left_when_cancelled_or_replaced_without_asking(tmp_path: Pat
         do(original, on_stage=stop, cancel=cancel)
     assert list(tmp_path.iterdir()) == [original]
 
-    (tmp_path / "box_cutout.png").write_text("mine")
 
-    def load() -> Pretend:
-        raise AssertionError("loaded")
-
-    with pytest.raises(MediaError, match="already exists"):
-        cut_out(original, tmp_path, load)
+def test_earlier_cutouts_stay_unless_asked(tmp_path: Path) -> None:
+    original = draw(tmp_path / "box.png")
+    mine = tmp_path / "box_cutout_rmbg.png"
+    mine.write_text("mine")
+    names = [do(original).file.name for _ in range(2)]
+    assert names == ["box_cutout_rmbg_2.png", "box_cutout_rmbg_3.png"]
+    assert mine.read_text() == "mine"
+    other = cut_out(original, tmp_path, Pretend, model="birefnet")
+    assert other.file.name == "box_cutout_birefnet.png"
+    assert do(original, overwrite=True).file == mine
+    assert Image.open(mine).size == (300, 200)
+    assert find_pictures([tmp_path]) == [original.resolve()]
 
 
 def test_cutouts_in_a_folder_are_not_cut_again(tmp_path: Path) -> None:
     one, result = draw(tmp_path / "a.png"), draw(tmp_path / "a_cutout.png")
     (tmp_path / "notes.txt").write_text("no")
+    for model in models.FOR_CUTOUT:
+        draw(tmp_path / output_name(one, model, number=12))
     assert find_pictures([tmp_path]) == [one.resolve()]
     assert find_pictures([result]) == [result.resolve()]
+    mine = draw(tmp_path / "a_cutout_final.png")  # a name that a person gave
+    assert find_pictures([tmp_path]) == [one.resolve(), mine.resolve()]
     one.unlink()
+    mine.unlink()
     with pytest.raises(MediaError, match="except for cutouts"):
         find_pictures([tmp_path])
+
+
+def test_webp_is_smaller_and_says_what_it_loses(tmp_path: Path) -> None:
+    original = tmp_path / "noise.png"
+    pixels = np.random.default_rng(1).normal(120, 8, (200, 300, 3)).clip(0, 255).astype(np.uint8)
+    Image.fromarray(pixels).save(original)
+    half = np.zeros((SIDE, SIDE), np.float32)
+    half[:, : SIDE // 2] = 1
+    png = do(original, Pretend(half))
+    webp = do(original, Pretend(half), kind="webp")
+    assert webp.file == tmp_path / "noise_cutout_rmbg.webp"
+    assert webp.file.stat().st_size < png.file.stat().st_size / 2
+    assert "WebP loses" in webp.notes[-1] and not png.notes
+    assert "almost its colours" in webp.checked.text and not webp.checked.warnings
+    with Image.open(png.file) as one, Image.open(webp.file) as other:
+        assert np.array_equal(np.asarray(one.getchannel("A")), np.asarray(other.getchannel("A")))
+    draw(tmp_path / "wrong.png", (300, 200))
+    assert "colours" in check_cutout(tmp_path / "wrong.png", webp.file).warnings[0]
+
+    wide = draw(tmp_path / "wide.png", (16400, 8))
+    with pytest.raises(MediaError, match="Choose PNG"):
+        do(wide, kind="webp")
 
 
 def test_the_command_says_the_licence_only_before_the_download(

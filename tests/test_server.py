@@ -447,16 +447,22 @@ def test_a_picture_is_shown_and_cut_out(
     [job] = client.post("/api/cutout", json=body).json()
     done = finish(client, job["id"])
     assert (done["state"], done["notes"], asked) == ("done", ["Said once."], [False])
-    assert done["outputs"] == [str(tmp_path / "photo_cutout.png")]
+    assert done["outputs"] == [str(tmp_path / "photo_cutout_rmbg.png")]
     assert done["model"] == "rmbg"
     result = client.get(f"/api/jobs/{job['id']}/cutout")
-    assert "photo_cutout.png" in result.headers["content-disposition"]
+    assert "photo_cutout_rmbg.png" in result.headers["content-disposition"]
     assert Image.open(io.BytesIO(result.content)).mode == "RGBA"
 
+    [light] = client.post("/api/cutout", json={**body, "format": "webp"}).json()
+    assert finish(client, light["id"])["outputs"] == [str(tmp_path / "photo_cutout_rmbg.webp")]
+    result = client.get(f"/api/jobs/{light['id']}/cutout")
+    assert result.headers["content-type"] == "image/webp"
+
     [again] = client.post("/api/cutout", json=body).json()
-    assert "“Replace existing results”" in finish(client, again["id"])["error"]
+    assert finish(client, again["id"])["outputs"] == [str(tmp_path / "photo_cutout_rmbg_2.png")]
     twin = draw(tmp_path / "photo.jpg")
-    refused = client.post("/api/cutout", json={"pictures": [str(photo), str(twin)]})
+    both = {"pictures": [str(photo), str(twin)], "overwrite": True}
+    refused = client.post("/api/cutout", json=both)
     assert refused.status_code == 400 and "same name" in refused.json()["detail"]
     inside = client.post("/api/videos", json={"paths": [str(tmp_path)], "kind": "pictures"})
     assert [Path(path).name for path in inside.json()] == ["photo.jpg", "photo.tif"]
