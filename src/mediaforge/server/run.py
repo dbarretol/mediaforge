@@ -20,7 +20,7 @@ from mediaforge.server.app import APP_ID, DIST, Workspace, create_app
 from mediaforge.server.recent import Recent, default_file
 
 HOST = "127.0.0.1"
-DEFAULT_PORT = 8040
+DEFAULT_PORT = 8060
 
 
 def serve(video: Path | None, *, port: int = DEFAULT_PORT, browser: bool = True) -> None:

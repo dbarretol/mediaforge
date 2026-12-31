@@ -548,7 +548,7 @@ def ui_command(
     video: Annotated[
         Path | None, typer.Argument(exists=True, dir_okay=False, help="A video to open.")
     ] = None,
-    port: Annotated[int, typer.Option(min=1, max=65535, help="Port of the local server.")] = 8040,
+    port: Annotated[int, typer.Option(min=1, max=65535, help="Port of the local server.")] = 8060,
     browser: Annotated[
         bool, typer.Option("--browser/--no-browser", help="Open the browser as well.")
     ] = True,

@@ -11,8 +11,10 @@ Everything that `mediaforge` does from the command line, with all its options. T
 - [transcribe](#transcribe-speech-to-markdown): speech to Markdown and subtitles
 - [archive and lookup](#archive-and-lookup-keep-the-essence-of-a-heavy-video): keep the essence of
   a heavy video, and recognise it later
+- [ui](#ui-open-the-interface): open the interface in the browser
 
-`uv run mediaforge COMMAND --help` lists the options of each one.
+`uv run mediaforge COMMAND --help` lists the options of each one. If you
+[installed](../README.md#get-started) it, leave `uv run` out: `mediaforge COMMAND`.
 
 ## mux: put an audio track into a video
 
@@ -120,8 +122,8 @@ uv run mediaforge sheet C:\Videos -r -o C:\Sheets    # the same folders are made
 ## What is checked
 
 `mux`, `split` and `archive` read the result again and compare it with the original, packet by
-packet, without trusting what they had planned. `transcribe` looks for speech again, and for its text, and `sheet` and
-`snapshots` compare a few pictures with the video:
+packet, without trusting what they had planned. `transcribe` looks for speech again, and for its
+text, and `sheet` and `snapshots` compare a few pictures with the video:
 
 ```text
 Written: 3 parts in C:\Videos
@@ -309,3 +311,14 @@ flowchart TD
   deleting it for good.
 - An hour of video at 1080p and 60 fps takes a few minutes.
 - `--archive-dir`, or the variable `MEDIAFORGE_ARCHIVE`, chooses another folder.
+
+## ui: open the interface
+
+```bash
+uv run mediaforge ui                 # opens the browser
+uv run mediaforge ui talk.mkv        # with a video open
+```
+
+`--port` changes the port of the local server, which is 8060, and `--no-browser` does not open the
+page. In a clone of the repository, the interface has to be built once before, with
+`uv run python scripts/start.py`. The installed version has it already.
