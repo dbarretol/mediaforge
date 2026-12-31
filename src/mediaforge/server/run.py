@@ -1,13 +1,16 @@
 """Start the server and open the browser (``mediaforge ui``)."""
 
+import asyncio
 import json
 import socket
+import sys
 import threading
 import time
 import urllib.request
 import webbrowser
 from pathlib import Path
 from types import FrameType
+from typing import Any
 from urllib.parse import quote
 
 import uvicorn
@@ -47,6 +50,10 @@ def address(port: int, video: Path | None = None) -> str:
 
 def make_server(workspace: Workspace, port: int) -> uvicorn.Server:
     class Server(uvicorn.Server):
+        async def startup(self, sockets: list[socket.socket] | None = None) -> None:
+            asyncio.get_running_loop().set_exception_handler(ClosedConnections())
+            await super().startup(sockets)
+
         def handle_exit(self, sig: int, frame: FrameType | None) -> None:
             workspace.jobs.cancel_all()
             super().handle_exit(sig, frame)
@@ -59,6 +66,29 @@ def make_server(workspace: Workspace, port: int) -> uvicorn.Server:
         timeout_graceful_shutdown=3,
     )
     return Server(config)
+
+
+class ClosedConnections:
+    """Say in one line, and only once, that the browser closed a connection.
+
+    Browsers do it all the time, such as when a video jumps to another moment. On Windows,
+    asyncio then prints a traceback that looks like a crash. Any other error is shown whole."""
+
+    def __init__(self) -> None:
+        self._said = False
+
+    def __call__(self, loop: asyncio.AbstractEventLoop, context: dict[str, Any]) -> None:
+        closing = "_call_connection_lost" in context.get("message", "")
+        if not (closing and isinstance(context.get("exception"), ConnectionResetError)):
+            loop.default_exception_handler(context)
+        elif not self._said:
+            self._said = True
+            print(
+                "Note: the browser closed a connection early. This is normal and does not affect"
+                " your work, so it will not be mentioned again.",
+                file=sys.stderr,
+                flush=True,
+            )
 
 
 def _is_free(port: int) -> bool:

@@ -1,5 +1,6 @@
 """The API of the interface, with real files and without a browser."""
 
+import asyncio
 import hashlib
 import io
 import shutil
@@ -20,6 +21,7 @@ from mediaforge.server.app import Workspace, create_app
 from mediaforge.server.jobs import Jobs, Report
 from mediaforge.server.preview import RATE
 from mediaforge.server.recent import Recent
+from mediaforge.server.run import ClosedConnections
 from mediaforge.split.cuts import CutList, read_cuts, write_cuts
 from mediaforge.transcribe import models
 from mediaforge.transcribe.run import Tools
@@ -360,3 +362,25 @@ def test_models_are_downloaded_and_removed(
     assert client.get("/api/defaults").json()["models"]["parakeet"]["size"] == 5
     assert client.post("/api/models/remove", json={}).json() == {"size": 5, "freed": 5}
     assert client.get("/api/defaults").json()["models_size"] == 0
+
+
+def test_closed_connection_is_a_short_note(
+    capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
+) -> None:
+    class Transport:
+        def _call_connection_lost(self, error: Exception) -> None:
+            raise error
+
+    async def fail(*errors: Exception) -> None:
+        loop = asyncio.get_running_loop()
+        loop.set_exception_handler(ClosedConnections())
+        for error in errors:
+            loop.call_soon(Transport()._call_connection_lost, error)
+        await asyncio.sleep(0)
+
+    asyncio.run(fail(ConnectionResetError(10054, "reset"), ConnectionResetError(10054, "reset")))
+    assert capsys.readouterr().err.count("the browser closed a connection early") == 1
+    assert not caplog.records
+
+    asyncio.run(fail(ValueError("a real mistake")))
+    assert "a real mistake" in caplog.text
