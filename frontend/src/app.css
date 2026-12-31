@@ -214,10 +214,6 @@ legend {
   margin-bottom: var(--space-2);
   padding: 0;
 }
-details {
-  display: grid;
-  gap: var(--space-3);
-}
 details > :not(summary) {
   margin-top: var(--space-3);
 }

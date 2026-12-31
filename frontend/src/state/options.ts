@@ -1,0 +1,26 @@
+/** What is chosen in the tools that work on several files. It lasts while the video is open, so
+ * that a look at another tool loses nothing. */
+import type { SpeechModel } from '../api';
+
+export const freshOptions = () => ({
+  sheet: { more: [] as string[], columns: 5, rows: 4, width: 320, overwrite: false },
+  snapshots: {
+    more: [] as string[],
+    how: 'count' as 'count' | 'every' | 'at',
+    count: 10,
+    interval: '1:00',
+    zipped: false,
+    overwrite: false,
+  },
+  transcribe: {
+    more: [] as string[],
+    model: 'parakeet' as SpeechModel,
+    speakers: 'none' as 'none' | 'count' | 'auto',
+    count: 2,
+    subtitles: false,
+    track: 1,
+    outputDir: null as string | null,
+    overwrite: false,
+  },
+  archive: { more: [] as string[], transcript: false, overwrite: false },
+});

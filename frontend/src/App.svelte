@@ -3,31 +3,24 @@ import { onMount } from 'svelte';
 import { baseName, type Tool } from './api';
 import ArchivePanel from './components/ArchivePanel.svelte';
 import Icon from './components/Icon.svelte';
-import JobsPanel from './components/JobsPanel.svelte';
 import KeysDialog from './components/KeysDialog.svelte';
 import Modal from './components/Modal.svelte';
 import MuxPanel from './components/MuxPanel.svelte';
 import Notice from './components/Notice.svelte';
 import PicturesPanel from './components/PicturesPanel.svelte';
 import Player from './components/Player.svelte';
+import Results from './components/Results.svelte';
 import ReviewPanel from './components/ReviewPanel.svelte';
 import SplitPanel from './components/SplitPanel.svelte';
 import StartPage from './components/StartPage.svelte';
+import ToolChooser from './components/ToolChooser.svelte';
 import TranscribePanel from './components/TranscribePanel.svelte';
 import { app } from './state/app.svelte';
 import { neighbour } from './state/marks';
 import { clock, fileSize } from './state/time';
+import { toolsFor } from './state/tools';
 
-const TOOLS: [Tool, string][] = [
-  ['mux', 'Mux'],
-  ['split', 'Split'],
-  ['sheet', 'Sheet'],
-  ['snapshots', 'Snapshots'],
-  ['transcribe', 'Transcribe'],
-  ['archive', 'Archive'],
-];
-/** A recording without picture can only be transcribed. */
-const tools = $derived(TOOLS.filter(([tool]) => app.video?.picture || tool === 'transcribe'));
+const tools = $derived(toolsFor(app.video));
 
 let hear = $state<'new' | 'own' | 'both'>('new');
 let split = $state<ReturnType<typeof SplitPanel> | undefined>();
@@ -51,6 +44,14 @@ onMount(() => {
 
 $effect(() => {
   document.title = app.video ? `${app.video.name} – mediaforge` : 'mediaforge';
+});
+
+// Each screen is a step for the Back button of the browser, and survives reloading.
+$effect(() => {
+  const place = app.video && { video: app.video.path, tool: app.tool };
+  const now = history.state;
+  if (!app.ready || (now?.video === place?.video && now?.tool === place?.tool)) return;
+  history.pushState(place, '', location.pathname);
 });
 
 function onbeforeunload(e: BeforeUnloadEvent) {
@@ -95,7 +96,7 @@ const CONTROL: Record<string, () => void> = {
     else app.say('Everything is already saved.');
   },
   ' ': () => app.player?.toggle(),
-  g: () => app.generate?.(),
+  g: () => app.action?.run?.(),
   z: () => app.undo(),
   y: () => app.redo(),
   'shift+z': () => app.redo(),
@@ -147,6 +148,7 @@ function drop(e: DragEvent) {
 <svelte:window
   {onkeydown}
   {onbeforeunload}
+  onpopstate={(e) => app.attempt(() => app.visit(e.state))}
   ondragover={(e) => { e.preventDefault(); over = true; }}
   ondragleave={(e) => { if (!e.relatedTarget) over = false; }}
   ondrop={drop}
@@ -162,13 +164,15 @@ function drop(e: DragEvent) {
     {/if}
     <span class="space"></span>
     {#if app.busy}<span class="muted" role="status">Opening…</span>{/if}
-    {#if app.video}
+    {#if app.action?.why && !app.review}<span class="muted why" title={app.action.why}>{app.action.why}</span>{/if}
+    {#if app.video && app.tool}
       <button type="button" class="icon quiet" onclick={() => app.undo()} disabled={!app.canUndo} aria-label="Undo" title="Undo (Ctrl+Z)"><Icon name="undo" /></button>
       <button type="button" class="icon quiet" onclick={() => app.redo()} disabled={!app.canRedo} aria-label="Redo" title="Redo (Ctrl+Y)"><Icon name="redo" /></button>
     {/if}
     <button type="button" class="icon quiet" onclick={() => (app.keysShown = true)} aria-label="Keys" title="Keys (?)"><Icon name="keyboard" /></button>
-    {#if app.video}
-      <button type="button" class="primary" onclick={() => app.generate?.()} disabled={!app.generate} title="Ctrl+G">Generate</button>
+    <Results />
+    {#if app.action}
+      <button type="button" class="primary" onclick={() => app.action?.run?.()} disabled={!app.action.run} title="Ctrl+G">{app.action.label}</button>
     {/if}
   </header>
 
@@ -176,16 +180,19 @@ function drop(e: DragEvent) {
     <Notice tone={app.notice.tone} onDismiss={() => (app.notice = null)}>{app.notice.text}</Notice>
   {/if}
 
-  {#if app.video}
+  {#if app.video && app.tool}
     <div class={['work', { review: app.review }]}>
       {#key app.video}
         <Player media={app.video} {added} own={!track || hear !== 'new'} marks={app.marks} />
         <aside>
           {#if app.review}{#key app.review}<ReviewPanel review={app.review} />{/key}{:else}
           <nav aria-label="Tools">
-            {#each tools as [tool, name] (tool)}
-              <button type="button" class="tab" aria-current={app.tool === tool ? 'page' : undefined} onclick={() => (app.tool = tool)}>{name}</button>
-            {/each}
+            {#if tools.length > 1}
+              <select aria-label="Tool" value={app.tool} onchange={(e) => (app.tool = e.currentTarget.value as Tool)}>
+                {#each tools as { id, name } (id)}<option value={id}>{name}</option>{/each}
+              </select>
+              <button type="button" class="link" onclick={() => (app.tool = null)}>All tools</button>
+            {:else}<h1>{tools[0].name}</h1>{/if}
           </nav>
           <div class="panel">
             {#if app.tool === 'mux'}<MuxPanel bind:hear />
@@ -193,14 +200,13 @@ function drop(e: DragEvent) {
             {:else if app.tool === 'transcribe'}<TranscribePanel />
             {:else if app.tool === 'archive'}<ArchivePanel />
             {:else}{#key app.tool}<PicturesPanel kind={app.tool} />{/key}{/if}
-            <JobsPanel />
           </div>
           {/if}
         </aside>
       {/key}
     </div>
   {:else}
-    <div class="start"><StartPage /><div class="results"><JobsPanel /></div></div>
+    <div class="start">{#if app.video}{#key app.video}<ToolChooser />{/key}{:else if app.ready}<StartPage />{/if}</div>
   {/if}
 </div>
 
@@ -222,18 +228,19 @@ function drop(e: DragEvent) {
   .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   .facts { white-space: nowrap; }
   .space { flex: 1; }
-  .work { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 22rem; min-height: 0; }
+  .why { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  header button { flex: none; }
+  .work { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 24rem; min-height: 0; }
   .work.review { grid-template-columns: minmax(0, 1fr) minmax(22rem, 45%); }
   aside { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); background: var(--paper); }
-  nav { display: flex; border-bottom: 1px solid var(--line); }
-  .tab { flex: auto; padding: 0 0.3rem; min-height: 2.5rem; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; }
-  .tab[aria-current] { border-bottom-color: var(--accent); color: var(--accent-strong); }
+  nav { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); }
+  nav select, nav h1 { font-size: var(--text-md); font-weight: 700; }
+  nav select { flex: 1; max-width: 13rem; }
   .panel { flex: 1; overflow-y: auto; }
   .start { flex: 1; overflow-y: auto; }
-  .results { width: min(40rem, 100% - 2rem); margin: 0 auto 2rem; }
   .choice { justify-content: start; height: auto; padding: var(--space-2); text-align: left; overflow-wrap: anywhere; font-weight: 400; }
   @media (max-width: 50rem) {
     .work, .work.review { grid-template-columns: 1fr; grid-template-rows: minmax(16rem, 1fr) minmax(0, 1fr); }
-    .facts { display: none; }
+    .facts, .why { display: none; }
   }
 </style>
