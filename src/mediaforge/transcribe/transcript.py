@@ -4,6 +4,7 @@
 subtitles are made from it. What the model wrote is kept there too, once something is corrected."""
 
 import hashlib
+import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -192,7 +193,7 @@ def check_not_corrected(files: Files) -> None:
 
 def write_transcript(files: Files, transcript: Transcript, *, overwrite: bool) -> list[Path]:
     texts = _texts(files, transcript)
-    texts.append((files.data, transcript.model_dump_json() + "\n"))
+    texts.append((files.data, _dump(transcript)))
     outs = [path for path, _ in texts]
     with finished_files(outs, overwrite=overwrite) as work:
         for path, text in texts:
@@ -236,6 +237,24 @@ def correct(
     write_transcript(files, new, overwrite=True)
     version = hashlib.sha256(files.data.read_bytes()).hexdigest()
     return Opened(new, version, [])
+
+
+def _dump(transcript: Transcript) -> str:
+    """Easy to read: a line for each word, instead of one for each number or one for all."""
+    data = transcript.model_dump(mode="json")
+    fields: list[str] = []
+    for name, value in data.items():
+        if name in {"paragraphs", "original"} and value:
+            blocks = (",\n".join(f"      {_json(word)}" for word in block) for block in value)
+            text = "[\n" + ",\n".join(f"    [\n{block}\n    ]" for block in blocks) + "\n  ]"
+        else:
+            text = json.dumps(value, ensure_ascii=False, indent=2).replace("\n", "\n  ")
+        fields.append(f"  {_json(name)}: {text}")
+    return "{\n" + ",\n".join(fields) + "\n}\n"
+
+
+def _json(value: object) -> str:
+    return json.dumps(value, ensure_ascii=False)
 
 
 def _texts(files: Files, transcript: Transcript) -> list[tuple[Path, str]]:

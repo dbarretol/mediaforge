@@ -17,7 +17,8 @@ DOUBT_NOTICE = (
 )
 
 _PAUSE = 2.0
-_PARAGRAPH = 40.0
+_PARAGRAPH = 15.0
+"""Seconds after which the next sentence starts another. As in the page, which can change it."""
 _CUE_SECONDS = 6.0
 _CUE_LINE = 42
 _CUE_PAUSE = 0.7
