@@ -138,7 +138,7 @@ flowchart TD
     tools --> results[("New files")]
 ```
 
-A result takes its final name only when it is complete:
+A result takes its final name only when it is complete, and then it is checked:
 
 ```mermaid
 flowchart LR
@@ -147,6 +147,7 @@ flowchart LR
     plan -- yes --> work["Write under a<br/>temporary name"]
     work --> ok{"Finished?"}
     ok -- yes --> final["Give it the<br/>final name"]
+    final --> check["Check it against<br/>the original, and<br/>say what was found"]
     ok -- "failed or stopped" --> clean["Remove what<br/>was written"]
 ```
 
