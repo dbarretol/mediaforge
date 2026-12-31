@@ -50,10 +50,6 @@ const count = $derived.by(() => {
   }, 0);
 });
 
-$effect(() => {
-  app.generate = null;
-});
-
 // Only two elements change with each word: drawing thousands of them again would be slow.
 const heard = $derived(placeAt(paragraphs, app.moment));
 const heardP = $derived(heard?.p ?? -1);
@@ -230,7 +226,7 @@ async function reopen() {
 <svelte:document {onselectionchange} />
 
 <div class="head">
-  <button type="button" class="link" onclick={() => app.leaveReview()}>Back to the tools</button>
+  <button type="button" class="link" onclick={() => app.leaveReview()}>Back to Transcribe</button>
   <span class="muted" role="status">{review.problem ? 'Not saved' : review.pending ? 'Saving…' : 'Saved'}</span>
   <span class="space"></span>
   {#if !following}<button type="button" onclick={() => (following = true)}>Follow the sound</button>{/if}

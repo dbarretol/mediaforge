@@ -19,7 +19,7 @@ const NAMES = {
 
 let deleting = $state.raw<Job | null>(null);
 
-const jobs = $derived(app.jobs.filter((j) => j.tool !== 'preview').reverse());
+const jobs = $derived([...app.results].reverse());
 const active = (job: Job) => job.state === 'waiting' || job.state === 'working';
 
 async function cancel(job: Job) {
@@ -81,6 +81,8 @@ async function forget() {
       {/each}
     </ul>
   </section>
+{:else}
+  <section><p class="hint">What you make appears here.</p></section>
 {/if}
 
 {#if deleting?.original}

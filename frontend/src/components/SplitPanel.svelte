@@ -57,7 +57,15 @@ $effect(() => {
 const ready = $derived(plan !== null && !planning && (!plan.exists || overwrite));
 $effect(() => {
   const asked = body;
-  app.generate = ready && asked ? () => app.run('split', { ...asked, overwrite }) : null;
+  return app.offer({
+    label: plan ? `Split into ${plan.parts.length} parts` : 'Split',
+    run: ready && asked ? () => app.run('split', { ...asked, overwrite }) : null,
+    why: !asked
+      ? 'Mark the first cut.'
+      : plan?.exists && !overwrite
+        ? 'Already made. To repeat it, let it be replaced.'
+        : undefined,
+  });
 });
 
 async function pickFolder() {
@@ -75,11 +83,13 @@ async function pickCuts() {
 }
 
 let replaceList = $state(false);
+let listShown = $state(false);
 export async function save() {
   if (!body) {
     app.say('There are no cuts to save yet.');
     return;
   }
+  listShown = true; // a problem may ask to change something there
   await app.attempt(async () => {
     const { path } = await api.saveCuts({ ...body, overwrite: replaceList });
     app.say(`Saved as ${baseName(path)}, beside the video. The command line can use it too.`);
@@ -127,12 +137,14 @@ const moved = (part: { start: number; asked: number }) => part.start - part.aske
 </section>
 
 <section>
-  <h2>List of cuts</h2>
+  <details bind:open={listShown}>
+  <summary>Save or open a list of cuts</summary>
   <div class="row">
     <button type="button" onclick={save} disabled={!body}>Save as YAML</button>
     <button type="button" onclick={pickCuts}>Open…</button>
   </div>
   <label class="check"><input type="checkbox" bind:checked={replaceList} />Replace existing results</label>
+  </details>
 </section>
 
 <style>

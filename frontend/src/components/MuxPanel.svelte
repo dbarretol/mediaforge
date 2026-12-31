@@ -11,6 +11,7 @@ const draft = $derived(app.draft);
 let plan = $state.raw<MuxPlan | null>(null);
 let problem = $state('');
 let overwrite = $state(false);
+let others = $state(false);
 
 const body = $derived(
   app.video && app.audio
@@ -58,7 +59,19 @@ $effect(() => {
 const ready = $derived(plan !== null && (!plan.exists || overwrite));
 $effect(() => {
   const asked = body;
-  app.generate = ready && asked ? () => app.run('mux', { ...asked, overwrite }) : null;
+  return app.offer({
+    label: 'Make the new video',
+    run: ready && asked ? () => app.run('mux', { ...asked, overwrite }) : null,
+    why: !asked
+      ? 'Choose the new audio first.'
+      : plan?.exists && !overwrite
+        ? 'Already made. To repeat it, let it be replaced.'
+        : undefined,
+  });
+});
+// What is not the usual, or what a problem may ask to change, is never out of sight.
+$effect(() => {
+  if (problem || draft.shortest || draft.encodeAudio || draft.container) others = true;
 });
 
 const NUDGES = [-100, -10, 10, 100];
@@ -118,6 +131,8 @@ async function pick() {
     <h2>Result</h2>
     <label class="check"><input type="checkbox" checked={draft.add} onchange={(e) => app.change({ add: e.currentTarget.checked })} />
       <span>Keep the video’s own audio<span class="hint">The new one is added as a second track.</span></span></label>
+    <details bind:open={others}>
+    <summary>More options</summary>
     <label class="check"><input type="checkbox" checked={draft.shortest} onchange={(e) => app.change({ shortest: e.currentTarget.checked })} />End at the shorter one</label>
     <label class="check"><input type="checkbox" checked={draft.encodeAudio} onchange={(e) => app.change({ encodeAudio: e.currentTarget.checked })} />
       <span>Convert the audio<span class="hint">Only needed when it cannot be copied. The picture is always copied.</span></span></label>
@@ -127,6 +142,7 @@ async function pick() {
         {#each ['.mp4', '.mkv', '.mov', '.webm'] as type (type)}<option>{type}</option>{/each}
       </select>
     </label>
+    </details>
     {#if problem}<p class="callout error" role="alert">{problem}</p>{/if}
     {#if plan}
       <p class="path">{plan.out}</p>

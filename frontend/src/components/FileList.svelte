@@ -6,15 +6,17 @@ import Icon from './Icon.svelte';
 
 let {
   files = $bindable(),
+  more = $bindable(),
   sounds = false,
 }: {
   files: string[];
+  /** Those that were added. */
+  more: string[];
   /** Whether audio files can be added too. */
   sounds?: boolean;
 } = $props();
 
 const own = $derived(app.video?.path ?? '');
-let more = $state.raw<string[]>([]);
 let deep = $state(false);
 $effect(() => {
   files = [own, ...more.filter((path) => path !== own)];
