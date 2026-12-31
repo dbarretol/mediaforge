@@ -7,19 +7,22 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import typer
 from rich.console import Console
 from rich.progress import BarColumn, Progress, TaskProgressColumn, TextColumn, TimeRemainingColumn
 
-from mediaforge import __version__
+from mediaforge import __version__, downloads
 from mediaforge.archive.catalog import ARCHIVE_VARIABLE, archive_folder, read_catalog
 from mediaforge.archive.run import Done, Stage, archive, let_go, look_up
 from mediaforge.awake import awake
+from mediaforge.cutout import models as cutout_models
+from mediaforge.cutout.run import cut_out
+from mediaforge.cutout.tools import CutoutTools
 from mediaforge.errors import MediaError
 from mediaforge.history import recorded
-from mediaforge.media.files import find_recordings, find_videos
+from mediaforge.media.files import find_pictures, find_recordings, find_videos
 from mediaforge.media.packets import Checked, try_to_check
 from mediaforge.mux import run as muxing
 from mediaforge.mux.check import check_mux
@@ -75,7 +78,7 @@ def main(
         typer.Option("--version", callback=_version, is_eager=True, help="Show the version."),
     ] = False,
 ) -> None:
-    """Local tools for audio and video. The originals are never changed."""
+    """Local tools for audio, video and pictures. The originals are never changed."""
     # A file name the console cannot show must not stop the work.
     for stream in (sys.stdout, sys.stderr):
         if isinstance(stream, io.TextIOWrapper):
@@ -321,9 +324,17 @@ def snapshots_command(
     _for_each(videos, output_dir, make, deep=recursive)
 
 
+AnyModel = Literal["parakeet", "cohere", "birefnet", "rmbg"]
+
 _MODEL_HELP = (
     "parakeet: the usual one. It copes better with mixed languages, and marks doubtful words. "
     "cohere: fewer mistakes when all is in one language, above all in English."
+)
+
+
+_CUTOUT_HELP = (
+    "birefnet: the usual one, with better edges. "
+    "rmbg: several times faster on the processor, for non-commercial use only."
 )
 
 
@@ -368,7 +379,50 @@ def transcribe_command(
             diary.append(written.checked)
         return written.files[0], written.checked
 
-    _for_each(recordings, output_dir, make, deep=recursive, sounds=True)
+    _for_each(recordings, output_dir, make, deep=recursive, find=find_recordings)
+
+
+@app.command("cutout")
+def cutout_command(
+    pictures: Annotated[
+        list[Path], typer.Argument(exists=True, help="Pictures, or folders with them inside.")
+    ],
+    model: Annotated[cutout_models.Choice, typer.Option(help=_CUTOUT_HELP)] = "birefnet",
+    processor: Annotated[
+        bool, typer.Option("--processor", help="Do not use the graphics card. Slower.")
+    ] = False,
+    recursive: Recursive = False,
+    output_dir: Annotated[
+        Path | None,
+        typer.Option("--output-dir", "-o", help="Folder for the results. By default, each one's."),
+    ] = None,
+    overwrite: Overwrite = False,
+) -> None:
+    """Remove the background of pictures: <name>_cutout.png, transparent and at the same size.
+
+    All the work is done on this computer. The first time, the model is downloaded. Glass and
+    other transparent things often come out wrong."""
+    tools = CutoutTools(model, graphics=not processor)
+    _say_licence(model, tools)
+
+    def make(path: Path, folder: Path, progress: Progress) -> tuple[Path, Checked]:
+        show = _stages(path, progress)
+        with recorded("cutout", path, model=model, processor=processor) as diary:
+            done = cut_out(
+                path, folder, lambda: tools.load(show), overwrite=overwrite, on_stage=show
+            )
+            diary.append(done.checked)
+        for note in done.notes:
+            progress.console.print(f"- {path.name}: {note}", markup=False, highlight=False)
+        return done.file, done.checked
+
+    _for_each(pictures, output_dir, make, deep=recursive, find=find_pictures)
+
+
+def _say_licence(model: cutout_models.Choice, tools: CutoutTools) -> None:
+    """Before the download, for the person to stop it if the model is not for them."""
+    if tools.to_download() and (note := cutout_models.LICENCE_NOTES[model]):
+        typer.echo(f"- {note}")
 
 
 def _people(text: str | None) -> int | None:
@@ -381,28 +435,42 @@ def _people(text: str | None) -> int | None:
 
 @models_app.callback(invoke_without_command=True)
 def models_command(context: typer.Context) -> None:
-    """Show the speech models and the space they take. They can be downloaded and removed."""
+    """Show the models and the space they take. They can be downloaded and removed."""
     if context.invoked_subcommand is not None:
         return
-    root = models.models_folder()
+    root = downloads.models_folder()
     uses = [(choice, (model,)) for choice, model in models.FOR_TEXT.items()]
-    for use, group in (*uses, ("any", models.FOR_ANY), ("speakers", models.FOR_SPEAKERS)):
+    cutouts = [(choice, (model,)) for choice, model in cutout_models.FOR_CUTOUT.items()]
+    for use, group in (*uses, ("any", models.FOR_ANY), ("speakers", models.FOR_SPEAKERS), *cutouts):
         for model in group:
-            here = not models.missing((model,), root)
+            here = not downloads.missing((model,), root)
             state = "on this computer" if here else "not downloaded"
             typer.echo(f"{use:9} {model.folder:29} {file_size(model.size):>9}  {state}")
-    typer.echo(f"They take {file_size(models.on_disk(models.every(), root))} in {root}")
+    size = downloads.on_disk(models.every(), root)
+    size += cutout_models.on_disk(cutout_models.every(), root)
+    typer.echo(f"They take {file_size(size)} in {root}")
 
 
 @models_app.command("download")
 def models_download_command(
-    model: Annotated[models.Choice, typer.Option(help=_MODEL_HELP)] = "parakeet",
+    model: Annotated[
+        AnyModel, typer.Option(help=f"To transcribe: {_MODEL_HELP} For cutout: {_CUTOUT_HELP}")
+    ] = "parakeet",
     speakers: Annotated[
         bool, typer.Option("--speakers", help="Also the ones that tell speakers apart.")
     ] = False,
 ) -> None:
-    """Download the models now, instead of the first time that you transcribe."""
+    """Download the models now, instead of the first time that they are needed.
+
+    Without --model, the ones to transcribe."""
     with _errors():
+        if model == "birefnet" or model == "rmbg":
+            tools = CutoutTools(model)
+            _say_licence(model, tools)
+            with _progress() as progress:
+                tools.download(_stages(Path("Models"), progress))
+            typer.echo("The cutout model is ready.")
+            return
         with _progress() as progress:
             SpeechTools(model, tell_apart=speakers).download(_stages(Path("Models"), progress))
         typer.echo("The speech models are ready.")
@@ -411,23 +479,24 @@ def models_download_command(
 @models_app.command("remove")
 def models_remove_command(
     model: Annotated[
-        models.Choice | None, typer.Option(help="Only this one. Without it, all of them.")
+        AnyModel | None, typer.Option(help="Only this one. Without it, all of them.")
     ] = None,
     yes: Annotated[bool, typer.Option("--yes", "-y", help="Do not ask.")] = False,
 ) -> None:
     """Delete the models to free their space. They are downloaded again when needed."""
-    root = models.models_folder()
-    chosen = (models.FOR_TEXT[model],) if model else models.every()
-    size = models.on_disk(chosen, root)
+    root = downloads.models_folder()
+    named = {**models.FOR_TEXT, **cutout_models.FOR_CUTOUT}
+    chosen = (named[model],) if model else (*models.every(), *cutout_models.every())
+    size = cutout_models.on_disk(chosen, root)
     if not size:
-        typer.echo("There are no speech models to delete on this computer.")
+        typer.echo("There are no models to delete on this computer.")
         return
-    what = f"the model {model}" if model else "all the speech models"
+    what = f"the model {model}" if model else "all the models"
     if not yes and not typer.confirm(f"Delete {what} in {root} ({file_size(size)})?"):
         typer.echo("Nothing was deleted.")
         return
     with _errors():
-        removed = models.remove(chosen, root)
+        removed = cutout_models.remove(chosen, root)
     typer.echo(f"Deleted. Space freed: {file_size(removed.freed)}")
     if removed.freed < removed.size:
         rest = file_size(removed.size - removed.freed)
@@ -566,7 +635,7 @@ def _for_each(
     make: Callable[[Path, Path, Progress], tuple[Path, Checked]],
     *,
     deep: bool,
-    sounds: bool = False,
+    find: Callable[..., list[Path]] = find_videos,
 ) -> None:
     """Write one result for each file. ``make`` returns it, and what was checked."""
     made: set[Path] = set()
@@ -590,7 +659,6 @@ def _for_each(
         lines = [f"Written: {out}", *([checked.text] if checked.text else [])]
         return [*lines, *(f"Warning: {warning}" for warning in checked.warnings)]
 
-    find = find_recordings if sounds else find_videos
     with _errors():
         failed = _each(find(sources, deep=deep), work)
     if failed or incomplete:

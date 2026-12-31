@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from mediaforge import __version__
+from mediaforge import __version__, downloads
 from mediaforge.archive import catalog
 from mediaforge.archive.catalog import archive_folder, read_catalog
 from mediaforge.archive.run import Done, Stage, archive, let_go, look_up
@@ -591,18 +591,18 @@ def create_app(workspace: Workspace) -> FastAPI:
     @app.get("/api/defaults")
     def defaults() -> dict[str, Any]:
         """What the page cannot know: where the archives go, and what is left to download."""
-        root = models.models_folder()
+        root = downloads.models_folder()
         return {
             "archive_dir": str(archive_folder()),
             "models": {
                 choice: {
                     "to_download": SpeechTools(choice).to_download(),
                     "to_download_speakers": SpeechTools(choice, tell_apart=True).to_download(),
-                    "size": models.on_disk((model,), root),
+                    "size": downloads.on_disk((model,), root),
                 }
                 for choice, model in models.FOR_TEXT.items()
             },
-            "models_size": models.on_disk(models.every(), root),
+            "models_size": downloads.on_disk(models.every(), root),
         }
 
     @app.post("/api/models/download")
@@ -618,7 +618,7 @@ def create_app(workspace: Workspace) -> FastAPI:
         if jobs.busy({"models", "transcribe", "archive"}):
             raise MediaError("A job may need the speech models. Wait until it ends, or stop it.")
         chosen = (models.FOR_TEXT[body.model],) if body.model else models.every()
-        removed = models.remove(chosen, models.models_folder())
+        removed = downloads.remove(chosen, downloads.models_folder())
         return {"size": removed.size, "freed": removed.freed}
 
     @app.post("/api/transcribe")

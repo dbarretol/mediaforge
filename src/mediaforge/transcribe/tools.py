@@ -2,6 +2,7 @@
 
 from threading import Event
 
+from mediaforge import downloads
 from mediaforge.transcribe import models
 from mediaforge.transcribe.run import Stage, Tools
 
@@ -30,24 +31,24 @@ class SpeechTools:
         """Bytes that are still to be downloaded."""
         return sum(file.size for _, file in self._missing())
 
-    def _missing(self) -> list[tuple[models.Model, models.ModelFile]]:
+    def _missing(self) -> list[tuple[downloads.Model, downloads.ModelFile]]:
         needed = models.needed(self.choice, tell_apart=self.tell_apart)
-        return models.missing(needed, models.models_folder())
+        return downloads.missing(needed, downloads.models_folder())
 
     def download(self, report: Stage, cancel: Event | None = None) -> None:
         """Fetch what is not here yet."""
         if files := self._missing():
             size = sum(file.size for _, file in files)
             stage = f"Downloading the speech models ({size / 1e6:.0f} MB)"
-            models.download(
+            downloads.download(
                 files,
-                models.models_folder(),
+                downloads.models_folder(),
                 on_progress=lambda done: report(stage, done / size),
                 cancel=cancel,
             )
 
     def _open(self, report: Stage, cancel: Event | None) -> Tools:
-        root = models.models_folder()
+        root = downloads.models_folder()
         self.download(report, cancel)
         report("Loading the speech models", 0)
         # These libraries take a while to load, and the other tools do not need them.

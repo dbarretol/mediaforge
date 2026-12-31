@@ -14,6 +14,14 @@ AUDIO_SUFFIXES = frozenset(
     {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus", ".wma", ".mka", ".aiff", ".amr"}
 )
 
+# HEIC cannot be read, but it is better to say it than to skip the pictures of a phone.
+PICTURE_SUFFIXES = frozenset(
+    {".jpg", ".jpeg", ".png", ".webp", ".avif", ".bmp", ".gif", ".tif", ".tiff", ".heic", ".heif"}
+)
+
+CUTOUT_ENDING = "_cutout"
+"""How the names of the pictures without background end."""
+
 
 # A folder with both holds the archive of a video, and its summary is not one more video.
 ARCHIVE_MARKS = frozenset({"archive.json", "fingerprint.npz"})
@@ -27,6 +35,16 @@ def find_videos(sources: list[Path], *, deep: bool = False) -> list[Path]:
 def find_recordings(sources: list[Path], *, deep: bool = False) -> list[Path]:
     """Like find_videos, with audio files too."""
     return _find(sources, VIDEO_SUFFIXES | AUDIO_SUFFIXES, "videos or audio files", deep)
+
+
+def find_pictures(sources: list[Path], *, deep: bool = False) -> list[Path]:
+    """Like find_videos, with pictures. The cutouts inside a folder are results, and are skipped."""
+    given = {source.resolve() for source in sources}
+    found = _find(sources, PICTURE_SUFFIXES, "pictures", deep)
+    wanted = [path for path in found if path in given or not path.stem.endswith(CUTOUT_ENDING)]
+    if not wanted:
+        raise MediaError("There are no pictures there, except for cutouts.")
+    return wanted
 
 
 def _find(sources: list[Path], suffixes: frozenset[str], what: str, deep: bool) -> list[Path]:

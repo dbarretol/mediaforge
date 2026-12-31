@@ -22,7 +22,8 @@ from typing import cast, get_args
 import numpy as np
 import psutil
 
-from mediaforge.transcribe.models import Choice, models_folder
+from mediaforge.downloads import models_folder
+from mediaforge.transcribe.models import Choice
 from mediaforge.transcribe.tools import SpeechTools
 from mediaforge.transcribe.words import RATE, Engine, Sound
 
