@@ -7,6 +7,7 @@ Everything that `mediaforge` does from the command line, with all its options. T
 - [split](#split-cut-a-video-into-parts): cut a video into parts
 - [sheet and snapshots](#sheet-and-snapshots): contact sheets and single pictures
 - [Many files at once](#many-files-at-once)
+- [What is checked](#what-is-checked): how you know that a result is right
 - [transcribe](#transcribe-speech-to-markdown): speech to Markdown and subtitles
 - [archive and lookup](#archive-and-lookup-keep-the-essence-of-a-heavy-video): keep the essence of
   a heavy video, and recognise it later
@@ -114,6 +115,35 @@ uv run mediaforge sheet C:\Videos -r -o C:\Sheets    # the same folders are made
 - `-r` (`--recursive`) skips hidden folders and the archives that `archive` makes.
 - On Windows, the computer does not go to sleep while a job runs. The screen can turn off, and
   closing the lid still does what you have set.
+
+## What is checked
+
+`mux`, `split` and `archive` read the result again and compare it with the original, packet by
+packet, without trusting what they had planned:
+
+```text
+Written: 3 parts in C:\Videos
+Checked: all 219771 pictures, identical; all 171696 packets of sound, identical; sound in step with the picture.
+```
+
+| Command | What it compares |
+|---|---|
+| `split` | That the parts, together, have every picture and all the sound, and in step |
+| `mux` | The picture, the new audio, where it starts, and where the result ends |
+| `archive` | That the summary, the sheet and the fingerprint cover the picture from start to end |
+
+- If something does not match, a line starts with `Warning:`, the exit code is 1, and the result is
+  kept for you to look at. Look at it before you delete an original.
+- "Stored in another way" means that there are as many packets, but that their content was not
+  compared: some containers write them differently.
+- What is re-encoded (`--exact`, `--encode-audio`) is counted or measured, but not compared by eye.
+- An hour of video takes about 15 seconds more.
+- Something unusual in the original, such as a picture that starts after the sound, is said too.
+
+Each run of these three is written down in `%LOCALAPPDATA%\mediaforge\history.jsonl`, on this
+computer only: the date, the version, the names of the files without their folders, the options, what
+was checked, and any warning or error. If you notice a problem later, it says what happened. It does
+not grow without limit, and you can delete it at any time.
 
 ## transcribe: speech to Markdown
 

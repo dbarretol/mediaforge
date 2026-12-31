@@ -28,7 +28,8 @@
 
 - `src/mediaforge/media/` is what every tool shares: `probe.py` reads files, `ffmpeg.py` runs
   FFmpeg with progress and cancellation, `output.py` writes results safely, `frames.py` takes
-  still pictures and `files.py` finds the videos in a folder. `awake.py` keeps the computer awake:
+  still pictures and `files.py` finds the videos in a folder.
+  `packets.py` reads what a file really holds, to compare a result with its original. `awake.py` keeps the computer awake:
   `cli.py` and `server/jobs.py` use it around every long job.
 - Each tool has its own folder. In `mux/` and `split/`, `plan.py` decides everything without
   writing, and `run.py` writes and checks the result. `split/cuts.py` reads the YAML file.
@@ -62,6 +63,9 @@
 - Write through `finished_file`, `finished_files` or `finished_folder`, so that a failed
   or cancelled run leaves nothing behind.
 - Pass FFmpeg arguments as a list, never through a shell.
+- After writing, compare the result with the original, in `check.py` of the tool. That code never uses
+  the plan, nor the times worked out for it: a mistake there would go unseen. It warns, and keeps the
+  result. `history.py` writes down how each run ended, without folders.
 - Never lose quality, tracks or length without saying so in `notes`.
 - Audio never leaves the computer unless the person asks for it in that run.
 - Pin each model to an exact revision, with its size and SHA-256. Tests never download models:

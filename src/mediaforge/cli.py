@@ -5,6 +5,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated
 
@@ -17,13 +18,17 @@ from mediaforge.archive.catalog import ARCHIVE_VARIABLE, archive_folder, read_ca
 from mediaforge.archive.run import Done, Stage, archive, let_go, look_up
 from mediaforge.awake import awake
 from mediaforge.errors import MediaError
+from mediaforge.history import recorded
 from mediaforge.media.files import find_recordings, find_videos
+from mediaforge.media.packets import Checked, try_to_check
 from mediaforge.mux import run as muxing
+from mediaforge.mux.check import check_mux
 from mediaforge.mux.plan import Mode, MuxOptions, default_output
 from mediaforge.sheet.moments import chosen, every, spread
 from mediaforge.sheet.sheet import SheetOptions, file_size, make_sheet
 from mediaforge.sheet.snapshots import make_snapshots
 from mediaforge.split import run as splitting
+from mediaforge.split.check import check_parts
 from mediaforge.split.cuts import read_cuts
 from mediaforge.split.plan import SplitPlan, output_folder
 from mediaforge.times import format_time, parse_time
@@ -142,15 +147,18 @@ def mux_command(
         if dry_run:
             typer.echo(subprocess.list2cmdline(["ffmpeg", *plan.args, str(out)]))
             return
-        with _progress() as progress:
-            task = progress.add_task("Muxing", total=plan.duration)
-            muxing.write(
-                plan,
-                out,
-                overwrite=overwrite,
-                on_progress=lambda done: progress.update(task, completed=done),
-            )
-    typer.echo(f"Written: {out}")
+        with recorded("mux", video, audio, out=out.name, **asdict(options)) as diary:
+            with _progress() as progress:
+                task = progress.add_task("Muxing", total=plan.duration)
+                muxing.write(
+                    plan,
+                    out,
+                    overwrite=overwrite,
+                    on_progress=lambda done: progress.update(task, completed=done),
+                )
+            typer.echo(f"Written: {out}")
+            diary.append(_checking(lambda: check_mux(video, audio, out, options)))
+    _show_check(diary[0])
 
 
 @app.command("split")
@@ -191,15 +199,33 @@ def split_command(
         _show([*plan.notes, *_parts(plan)])
         if dry_run:
             return
-        with _progress() as progress:
-            task = progress.add_task("Splitting", total=plan.duration)
-            splitting.write(
-                plan,
-                folder,
-                overwrite=overwrite,
-                on_progress=lambda done: progress.update(task, completed=done),
-            )
-    typer.echo(f"Written: {len(plan.parts)} parts in {folder}")
+        with recorded("split", video, points=points, exact=exact) as diary:
+            with _progress() as progress:
+                task = progress.add_task("Splitting", total=plan.duration)
+                made = splitting.write(
+                    plan,
+                    folder,
+                    overwrite=overwrite,
+                    on_progress=lambda done: progress.update(task, completed=done),
+                )
+            typer.echo(f"Written: {len(plan.parts)} parts in {folder}")
+            diary.append(_checking(lambda: check_parts(video, made, exact=exact)))
+    _show_check(diary[0])
+
+
+def _checking(check: Callable[[], Checked]) -> Checked:
+    with _progress() as progress:
+        progress.add_task("Checking", total=None)
+        return try_to_check(check)
+
+
+def _show_check(checked: Checked) -> None:
+    if checked.text:
+        typer.echo(checked.text)
+    for warning in checked.warnings:
+        typer.echo(f"Warning: {warning}")
+    if checked.warnings:
+        raise typer.Exit(1)
 
 
 def _parts(plan: SplitPlan) -> Iterator[str]:
@@ -427,16 +453,20 @@ def archive_command(
     done: list[Done] = []
 
     def work(video: Path, progress: Progress) -> list[str]:
-        one = archive(
-            video,
-            archive_dir,
-            transcript=write_transcript if transcript else None,
-            overwrite=overwrite,
-            on_stage=_stages(video, progress),
-        )
+        with recorded("archive", video, transcript=transcript) as diary:
+            one = archive(
+                video,
+                archive_dir,
+                transcript=write_transcript if transcript else None,
+                overwrite=overwrite,
+                on_stage=_stages(video, progress),
+            )
+            diary.append(one.checked)
         done.append(one)
         head = "Archived" if one.new else "Already archived"
         lines = [f"{head}: {one.archived.folder}", *(f"- {found.text}" for found in one.alike)]
+        lines += [f"- {remark}" for remark in one.remarks]
+        lines += [one.checked.text] if one.checked.text else []
         return [*lines, *(f"Warning: {note}" for note in one.notes)]
 
     with _errors():

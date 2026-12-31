@@ -3,6 +3,7 @@
 Files are given as paths and read where they are: nothing is uploaded or copied."""
 
 import tempfile
+from dataclasses import asdict
 from pathlib import Path
 from threading import Event, Lock
 from typing import Annotated, Any, Literal, Self
@@ -17,9 +18,12 @@ from mediaforge.archive import catalog
 from mediaforge.archive.catalog import archive_folder, read_catalog
 from mediaforge.archive.run import Done, Stage, archive, let_go, look_up
 from mediaforge.errors import MediaError
+from mediaforge.history import recorded
 from mediaforge.media.files import find_recordings, find_videos
+from mediaforge.media.packets import Checked, try_to_check
 from mediaforge.media.probe import Media, probe
 from mediaforge.mux import run as muxing
+from mediaforge.mux.check import check_mux
 from mediaforge.mux.plan import Mode, MuxOptions, default_output
 from mediaforge.server import dropped, picker
 from mediaforge.server.jobs import Job, Jobs, Outcome, Report
@@ -30,6 +34,7 @@ from mediaforge.sheet.moments import chosen, every, spread
 from mediaforge.sheet.sheet import SheetOptions, make_sheet
 from mediaforge.sheet.snapshots import make_snapshots
 from mediaforge.split import run as splitting
+from mediaforge.split.check import check_parts
 from mediaforge.split.cuts import CutList, read_cuts, write_cuts
 from mediaforge.split.plan import output_folder
 from mediaforge.transcribe import models
@@ -356,6 +361,8 @@ def show(job: Job) -> dict[str, Any]:
         "stage": job.stage,
         "progress": job.progress,
         "notes": job.notes,
+        "checked": job.checked.text,
+        "warnings": job.checked.warnings,
         "original": original and {"path": str(original.source), "size": original.stamp[0]},
         "error": on_screen(job.error),
         "outputs": [str(path) for path in job.outputs],
@@ -443,16 +450,24 @@ def create_app(workspace: Workspace) -> FastAPI:
         out = body.out()
         plan = muxing.prepare(body.video, body.audio, out, body.options(), overwrite=body.overwrite)
 
-        def work(report: Report, cancel: Event) -> list[Path]:
+        options = body.options()
+
+        def work(report: Report, cancel: Event) -> Outcome:
             total = plan.duration or 1.0
-            muxing.write(
-                plan,
-                out,
-                overwrite=body.overwrite,
-                on_progress=lambda done: report(done / total),
-                cancel=cancel,
-            )
-            return [out]
+            with recorded("mux", body.video, body.audio, out=out.name, **asdict(options)) as diary:
+                muxing.write(
+                    plan,
+                    out,
+                    overwrite=body.overwrite,
+                    on_progress=lambda done: report(done / total),
+                    cancel=cancel,
+                )
+                report(1, "Checking the result")
+                checked = try_to_check(
+                    lambda: check_mux(body.video, body.audio, out, options, cancel)
+                )
+                diary.append(checked)
+            return Outcome([out], checked=checked)
 
         return show(jobs.add("mux", out.name, work, body.video, body.audio))
 
@@ -475,15 +490,22 @@ def create_app(workspace: Workspace) -> FastAPI:
         plan = splitting.prepare(body.video, body.breakpoints, exact=body.exact)
         folder = output_folder(body.video, body.output_dir)
 
-        def work(report: Report, cancel: Event) -> list[Path]:
+        def work(report: Report, cancel: Event) -> Outcome:
             total = plan.duration or 1.0
-            return splitting.write(
-                plan,
-                folder,
-                overwrite=body.overwrite,
-                on_progress=lambda done: report(done / total),
-                cancel=cancel,
-            )
+            with recorded("split", body.video, points=body.breakpoints, exact=body.exact) as diary:
+                made = splitting.write(
+                    plan,
+                    folder,
+                    overwrite=body.overwrite,
+                    on_progress=lambda done: report(done / total),
+                    cancel=cancel,
+                )
+                report(1, "Checking the result")
+                checked = try_to_check(
+                    lambda: check_parts(body.video, made, exact=body.exact, cancel=cancel)
+                )
+                diary.append(checked)
+            return Outcome(made, checked=checked)
 
         title = f"{body.video.name} in {len(plan.parts)} parts"
         return show(jobs.add("split", title, work, body.video))
@@ -640,18 +662,21 @@ def create_app(workspace: Workspace) -> FastAPI:
                         cancel=cancel,
                     )[0]
 
-                done = archive(
-                    video,
-                    root,
-                    transcript=transcript if body.transcript else None,
-                    overwrite=body.overwrite,
-                    on_stage=staged(report),
-                    cancel=cancel,
-                )
+                with recorded("archive", video, transcript=body.transcript) as diary:
+                    done = archive(
+                        video,
+                        root,
+                        transcript=transcript if body.transcript else None,
+                        overwrite=body.overwrite,
+                        on_stage=staged(report),
+                        cancel=cancel,
+                    )
+                    diary.append(done.checked)
                 notes = [] if done.new else ["This file was already archived."]
                 notes += [f"It looks like {found.text}" for found in done.alike]
-                notes += done.notes
-                return Outcome([done.archived.folder], notes, done)
+                notes += done.remarks
+                checked = Checked(done.checked.facts, done.notes)
+                return Outcome([done.archived.folder], notes, checked, done)
 
             return jobs.add("archive", video.name, work, video)
 

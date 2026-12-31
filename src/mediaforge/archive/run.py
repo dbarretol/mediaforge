@@ -12,11 +12,13 @@ import numpy as np
 from mediaforge import __version__
 from mediaforge.archive import catalog
 from mediaforge.archive.catalog import Archived, Found, Likeness, Record
+from mediaforge.archive.check import check_cover
 from mediaforge.archive.fingerprint import PICTURE_STEP, Votes, read_votes
 from mediaforge.archive.summary import make_summary, make_thumbnail
 from mediaforge.archive.trash import recycle
 from mediaforge.errors import MediaError
 from mediaforge.media.output import finished_folder
+from mediaforge.media.packets import Checked, oddities
 from mediaforge.media.probe import Media, probe, raw_facts
 from mediaforge.sheet.sheet import SheetOptions, make_sheet
 
@@ -39,6 +41,9 @@ class Done:
     alike: list[Found]
     notes: list[str] = field(default_factory=list)
     """What the archive lacks, to know before letting go of the original."""
+    remarks: list[str] = field(default_factory=list)
+    """What is unusual in the original."""
+    checked: Checked = field(default_factory=Checked)
 
 
 def archive(
@@ -76,7 +81,7 @@ def archive(
     folder = twin.folder if twin else root / f"{video.stem[:80]}_{digest[:8]}"
     root.mkdir(parents=True, exist_ok=True)
     with finished_folder(folder, overwrite=twin is not None) as work:
-        notes = _write(media, work, votes, report, cancel)
+        notes, checked = _write(media, work, votes, report, cancel)
         if transcript is not None:
             transcript(video, work, report).rename(work / catalog.TRANSCRIPT)
         record = Record(
@@ -96,7 +101,8 @@ def archive(
         catalog.check_archive(Archived(work, record))
         if _stamp(video) != stamp:
             raise MediaError(f"{video.name} changed while it was being archived. Try again.")
-    return Done(video, stamp, Archived(folder, record), True, alike, notes)
+    made = Archived(folder, record)
+    return Done(video, stamp, made, True, alike, notes, oddities(media), checked)
 
 
 def look_up(
@@ -134,13 +140,13 @@ def _write(
     votes: tuple[Votes, Votes | None],
     report: Stage,
     cancel: Event | None,
-) -> list[str]:
+) -> tuple[list[str], Checked]:
     picture, sound = votes
     tables = {"picture": picture} if sound is None else {"picture": picture, "sound": sound}
     np.savez_compressed(work / catalog.FINGERPRINT, allow_pickle=False, **tables)
     facts = json.dumps(raw_facts(media.path), indent=2, ensure_ascii=False)
     (work / catalog.METADATA).write_text(facts + "\n", encoding="utf-8", newline="\n")
-    make_summary(
+    clips = make_summary(
         media,
         work / catalog.SUMMARY,
         on_progress=lambda done: report("Making the summary", done),
@@ -155,7 +161,9 @@ def _write(
         cancel=cancel,
     )
     make_thumbnail(media, work / catalog.THUMBNAIL, cancel=cancel)
-    return [f"In its sheet, {note}" for note in notes]
+    report("Checking", 0)
+    checked = check_cover(media, clips, work / catalog.SUMMARY, len(picture), cancel)
+    return [f"In its sheet, {note}" for note in notes] + checked.warnings, checked
 
 
 def _votes(media: Media, report: Stage, cancel: Event | None) -> tuple[Votes, Votes | None]:

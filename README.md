@@ -30,6 +30,8 @@ What you can count on:
   original, if you ask for it, and it always asks for confirmation.
 - **No half-made files.** An unfinished result never gets the final name. If something fails or you
   stop it, nothing is left.
+- **Checked.** `mux`, `split` and `archive` compare each result with the original, and say what they
+  [found](docs/commands.md#what-is-checked).
 - **Private.** Everything runs on your computer, and your files are never uploaded. The network is
   only used to download the speech models, the first time that you transcribe.
 
@@ -98,7 +100,8 @@ Press `?` to see all the keys. The work goes on if you close the page; Ctrl+C in
 server stops it. The server is at `http://127.0.0.1:8040` (`--port` changes it, and `--no-browser`
 does not open the page). Only this computer can reach it, and videos are read where they are, never
 uploaded. The paths of the last videos are kept in `%LOCALAPPDATA%\mediaforge\recent.json`, and
-what you decided about each, in the browser; **Forget them** clears both.
+what you decided about each, in the browser; **Forget them** clears both. There is also a
+[history](docs/commands.md#what-is-checked) of what was done, with names but no folders.
 
 Tested in Chrome, which plays most MP4, MKV and WebM files. When it cannot play the picture, the
 page offers to make a small temporary copy. Sound such as AC3 or DTS is converted while it plays.

@@ -61,6 +61,8 @@ async function forget() {
             {#if job.stage && job.state === 'working'}<span class="hint">{job.stage}</span>{/if}
           {:else if job.state === 'done'}
             {#each job.notes as note (note)}<p class="note">{note}</p>{/each}
+            {#if job.checked}<p class="note checked"><Icon name="check" size={16} /><span>{job.checked}</span></p>{/if}
+            {#each job.warnings as warning (warning)}<p class="callout warn">{warning}</p>{/each}
             {#if job.tool === 'sheet' || job.tool === 'archive'}
               <a href={pictureUrl(job.id)} target="_blank"><img src={pictureUrl(job.id)} alt="Contact sheet of {job.title}" loading="lazy" /></a>
             {/if}
@@ -84,6 +86,7 @@ async function forget() {
 {#if deleting?.original}
   <Modal title="Delete the original of {baseName(deleting.original.path)}?" onClose={() => (deleting = null)} onSubmit={letGo}>
     <p class="path">{deleting.original.path} ({fileSize(deleting.original.size)})</p>
+    {#each deleting.warnings as warning (warning)}<p class="callout warn">{warning}</p>{/each}
     <p>The video goes to the Recycle Bin. Only its archive stays, and the video cannot be rebuilt from it. The space is free once you empty the Recycle Bin.</p>
     <p class="hint">The archive is checked again first. If the video does not fit in the Recycle Bin, Windows asks before deleting it for good.</p>
     {#snippet buttons()}<button type="submit" class="danger solid">Move to the Recycle Bin</button>{/snippet}
@@ -101,5 +104,6 @@ async function forget() {
   .row { column-gap: var(--space-3); }
   a { color: var(--accent); font-weight: 600; }
   .note { overflow-wrap: anywhere; }
+  .checked { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1); align-items: start; }
   .callout { white-space: pre-line; overflow-wrap: anywhere; }
 </style>

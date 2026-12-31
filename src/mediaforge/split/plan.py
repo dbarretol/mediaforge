@@ -7,6 +7,7 @@ from pathlib import Path
 
 from mediaforge.errors import MediaError
 from mediaforge.media.ffmpeg import LOOK_FURTHER
+from mediaforge.media.packets import oddities
 from mediaforge.media.probe import Media, Stream
 from mediaforge.times import format_time
 
@@ -95,7 +96,7 @@ def plan_split(video: Media, breakpoints: list[float], keyframes: list[float] | 
         for n, ((start, end), wanted) in enumerate(zip(pairwise(ends), asked, strict=True), 1)
     ]
 
-    notes: list[str] = []
+    notes = oddities(video)
     args = [*LOOK_FURTHER, "-i", str(video.path)]
     kinds = {"video", "audio", "subtitle"} | ({"attachment"} if suffix == ".mkv" else set())
     for stream in video.streams:

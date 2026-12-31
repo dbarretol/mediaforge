@@ -34,6 +34,10 @@ export interface Job {
   error: string;
   outputs: string[];
   notes: string[];
+  /** What was compared with the original, or empty if nothing was. */
+  checked: string;
+  /** What a person should look at in the result. */
+  warnings: string[];
   /** The archived video, while it can still be deleted. */
   original: { path: string; size: number } | null;
 }
