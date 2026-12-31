@@ -1,19 +1,18 @@
 <script lang="ts">
 /** The files to work on: the one that is open, and others that can be added. */
-import { api, baseName } from '../api';
+import { api, baseName, type FileKind } from '../api';
 import { app } from '../state/app.svelte';
 import Icon from './Icon.svelte';
 
 let {
   files = $bindable(),
   more = $bindable(),
-  sounds = false,
+  kind = 'videos',
 }: {
   files: string[];
   /** Those that were added. */
   more: string[];
-  /** Whether audio files can be added too. */
-  sounds?: boolean;
+  kind?: FileKind;
 } = $props();
 
 const own = $derived(app.video?.path ?? '');
@@ -22,10 +21,10 @@ $effect(() => {
   files = [own, ...more.filter((path) => path !== own)];
 });
 
-async function add(from: 'videos' | 'recordings' | 'folder') {
+async function add(from: FileKind | 'folder') {
   await app.attempt(async () => {
     const chosen = await api.pick(from);
-    if (chosen.length) more = [...new Set([...more, ...(await api.videos(chosen, sounds, deep))])];
+    if (chosen.length) more = [...new Set([...more, ...(await api.videos(chosen, kind, deep))])];
   });
 }
 </script>
@@ -40,7 +39,7 @@ async function add(from: 'videos' | 'recordings' | 'folder') {
   {/each}
 </ul>
 <div class="row">
-  <button type="button" onclick={() => add(sounds ? 'recordings' : 'videos')}>{sounds ? 'Add files…' : 'Add videos…'}</button>
+  <button type="button" onclick={() => add(kind)}>{kind === 'recordings' ? 'Add files…' : `Add ${kind}…`}</button>
   <button type="button" onclick={() => add('folder')}>Add a folder…</button>
   <label class="check"><input type="checkbox" bind:checked={deep} />With the folders inside</label>
 </div>

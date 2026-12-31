@@ -1,5 +1,5 @@
 <script lang="ts">
-import { api, baseName, type Job, pictureUrl, summaryUrl } from '../api';
+import { api, baseName, cutoutUrl, type Job, pictureUrl, summaryUrl } from '../api';
 import { app } from '../state/app.svelte';
 import { fileSize } from '../state/time';
 import Icon from './Icon.svelte';
@@ -12,6 +12,7 @@ const NAMES = {
   snapshots: 'Snapshots',
   transcribe: 'Transcript',
   archive: 'Archive',
+  cutout: 'Cutout',
   lookup: 'Look up',
   models: 'Download',
   preview: '',
@@ -66,9 +67,13 @@ async function forget() {
             {#if job.tool === 'sheet' || job.tool === 'archive'}
               <a href={pictureUrl(job.id)} target="_blank"><img src={pictureUrl(job.id)} alt="Contact sheet of {job.title}" loading="lazy" /></a>
             {/if}
+            {#if job.tool === 'cutout'}
+              <a href={cutoutUrl(job.id)} target="_blank"><img class="checkers" src={cutoutUrl(job.id)} alt="{job.title} without its background" loading="lazy" /></a>
+            {/if}
             <span class="row">
               {#if job.outputs.length}<button type="button" class="link" onclick={() => app.attempt(async () => { await api.reveal(job.outputs[0]); })}>Show in folder</button>{/if}
               {#if job.outputs.length && (job.tool === 'archive' || job.tool === 'lookup')}<a href={summaryUrl(job.id)} target="_blank">Watch the summary</a>{/if}
+              {#if job.tool === 'cutout' && job.source !== app.video?.path}<button type="button" class="link" onclick={() => app.attempt(() => app.compare(job))}>Compare</button>{/if}
               {#if job.tool === 'transcribe'}<button type="button" class="link" onclick={() => app.attempt(() => app.reviewJob(job))}>Read or correct</button>{/if}
             </span>
             {#if job.original}<button type="button" class="danger" onclick={() => (deleting = job)}><Icon name="trash" size={16} /> Delete the original…</button>{/if}
@@ -103,6 +108,7 @@ async function forget() {
   .row { width: 100%; }
   progress { flex: 1; min-width: 0; accent-color: var(--accent); }
   img { display: block; max-width: 100%; border-radius: var(--radius); }
+  .checkers { max-height: 14rem; }
   .row { column-gap: var(--space-3); }
   a { color: var(--accent); font-weight: 600; }
   .note { overflow-wrap: anywhere; }

@@ -8,10 +8,10 @@ const folder = (path: string) => path.slice(0, -baseName(path).length - 1);
 </script>
 
 <main>
-  <h1>Open a video or a recording</h1>
+  <h1>Open a video, a recording or a picture</h1>
   <p class="muted">Choose it, or drop it anywhere on this page. It is read where it is, and never changed.</p>
-  <p class="muted">Next, you say what to do with it: change its audio, split it, take pictures, transcribe it or archive it.</p>
-  <button type="button" class="primary" onclick={() => app.attempt(() => app.pickVideo())} disabled={app.busy}>
+  <p class="muted">Next, you say what to do with it: change its audio, split it, take pictures, transcribe it or archive it. A picture can lose its background.</p>
+  <button type="button" class="primary" onclick={() => app.attempt(() => app.pickFile())} disabled={app.busy}>
     <Icon name="folder" /> Open… <kbd>Ctrl+O</kbd>
   </button>
   <PathBox label="Or paste its path" onPath={(path) => app.attempt(() => app.open(path))} />

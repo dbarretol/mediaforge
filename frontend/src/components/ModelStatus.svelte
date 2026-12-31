@@ -1,22 +1,22 @@
 <script lang="ts">
-/** Whether a speech model is on this computer, and the button to download or delete it. */
-import type { Defaults, Job, SpeechModel } from '../api';
+/** Whether a model is on this computer, and the button to download or delete it. */
+import type { Job } from '../api';
 import { fileSize } from '../state/time';
 import Icon from './Icon.svelte';
 
 let {
   name,
   state,
-  speakers,
+  speakers = false,
   job,
   busy,
   onDownload,
   onRemove,
 }: {
   name: string;
-  state: Defaults['models'][SpeechModel];
+  state: { to_download: number; to_download_speakers?: number; size: number };
   /** Whether the models that tell speakers apart are needed as well. */
-  speakers: boolean;
+  speakers?: boolean;
   /** Its download, while it waits or works. */
   job: Job | undefined;
   /** Whether a job may be using the models. */
@@ -25,7 +25,7 @@ let {
   onRemove: () => void;
 } = $props();
 
-const missing = $derived(speakers ? state.to_download_speakers : state.to_download);
+const missing = $derived((speakers && state.to_download_speakers) || state.to_download);
 </script>
 
 <div class="status">
