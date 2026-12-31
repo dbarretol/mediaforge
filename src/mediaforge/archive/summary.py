@@ -6,7 +6,7 @@ from threading import Event
 from PIL import Image, ImageStat
 
 from mediaforge.errors import MediaError
-from mediaforge.media.ffmpeg import Progress, run_ffmpeg
+from mediaforge.media.ffmpeg import LOOK_FURTHER, Progress, run_ffmpeg
 from mediaforge.media.frames import grab_all
 from mediaforge.media.probe import Media, probe
 
@@ -39,7 +39,7 @@ def make_summary(
     for n, start in enumerate(starts):
         # Few threads for each clip: with many, all of them together need gigabytes.
         args += ["-threads", "2", "-ss", f"{start:.3f}", "-t", f"{length:.3f}"]
-        args += ["-i", str(media.path)]
+        args += [*LOOK_FURTHER, "-i", str(media.path)]
         graph.append(
             f"[{n}:{picture.index}]scale=trunc(iw*sar/2)*2:ih,setsar=1,"
             f"scale='min({SIDE},iw)':'min({SIDE},ih)':force_original_aspect_ratio=decrease"

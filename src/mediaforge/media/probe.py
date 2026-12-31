@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from mediaforge.errors import MediaError
-from mediaforge.media.ffmpeg import NO_WINDOW, find_tool
+from mediaforge.media.ffmpeg import LOOK_FURTHER, NO_WINDOW, find_tool
 from mediaforge.times import parse_time
 
 
@@ -61,8 +61,6 @@ def probe(path: Path) -> Media:
     data = _ask(path, "-show_format", "-show_streams")
     whole = _seconds(data.get("format", {}).get("duration"))
     start = _seconds(data.get("format", {}).get("start_time"))
-    if "matroska" in data.get("format", {}).get("format_name", ""):
-        _find_late_pictures(path, data.get("streams", []), start)
     return Media(
         path,
         whole,
@@ -70,26 +68,6 @@ def probe(path: Path) -> Media:
         size=path.stat().st_size,
         start=start,
     )
-
-
-def _find_late_pictures(path: Path, streams: list[dict[str, Any]], start: float) -> None:
-    """ffprobe looks only at the first seconds of a Matroska file. When the picture comes later, it
-    says that it starts at the start of the file."""
-    if len(streams) < 2:
-        return
-    for stream in streams:
-        cover = stream.get("disposition", {}).get("attached_pic")
-        if stream.get("codec_type") != "video" or cover:
-            continue
-        if _seconds(stream.get("start_time")) > start:
-            continue
-        first = _ask(
-            path,
-            *("-select_streams", str(stream["index"]), "-read_intervals", "%+#1"),
-            *("-show_entries", "packet=pts_time"),
-        )
-        for packet in first.get("packets", []):
-            stream["start_time"] = packet.get("pts_time", stream.get("start_time", "0"))
 
 
 def raw_facts(path: Path) -> dict[str, Any]:
@@ -102,7 +80,7 @@ def raw_facts(path: Path) -> dict[str, Any]:
 def _ask(path: Path, *what: str) -> dict[str, Any]:
     if not path.is_file():
         raise MediaError(f"There is no file at {path}")
-    command = [find_tool("ffprobe"), "-v", "error", "-of", "json"]
+    command = [find_tool("ffprobe"), "-v", "error", *LOOK_FURTHER, "-of", "json"]
     command += [*what, str(path)]
     done = subprocess.run(
         command,

@@ -18,6 +18,10 @@ Progress = Callable[[float], None]
 # Without this, each FFmpeg run flashes a console window when the caller has none.
 NO_WINDOW: int = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
+# Before an input. By default FFmpeg looks at the first 5 s of a file, and in Matroska it knows
+# neither the start nor the format of a picture that comes later. Other files do not take longer.
+LOOK_FURTHER = ("-analyzeduration", "60M", "-probesize", "20M")
+
 _POLL_SECONDS = 0.2
 
 

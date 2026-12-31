@@ -11,7 +11,7 @@ from threading import Event
 from PIL import Image
 
 from mediaforge.errors import Cancelled, MediaError
-from mediaforge.media.ffmpeg import NO_WINDOW, Progress, find_tool
+from mediaforge.media.ffmpeg import LOOK_FURTHER, NO_WINDOW, Progress, find_tool
 from mediaforge.media.probe import Media
 
 Shot = tuple[Image.Image, float]
@@ -49,7 +49,8 @@ def _read(
     if width is not None:
         shape += f",scale={width}:-2:flags=area"
     command = [find_tool("ffmpeg"), "-hide_banner", "-nostdin", "-nostats", "-threads", "2", *how]
-    command += ["-ss", f"{moment:.3f}", "-i", str(media.path), "-map", f"0:{stream.index}"]
+    command += [*LOOK_FURTHER, "-ss", f"{moment:.3f}", "-i", str(media.path)]
+    command += ["-map", f"0:{stream.index}"]
     command += ["-frames:v", "1", "-vf", f"{shape},showinfo", "-c:v", "bmp"]
     done = subprocess.run(
         [*command, "-f", "image2pipe", "-"],

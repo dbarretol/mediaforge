@@ -14,7 +14,7 @@ import numpy as np
 import numpy.typing as npt
 
 from mediaforge.errors import MediaError
-from mediaforge.media.ffmpeg import Progress, run_ffmpeg
+from mediaforge.media.ffmpeg import LOOK_FURTHER, Progress, run_ffmpeg
 from mediaforge.media.probe import Media
 
 Votes = npt.NDArray[np.int8]
@@ -57,7 +57,8 @@ def read_votes(
         seen, heard = Path(folder) / "picture.raw", Path(folder) / "sound.raw"
         shape = f"fps=1/{PICTURE_STEP:g}:start_time=0,scale={_SIDE}:{_SIDE}:flags=area,format=gray"
         # Pictures that no other needs, and smoothing, take most of the time and change few votes.
-        args = ["-skip_frame:v", "noref", "-skip_loop_filter:v", "all", "-i", str(media.path)]
+        args = ["-skip_frame:v", "noref", "-skip_loop_filter:v", "all"]
+        args += [*LOOK_FURTHER, "-i", str(media.path)]
         args += ["-map", f"0:{pictures[0].index}", "-vf", shape]
         args += ["-f", "rawvideo", str(seen)]
         if sounds:
