@@ -49,8 +49,10 @@
 - `server/` is the local API of the interface, also without logic of the tools: `app.py` has the
   routes, `jobs.py` the long work and `preview.py` what the browser cannot play.
 - `frontend/` is the interface (Svelte, TypeScript, Vite). `state/sound.ts` keeps a separate sound
-  in step with the picture. `state/transcript.ts` has the changes to a transcript, without the page,
-  and `state/review.svelte.ts` saves them. The build goes to `server/dist`, which is not in the repository.
+  in step with the picture. `state/tools.ts` lists the tools, for the page that asks what to do and for
+  the panel; each panel gives the main button its text and its reason with `app.offer`.
+  `state/transcript.ts` has the changes to a transcript, without the page, and
+  `state/review.svelte.ts` saves them. The build goes to `server/dist`, which is not in the repository.
 - `benchmarks/` compares speech models on public recordings, which are downloaded and never
   committed. The application does not use it. Its `README.md` says how to try another model.
 - `README.md` is the overview for visitors, and `docs/commands.md` the reference of every option: a
