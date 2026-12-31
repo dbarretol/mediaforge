@@ -61,6 +61,16 @@ def make_long(path: Path) -> Path:
     return path
 
 
+def make_late(video: Path, late: Path, delay: float, stream: str = "v") -> Path:
+    """The same video, with its picture (or its sound, "a") starting ``delay`` seconds later."""
+    other = "a" if stream == "v" else "v"
+    ffmpeg(
+        *("-itsoffset", str(delay), "-i", video, "-i", video),
+        *("-map", f"0:{stream}", "-map", f"1:{other}", "-c", "copy", late),
+    )
+    return late
+
+
 def pictures_in(path: Path) -> list[str]:
     """One digest for each decoded picture."""
     args = ["-i", path, "-map", "0:v:0", "-fps_mode", "passthrough", "-f", "framemd5", "-"]

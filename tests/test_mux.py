@@ -45,6 +45,25 @@ def test_shortest_cuts(media: Path, tmp_path: Path) -> None:
     assert probe(out).duration == pytest.approx(samples.AUDIO_SECONDS, abs=0.15)
 
 
+@pytest.mark.parametrize("name", ["late.mp4", "late.mkv"])
+def test_shortest_keeps_a_picture_that_starts_late(media: Path, tmp_path: Path, name: str) -> None:
+    late = samples.make_late(media / "talk.mp4", tmp_path / name, 3)
+    out = tmp_path / f"o{late.suffix}"
+    plan = prepare(late, media / "long.mp4", out, MuxOptions(shortest=True))
+    assert plan.duration == pytest.approx(samples.VIDEO_SECONDS + 3, abs=0.1)
+    write(plan, out)
+    assert samples.pictures_in(out) == samples.pictures_in(late)
+    assert samples.picture_start(out) == pytest.approx(3, abs=0.05)
+    assert probe(out).duration == pytest.approx(samples.VIDEO_SECONDS + 3, abs=0.15)
+
+
+def test_shortest_keeps_a_sound_that_starts_late(media: Path, tmp_path: Path) -> None:
+    late = samples.make_late(media / "talk.mp4", tmp_path / "late.mp4", 3, "a")
+    out = tmp_path / "o.mp4"
+    write(prepare(media / "long.mp4", late, out, MuxOptions(shortest=True)), out)
+    assert samples.packets_in(out) == samples.packets_in(late)
+
+
 @pytest.mark.parametrize("name", ["o.mp4", "o.mkv"])
 @pytest.mark.parametrize("offset", [0.0, 0.6, -0.6])
 def test_offset_moves_the_sound(media: Path, tmp_path: Path, name: str, offset: float) -> None:

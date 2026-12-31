@@ -71,7 +71,7 @@ def plan_mux(video: Media, audio: Media, out: Path, options: MuxOptions) -> MuxP
     if options.test is not None and options.test <= 0:
         raise MediaError("The length of the test must be more than zero.")
     track = new[0]
-    if -options.offset >= track.duration:
+    if -options.offset >= track.end:
         raise MediaError("The offset leaves out the whole audio.")
 
     notes: list[str] = []
@@ -108,9 +108,9 @@ def plan_mux(video: Media, audio: Media, out: Path, options: MuxOptions) -> MuxP
         args += ["-disposition:a:0", "default"]
     args += ["-map_metadata", "0", "-map_chapters", "0"]
 
-    picture_end = max(s.duration for s in pictures)
-    audio_end = track.duration + options.offset
-    duration = max([picture_end, audio_end, *(s.duration for s in kept)])
+    picture_end = max(s.end for s in pictures)
+    audio_end = track.end + options.offset
+    duration = max([picture_end, audio_end, *(s.end for s in kept)])
     limit = None
     if abs(picture_end - audio_end) > _LENGTH_TOLERANCE:
         lengths = f"video {format_time(picture_end)}, new audio {format_time(audio_end)}"
