@@ -51,7 +51,9 @@ def _read(
     command = [find_tool("ffmpeg"), "-hide_banner", "-nostdin", "-nostats", "-threads", "2", *how]
     command += [*LOOK_FURTHER, "-ss", f"{moment:.3f}", "-i", str(media.path)]
     command += ["-map", f"0:{stream.index}"]
-    command += ["-frames:v", "1", "-vf", f"{shape},showinfo", "-c:v", "bmp"]
+    # Without passthrough, FFmpeg can drop a picture from before the moment and give the next one.
+    command += ["-fps_mode", "passthrough", "-frames:v", "1"]
+    command += ["-vf", f"{shape},showinfo", "-c:v", "bmp"]
     done = subprocess.run(
         [*command, "-f", "image2pipe", "-"],
         stdin=subprocess.DEVNULL,

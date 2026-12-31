@@ -91,6 +91,34 @@ def read_tracks(
     return [Track(digests[s.index], sorted(times[s.index])) for s in streams]
 
 
+def find_ends(media: Media, stream: Stream, cancel: Event | None = None) -> tuple[float, float]:
+    """When a stream really starts and ends. Reads only its ends, if that is enough."""
+    first, last = _some_times(media, stream, "%+#50"), _some_times(media, stream, "9999999%")
+    if first and len(last) > 1:
+        end = 2 * last[-1] - last[-2]
+        # A file with a bad index can be read at the wrong place: then, all of it is read.
+        if abs(first[0] - stream.start) <= _NEAR and abs(end - stream.end) <= _NEAR:
+            return first[0], end
+    track = read_tracks(media, [stream], cancel)[0]
+    if not track.times:
+        raise MediaError(f"{media.path.name} does not say when its pictures are shown.")
+    return track.times[0], track.end
+
+
+def _some_times(media: Media, stream: Stream, where: str) -> list[float]:
+    command = [find_tool("ffprobe"), "-v", "error", *LOOK_FURTHER, "-read_intervals", where]
+    command += ["-select_streams", str(stream.index), "-show_entries", "packet=pts_time"]
+    done = subprocess.run(
+        [*command, "-of", "csv=p=0", str(media.path)],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        creationflags=NO_WINDOW,
+    )
+    found = (line.strip().strip(",") for line in done.stdout.splitlines())
+    return sorted(float(moment) - media.start for moment in found if moment not in {"", "N/A"})
+
+
 def shift(original: Track, first: int, part: Track) -> float | None:
     """How much sooner a run of packets is shown in the part than in the original."""
     pairs = zip(original.times[first:], part.times, strict=False)

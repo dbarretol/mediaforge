@@ -10,7 +10,9 @@ from mediaforge.errors import MediaError
 from mediaforge.media.ffmpeg import Progress
 from mediaforge.media.frames import Shot, grab_all_near
 from mediaforge.media.output import check_output, finished_file
+from mediaforge.media.packets import Checked, try_to_check
 from mediaforge.media.probe import Media, probe
+from mediaforge.sheet.check import a_few, check_pictures
 from mediaforge.sheet.moments import spread
 from mediaforge.times import format_time
 
@@ -19,6 +21,10 @@ _TEXT = (240, 240, 240)
 _TIME = (255, 230, 90)
 _GAP = 4
 _JPEG_LIMIT = 65_500
+_CLEAR = 0.5
+"""The part of each picture, from the top, that its time never covers."""
+
+Box = tuple[int, int, int, int]
 
 
 @dataclass(frozen=True)
@@ -37,8 +43,8 @@ def make_sheet(
     overwrite: bool = False,
     on_progress: Progress | None = None,
     cancel: Event | None = None,
-) -> list[str]:
-    """Returns what is wrong with the sheet, if anything.
+) -> Checked:
+    """Returns what was compared with the video, and what is wrong with the sheet, if anything.
 
     ``on_progress`` receives how many pictures are done."""
     if min(options.columns, options.rows) < 1 or options.width < 64:
@@ -49,23 +55,35 @@ def make_sheet(
     if not pictures:
         raise MediaError(f"{video.name} has no video.")
     picture = pictures[0]
-    spaced = spread(picture.length, options.columns * options.rows)
-    moments = [picture.start + moment for moment in spaced]
+    moments = spread(picture.end, options.columns * options.rows, picture.start)
     shots = grab_all_near(
         media, moments, width=options.width, on_progress=on_progress, cancel=cancel
     )
-    sheet = compose(media, moments, shots, options)
+    sheet, places = compose(media, moments, shots, options)
     with finished_file(out, overwrite=overwrite) as part:
         sheet.save(part, quality=options.quality)
-    missing = shots.count(None)
-    if not missing:
-        return []
-    return [f"{missing} of {len(shots)} pictures are missing: the video may be damaged or cut."]
+    there = [(shot[1], place) for shot, place in zip(shots, places, strict=True) if shot]
+
+    def check() -> Checked:
+        with Image.open(out) as saved:
+            look = [(moment, saved.crop(place)) for moment, place in a_few(there)]
+        labels = [moment for moment, _ in there]
+        whole = len(there) == len(shots)
+        return check_pictures(media, labels, look, whole=whole, top=_CLEAR, cancel=cancel)
+
+    checked = try_to_check(check)
+    if missing := shots.count(None):
+        warning = (
+            f"{missing} of {len(shots)} pictures are missing: the video may be damaged or cut."
+        )
+        checked.warnings.insert(0, warning)
+    return checked
 
 
 def compose(
     media: Media, moments: list[float], shots: list[Shot | None], options: SheetOptions
-) -> Image.Image:
+) -> tuple[Image.Image, list[Box]]:
+    """The sheet, and where the clear part of each picture is."""
     cell_height = next(shot[0].height for shot in shots if shot is not None)
     small, large = _font(max(11, options.width // 20)), _font(max(13, options.width // 15))
     line = _height(large) + 6
@@ -81,9 +99,11 @@ def compose(
         shown = _fit(draw, text, large, width - _GAP * 4)
         draw.text((_GAP * 2, _GAP * 2 + n * line), shown, fill=_TEXT, font=large)
 
+    places: list[Box] = []
     for n, (moment, shot) in enumerate(zip(moments, shots, strict=True)):
         x = _GAP + n % options.columns * (options.width + _GAP)
         y = header + n // options.columns * (cell_height + _GAP)
+        places.append((x, y, x + options.width, y + round(cell_height * _CLEAR)))
         if shot is not None:
             picture, moment = shot
             sheet.paste(picture, (x, y))
@@ -92,7 +112,7 @@ def compose(
         box = draw.textbbox(corner, label, font=small, anchor="rb")
         draw.rectangle((box[0] - 4, box[1] - 3, box[2] + 4, box[3] + 3), fill=(0, 0, 0))
         draw.text(corner, label, fill=_TIME, font=small, anchor="rb")
-    return sheet
+    return sheet, places
 
 
 def describe(media: Media) -> str:

@@ -2,6 +2,7 @@
 
 import zipfile
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
 from threading import Event
@@ -12,11 +13,23 @@ from mediaforge.errors import MediaError
 from mediaforge.media.ffmpeg import Progress
 from mediaforge.media.frames import grab_each
 from mediaforge.media.output import check_output, finished_file, finished_files
-from mediaforge.media.probe import probe
+from mediaforge.media.packets import Checked, try_to_check
+from mediaforge.media.probe import Media, probe
+from mediaforge.sheet.check import Labelled, a_few, check_pictures, said_in
 from mediaforge.times import format_time
 
-Choose = Callable[[float], list[float]]
-"""The moments to show, given the length of the video."""
+Choose = Callable[[float, float], list[float]]
+"""The moments to show, given when the picture starts and ends."""
+
+_LATE = 0.5
+"""Seconds. Many pictures start a little after 0, and then the first one is shown at 0."""
+
+
+@dataclass(frozen=True)
+class Snapshots:
+    files: list[Path]
+    """The pictures, or the ZIP file."""
+    checked: Checked
 
 
 def make_snapshots(
@@ -26,17 +39,21 @@ def make_snapshots(
     *,
     quality: int = 90,
     zipped: bool = False,
+    whole: bool = True,
     overwrite: bool = False,
     on_total: Progress | None = None,
     on_progress: Progress | None = None,
     cancel: Event | None = None,
-) -> list[Path]:
-    """Write the pictures in ``folder`` or, if ``zipped``, in a ZIP file with its name."""
+) -> Snapshots:
+    """Write the pictures in ``folder`` or, if ``zipped``, in a ZIP file with its name.
+
+    ``whole`` is whether they are meant to show all the video, and not only some moments."""
     media = probe(video)
     pictures = media.of_kind("video")
     if not pictures:
         raise MediaError(f"{video.name} has no video.")
-    moments = choose(pictures[0].end)
+    start = pictures[0].start if pictures[0].start >= _LATE else 0.0
+    moments = choose(start, pictures[0].end)
     if on_total is not None:
         on_total(len(moments))
     digits = max(3, len(str(len(moments))))
@@ -63,7 +80,7 @@ def make_snapshots(
                 frame.save(jpeg, "JPEG", quality=quality)
                 # In a folder, so that several ZIP files extracted together do not mix.
                 pack.writestr(f"{folder.name}/{name}", jpeg.getvalue())
-        return [out]
+        return Snapshots([out], _check(media, out, whole, cancel))
 
     outs = [folder / name for name in names]
     existed = folder.exists()
@@ -78,4 +95,26 @@ def make_snapshots(
         if not existed:
             folder.rmdir()
         raise
-    return outs
+    return Snapshots(outs, _check(media, outs, whole, cancel))
+
+
+def _check(media: Media, written: Path | list[Path], whole: bool, cancel: Event | None) -> Checked:
+    """What the names of the files say, and what a few of them show."""
+
+    def check() -> Checked:
+        if isinstance(written, Path):
+            with zipfile.ZipFile(written) as pack:
+                names = pack.namelist()
+                look = [_read(name, BytesIO(pack.read(name))) for name in a_few(names)]
+        else:
+            names = [out.name for out in written]
+            look = [_read(out.name, out) for out in a_few(written)]
+        moments = [said_in(name) for name in names]
+        return check_pictures(media, moments, look, whole=whole, cancel=cancel)
+
+    return try_to_check(check)
+
+
+def _read(name: str, file: Path | BytesIO) -> Labelled:
+    with Image.open(file) as picture:
+        return said_in(name), picture.convert("RGB")

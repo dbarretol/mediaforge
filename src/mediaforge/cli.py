@@ -249,17 +249,19 @@ def sheet_command(
     """Make a contact sheet of each video: <video>_sheet.jpg."""
     options = SheetOptions(columns, rows, width, quality)
 
-    def make(video: Path, folder: Path, progress: Progress) -> tuple[Path, list[str]]:
+    def make(video: Path, folder: Path, progress: Progress) -> tuple[Path, Checked]:
         out = folder / f"{video.stem}_sheet.jpg"
         task = progress.add_task(video.name, total=columns * rows)
-        notes = make_sheet(
-            video,
-            out,
-            options,
-            overwrite=overwrite,
-            on_progress=lambda done: progress.update(task, completed=done),
-        )
-        return out, notes
+        with recorded("sheet", video, **asdict(options)) as diary:
+            checked = make_sheet(
+                video,
+                out,
+                options,
+                overwrite=overwrite,
+                on_progress=lambda done: progress.update(task, completed=done),
+            )
+            diary.append(checked)
+        return out, checked
 
     _for_each(videos, output_dir, make, deep=recursive)
 
@@ -291,25 +293,30 @@ def snapshots_command(
     step = None if interval is None else _time(interval)
     moments = [_time(text) for text in at or []]
 
-    def choose(duration: float) -> list[float]:
+    def choose(start: float, end: float) -> list[float]:
         if step is not None:
-            return every(duration, step)
-        return chosen(duration, moments) if moments else spread(duration, count or 10)
+            return every(end, step, start)
+        return chosen(end, moments, start) if moments else spread(end, count or 10, start)
 
-    def make(video: Path, folder: Path, progress: Progress) -> tuple[Path, list[str]]:
+    def make(video: Path, folder: Path, progress: Progress) -> tuple[Path, Checked]:
         out = folder / f"{video.stem}_snapshots"
         task = progress.add_task(video.name, total=None)
-        written = make_snapshots(
-            video,
-            out,
-            choose,
-            quality=quality,
-            zipped=zipped,
-            overwrite=overwrite,
-            on_total=lambda total: progress.update(task, total=total),
-            on_progress=lambda done: progress.update(task, completed=done),
-        )
-        return written[0] if zipped else out, []
+        with recorded(
+            "snapshots", video, count=count, every=interval, at=at, zipped=zipped
+        ) as diary:
+            made = make_snapshots(
+                video,
+                out,
+                choose,
+                quality=quality,
+                zipped=zipped,
+                whole=not moments,
+                overwrite=overwrite,
+                on_total=lambda total: progress.update(task, total=total),
+                on_progress=lambda done: progress.update(task, completed=done),
+            )
+            diary.append(made.checked)
+        return made.files[0] if zipped else out, made.checked
 
     _for_each(videos, output_dir, make, deep=recursive)
 
@@ -556,12 +563,12 @@ def ui_command(
 def _for_each(
     sources: list[Path],
     folder: Path | None,
-    make: Callable[[Path, Path, Progress], tuple[Path, list[str] | Checked]],
+    make: Callable[[Path, Path, Progress], tuple[Path, Checked]],
     *,
     deep: bool,
     sounds: bool = False,
 ) -> None:
-    """Write one result for each file. ``make`` returns it, and what is wrong with it."""
+    """Write one result for each file. ``make`` returns it, and what was checked."""
     made: set[Path] = set()
     incomplete = 0
     tops = [source.resolve() for source in sources if source.is_dir()]
@@ -577,8 +584,7 @@ def _for_each(
         # Two files can share a name and differ in extension: a.mp4 and a.mkv.
         if target / video.stem in made:
             raise MediaError("Another file here has the same name: do it separately.")
-        out, found = make(video, target, progress)
-        checked = found if isinstance(found, Checked) else Checked(warnings=found)
+        out, checked = make(video, target, progress)
         made.add(target / video.stem)
         incomplete += bool(checked.warnings)
         lines = [f"Written: {out}", *([checked.text] if checked.text else [])]
