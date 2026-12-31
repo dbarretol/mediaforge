@@ -18,7 +18,7 @@ os.environ["OPENVINO_TELEMETRY_OPTOUT"] = "1"
 
 import openvino as ov
 
-from mediaforge.cutout.engine import SIDE, Alpha, as_input
+from mediaforge.cutout.engine import SIDE, Alpha, Stage, as_input
 from mediaforge.cutout.models import BIREFNET, forget_prepared, prepared_folder
 
 _MEAN = [0.485, 0.456, 0.406]
@@ -48,20 +48,21 @@ class Birefnet:
             else:
                 self._device, self._trusted = "GPU", agreed is True
 
-    def mask(self, picture: Image.Image) -> Alpha:
+    def mask(self, picture: Image.Image, report: Stage) -> Alpha:
         given = as_input(picture, _MEAN, _DEVIATION)
         if self._device == "CPU":
-            return self._run(given)
+            return self._run(given, report)
         try:
-            found = self._run(given)
+            found = self._run(given, report)
         except RuntimeError:
             self._change("CPU", _FAILED)
-            return self._run(given)
-        return found if self._trusted else self._compare(given, found)
+            return self._run(given, report)
+        return found if self._trusted else self._compare(given, found, report)
 
-    def _compare(self, given: Alpha, found: Alpha) -> Alpha:
+    def _compare(self, given: Alpha, found: Alpha, report: Stage) -> Alpha:
         """Do it on the processor too, and decide which of them to use from now on."""
         self._change("CPU")  # first, as both do not fit in the memory of many computers
+        report("Comparing the graphics card with the processor, only this time", 0.7)
         right = self._run(given)
         agreed = bool(np.abs(found - right).mean() < _SAME)  # False if it is not a number
         if not agreed:
@@ -82,11 +83,21 @@ class Birefnet:
         if note:
             self.notes.append(note)
 
-    def _run(self, given: Alpha) -> Alpha:
+    def _run(self, given: Alpha, report: Stage | None = None) -> Alpha:
         if self._loaded is None:
+            if report is not None:
+                report(self._loading(), 0)
             self._loaded = self._load()
+        if report is not None:
+            report("Finding the subject", 0.6)
         votes = np.asarray(self._loaded(given)[0], np.float32).reshape(SIDE, SIDE)
         return 1 / (1 + np.exp(-np.clip(votes, -50, 50)))
+
+    def _loading(self) -> str:
+        """It cannot be known how much is done, so at least it is said how long it takes."""
+        if self._device == "GPU" and not any(self._prepared.glob("*.blob")):
+            return "Preparing the model for the graphics card: about a minute, only this time"
+        return "Loading the model"
 
     def _load(self) -> Any:
         options: dict[str, Any] = {"PERFORMANCE_HINT": "LATENCY"}

@@ -9,7 +9,7 @@ from mediaforge import downloads
 from mediaforge.downloads import Model, ModelFile
 
 Choice = Literal["birefnet", "rmbg"]
-"""Which model cuts out the picture. BiRefNet is the usual one."""
+"""Which model cuts out the picture. RMBG is lighter, and BiRefNet a little more precise."""
 
 BIREFNET = Model(
     "birefnet-lite",

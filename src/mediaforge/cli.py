@@ -333,8 +333,8 @@ _MODEL_HELP = (
 
 
 _CUTOUT_HELP = (
-    "birefnet: the usual one, with better edges. "
-    "rmbg: several times faster on the processor, for non-commercial use only."
+    "rmbg: the usual one, light and quick, for non-commercial use only. "
+    "birefnet: a little better at hair and fine edges, but it needs up to 7 GB of memory."
 )
 
 
@@ -387,7 +387,7 @@ def cutout_command(
     pictures: Annotated[
         list[Path], typer.Argument(exists=True, help="Pictures, or folders with them inside.")
     ],
-    model: Annotated[cutout_models.Choice, typer.Option(help=_CUTOUT_HELP)] = "birefnet",
+    model: Annotated[cutout_models.Choice, typer.Option(help=_CUTOUT_HELP)] = "rmbg",
     processor: Annotated[
         bool, typer.Option("--processor", help="Do not use the graphics card. Slower.")
     ] = False,

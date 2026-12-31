@@ -7,6 +7,7 @@ from dataclasses import asdict
 from pathlib import Path
 from threading import Event, Lock
 from typing import Annotated, Any, Literal, Self
+from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -305,7 +306,7 @@ class TranscribeIn(BaseModel):
 
 class CutoutIn(BaseModel):
     pictures: Annotated[list[Path], Field(min_length=1)]
-    model: cutout_models.Choice = "birefnet"
+    model: cutout_models.Choice = "rmbg"
     processor: bool = False
     output_dir: Path | None = None
     overwrite: bool = False
@@ -390,6 +391,10 @@ def show_transcript(found: Opened) -> dict[str, Any]:
     }
 
 
+def _named(name: str) -> str:
+    return f"inline; filename*=utf-8''{quote(name)}"
+
+
 def staged(report: Report) -> Stage:
     return lambda stage, done: report(done, stage)
 
@@ -409,6 +414,7 @@ def show(job: Job) -> dict[str, Any]:
         "warnings": job.checked.warnings,
         "original": original and {"path": str(original.source), "size": original.stamp[0]},
         "error": on_screen(job.error),
+        "model": job.kept if job.tool == "cutout" else None,
         "outputs": [str(path) for path in job.outputs],
     }
 
@@ -753,7 +759,7 @@ def create_app(workspace: Workspace) -> FastAPI:
                         cancel=cancel,
                     )
                     diary.append(done.checked)
-                return Outcome([done.file], done.notes, done.checked)
+                return Outcome([done.file], done.notes, done.checked, kept=body.model)
 
             return jobs.add("cutout", path.name, work, path)
 
@@ -824,7 +830,10 @@ def create_app(workspace: Workspace) -> FastAPI:
 
     @app.get("/api/jobs/{job_id}/cutout")
     def cutout_picture(job_id: int) -> FileResponse:
-        return result(job_id, ".png", "")
+        found = result(job_id, ".png", "")
+        # Its own name, to save it or drag it from the page.
+        found.headers["Content-Disposition"] = _named(Path(found.path).name)
+        return found
 
     @app.get("/api/jobs/{job_id}/summary")
     def summary(job_id: int) -> FileResponse:

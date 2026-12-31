@@ -10,7 +10,7 @@ from mediaforge.cutout.engine import Engine, Stage
 class CutoutTools:
     """Shared by all the pictures of one request, so that the model is loaded only once."""
 
-    def __init__(self, choice: models.Choice = "birefnet", *, graphics: bool = True) -> None:
+    def __init__(self, choice: models.Choice = "rmbg", *, graphics: bool = True) -> None:
         self.choice: models.Choice = choice
         self.graphics = graphics
         self._engine: Engine | None = None
