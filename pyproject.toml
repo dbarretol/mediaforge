@@ -11,6 +11,7 @@ dependencies = [
     "numpy>=2.5.5",
     "onnx-asr>=0.13.0",
     "onnxruntime>=1.32.0",
+    "openvino>=2026.5.1",
     "pillow>=13.0.0",
     "pydantic>=2.14.4",
     "pyyaml>=6.0.5",
