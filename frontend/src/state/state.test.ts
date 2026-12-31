@@ -1,8 +1,9 @@
 import { expect, test } from 'vitest';
+import type { Word } from '../api';
 import { neighbour, withMark } from './marks';
 import { channels, median, piecesAt } from './sound';
 import { clock, parseClock } from './time';
-import { pieces } from './transcript';
+import { confirm, placeAt, retext, setSpeaker } from './transcript';
 
 test('times are written and read back', () => {
   expect(clock(3723.45)).toBe('1:02:03.450');
@@ -52,10 +53,71 @@ test('one odd picture does not move the sound', () => {
   expect(median([1.001, 1, 9, 1.002, 0.999])).toBe(1.001);
 });
 
-test('a transcript is shown without its marks', () => {
-  const found = pieces('# talk\n\n- **File:** a.mp4\n\n**[00:00:01]**\n\n==So== it is 1 = 1.\n');
-  expect(found.map((piece) => piece.text).join('')).toBe(
-    'File: a.mp4\n\n[00:00:01]\n\nSo it is 1 = 1.\n',
-  );
-  expect(found.find((piece) => piece.kind === 'doubtful')?.text).toBe('So');
+const talk: Word[][] = [
+  [
+    [0, 1, 'So', 0.9, 1],
+    [1, 2, 'Nour', 0.2, 1],
+    [2, 3, 'agrees.', 0.9, 1],
+  ],
+  [
+    [5, 6, 'Yes,', 0.9, 2],
+    [6, 7, 'I', 0.9, 2],
+    [7, 8, 'do.', 0.9, 2],
+  ],
+];
+const texts = (paragraphs: Word[][]) => paragraphs.map((p) => p.map((w) => w[2]).join(' '));
+
+test('a corrected word keeps the time of the one it replaces', () => {
+  const [first, second] = retext(talk, 0, 'So Noor agrees.');
+  expect(first).toEqual([talk[0][0], [1, 2, 'Noor', 1, 1], talk[0][2]]);
+  expect(second).toBe(talk[1]);
+  expect(retext(talk, 0, ' So  Nour agrees. ')).toBe(talk);
+});
+
+test('added words share the time of what they replace, or of the pause', () => {
+  expect(retext(talk, 0, 'So No or agrees.')[0].slice(1, 3)).toEqual([
+    [1, 1.5, 'No', 1, 1],
+    [1.5, 2, 'or', 1, 1],
+  ]);
+  expect(retext(talk, 0, 'So Nour now agrees.')[0][2]).toEqual([2, 2, 'now', 1, 1]);
+  expect(retext(talk, 0, 'Well So Nour agrees. Right')[0].map((w) => w[0])).toEqual([
+    0, 0, 1, 2, 3,
+  ]);
+});
+
+test('a new line makes a paragraph, and an empty text removes it', () => {
+  expect(texts(retext(talk, 1, 'Yes,\n\nI do.'))).toEqual(['So Nour agrees.', 'Yes,', 'I do.']);
+  expect(texts(retext(talk, 0, '  '))).toEqual(['Yes, I do.']);
+});
+
+test('what is chosen goes to another speaker, and joins what they say next to it', () => {
+  const moved = setSpeaker(talk, { p: 0, w: 2 }, { p: 0, w: 2 }, 2);
+  expect(texts(moved)).toEqual(['So Nour', 'agrees. Yes, I do.']);
+  expect(moved[1].every((w) => w[4] === 2)).toBe(true);
+  expect(texts(setSpeaker(talk, { p: 1, w: 1 }, { p: 1, w: 1 }, 3))).toEqual([
+    'So Nour agrees.',
+    'Yes,',
+    'I',
+    'do.',
+  ]);
+  // Whole paragraphs stay apart: they were for a reason, such as a pause.
+  expect(texts(setSpeaker(talk, { p: 1, w: 0 }, { p: 1, w: 2 }, 1))).toEqual(texts(talk));
+  expect(texts(setSpeaker(talk, { p: 0, w: 1 }, { p: 1, w: 0 }, 3))).toEqual([
+    'So',
+    'Nour agrees. Yes,',
+    'I do.',
+  ]);
+});
+
+test('words that were checked are no longer doubtful', () => {
+  const checked = confirm(talk, { p: 0, w: 0 }, { p: 0, w: 1 });
+  expect(checked[0].map((w) => w[3])).toEqual([1, 1, 0.9]);
+});
+
+test('the word that is heard is found', () => {
+  expect(placeAt(talk, 1.5)).toEqual({ p: 0, w: 1 });
+  expect(placeAt(talk, 4.97)).toEqual({ p: 1, w: 0 }); // the picture shown after going to 5
+  expect(placeAt(talk, 4)).toEqual({ p: 0, w: 2 });
+  expect(placeAt(talk, 99)).toEqual({ p: 1, w: 2 });
+  expect(placeAt([[[3, 4, 'late', 1, null]]], 1)).toBeNull();
 });
