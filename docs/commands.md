@@ -117,6 +117,7 @@ uv run mediaforge transcribe talk.mp4                       # writes talk_transc
 uv run mediaforge transcribe talk.mp4 --srt                 # and the subtitles, talk.srt
 uv run mediaforge transcribe meeting.m4a --speakers 4       # says who speaks
 uv run mediaforge transcribe meeting.m4a --speakers auto    # guesses how many people there are
+uv run mediaforge transcribe call.m4a --model cohere        # with the other model
 ```
 
 It takes audio or video, in English or Spanish, and finds the language by itself. The audio never
@@ -126,29 +127,70 @@ leaves your computer: the network is only used to download the models, the first
 flowchart LR
     file["Video or audio"] --> sound["Read the<br/>audio track"]
     sound --> speech["Find the speech<br/>Silero VAD"]
-    speech --> words["Turn it into words<br/>Parakeet"]
+    speech --> words["Turn it into words<br/>Parakeet or Cohere 2"]
     words --> ask{"--speakers?"}
     ask -- no --> text["_transcript.md<br/>.srt with --srt"]
     ask -- yes --> who["Tell the voices apart<br/>pyannote + TitaNet"]
     who --> text
 ```
 
-- `==Marked words==` are the ones the model was least sure of. They help you review, but most
+- `==Marked words==` are the ones that Parakeet was least sure of. They help you review, but most
   mistakes are not marked: listen again to anything that matters.
 - `--speakers auto` is good with clear recordings, such as online meetings, and often wrong with
   others. If it is, give the number.
-- In talks in Spanish, now and then a sentence can come out in English. Most are detected and done
+- With Parakeet, in talks in Spanish, now and then a sentence can come out in English. Most are detected and done
   again, not all.
 - `--track` chooses the audio track when there are several.
+
+### Which model to choose
+
+| Your recording | `--model` |
+|---|---|
+| Mixes English and Spanish, or you are not sure | `parakeet`, the usual one |
+| You want the doubtful words marked | `parakeet` |
+| All in English | `cohere` |
+| All in Spanish | `parakeet`: they are about even, and it takes less space |
+
+Wrong words in recordings with a transcript written by people. Less is better:
+
+| Recording | Parakeet | Cohere 2 |
+|---|---|---|
+| Radio in Spanish, 26 minutes | 7.4 % | 7.6 % |
+| Meeting in English, 17 minutes, with people talking at once | 21.6 % | 16.2 % |
+| Languages that alternate, 8 minutes | 16.8 % | 15.6 % |
+
+- Where languages are mixed, Cohere 2 can leave whole sentences out without a sign. mediaforge
+  looks for speech without words and listens to it again. That recovers most of it, not all.
+- Cohere 2 does not say which words are doubtful, so none is marked. The transcript says so.
+- Cohere 2 uses the graphics card through Vulkan. Without a suitable one it uses the processor, and
+  takes about twice as long.
+- `archive --transcript` always uses Parakeet.
 
 | Model | Used for | Download | License |
 |---|---|---|---|
 | [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), by NVIDIA | Text | 660 MB | CC BY 4.0 |
+| [Cohere Transcribe 2](https://huggingface.co/CohereLabs/cohere-transcribe-2.0), by Cohere | Text, with `--model cohere` | 1405 MB | Apache 2.0 |
 | [Silero VAD](https://github.com/snakers4/silero-vad) | Finding speech | 2 MB | MIT |
 | [pyannote segmentation 3.0](https://huggingface.co/pyannote/segmentation-3.0) | `--speakers` | 6 MB | MIT |
 | [TitaNet small](https://catalog.ngc.nvidia.com/orgs/nvidia/teams/nemo/models/titanet_small), by NVIDIA | `--speakers` | 40 MB | Apache 2.0 |
 
 They are kept in `%LOCALAPPDATA%\mediaforge\models`, or in the folder that `MEDIAFORGE_MODELS` names.
+
+### models: download them when you need them, and free the space after
+
+```bash
+uv run mediaforge models                        # which ones are here, and the space they take
+uv run mediaforge models download               # now, instead of at the first transcript
+uv run mediaforge models download --speakers    # with the ones that tell speakers apart
+uv run mediaforge models download --model cohere
+uv run mediaforge models remove --model cohere  # deletes only that one, after asking
+uv run mediaforge models remove                 # deletes them all, after asking
+```
+
+- `remove` does not use the Recycle Bin, so the space is free at once. `--yes` (`-y`) does not ask.
+- It only deletes the files of the models, not others that may be in that folder.
+- The next transcript downloads again what it needs. The interface has the same buttons, in
+  Transcribe.
 
 ## archive and lookup: keep the essence of a heavy video
 
