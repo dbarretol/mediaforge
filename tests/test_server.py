@@ -194,9 +194,39 @@ def test_transcripts_of_video_and_audio(
     jobs = [finish(client, j["id"]) for j in client.post("/api/transcribe", json=body).json()]
     assert [j["state"] for j in jobs] == ["done", "done"]
     assert [(t.choice, t.people) for t in pretend_speech] == [("cohere", 2)]  # once for both
-    assert [Path(p).name for p in jobs[1]["outputs"]] == ["voice_transcript.md", "voice.srt"]
-    assert "Hello." in client.get(f"/api/jobs/{jobs[0]['id']}/text").text
+    assert [Path(p).name for p in jobs[1]["outputs"]] == [
+        "voice_transcript.md",
+        "voice.srt",
+        "voice_transcript.json",
+    ]
     assert client.post("/api/transcribe", json={**body, "speakers": 0}).status_code == 422
+
+
+def test_a_transcript_is_opened_and_corrected(
+    client: TestClient, talk: Path, tmp_path: Path, pretend_speech: list[SpeechTools]
+) -> None:
+    folder = tmp_path / "texts"
+    folder.mkdir()
+    look = {"path": opened(client, talk)["path"]}
+    assert client.post("/api/transcript/open", json=look).json() is None
+    body = {"videos": [str(talk)], "output_dir": str(folder)}
+    job = finish(client, client.post("/api/transcribe", json=body).json()[0]["id"])
+    assert job["state"] == "done" and job["source"] == str(talk)
+    twice = {**body, "videos": [str(talk), str(talk.with_suffix(".mkv"))]}
+    assert "same name" in client.post("/api/transcribe", json=twice).json()["detail"]
+
+    save = {"path": str(folder / "talk_transcript.json"), "version": "", "names": {"1": "Ana"}}
+    save["paragraphs"] = [[[0, 1, "Hello,", 1, 1]]]
+    assert client.post("/api/transcript/save", json=save).status_code == 404  # not open
+    look["transcript"] = job["outputs"][0]
+    found = client.post("/api/transcript/open", json=look).json()
+    assert found["paragraphs"] == [[[0, 1, "Hello.", 1, None]]] and found["exact"]
+    save |= {"path": found["path"], "version": found["version"]}
+    assert client.post("/api/transcript/save", json=save).status_code == 200
+    assert "Ana**\n\nHello," in (folder / "talk_transcript.md").read_text(encoding="utf-8")
+    assert client.post("/api/transcript/save", json=save).status_code == 400  # an old version
+    save["paragraphs"] = [[[2, 1, " ", 1, 1]]]
+    assert client.post("/api/transcript/save", json=save).status_code == 422
 
 
 def test_archive_look_up_and_let_go(
@@ -219,7 +249,7 @@ def test_archive_look_up_and_let_go(
     job = ask("archive", transcript=True)
     assert job["state"] == "done", job["error"]
     assert job["original"] == {"path": str(talk.resolve()), "size": talk.stat().st_size}
-    for what, kind in (("picture", "image/jpeg"), ("summary", "video/mp4"), ("text", "text/plain")):
+    for what, kind in (("picture", "image/jpeg"), ("summary", "video/mp4")):
         answer = client.get(f"/api/jobs/{job['id']}/{what}")
         assert answer.status_code == 200 and answer.headers["content-type"].startswith(kind)
     lookup = ask("lookup")

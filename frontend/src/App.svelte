@@ -10,6 +10,7 @@ import MuxPanel from './components/MuxPanel.svelte';
 import Notice from './components/Notice.svelte';
 import PicturesPanel from './components/PicturesPanel.svelte';
 import Player from './components/Player.svelte';
+import ReviewPanel from './components/ReviewPanel.svelte';
 import SplitPanel from './components/SplitPanel.svelte';
 import StartPage from './components/StartPage.svelte';
 import TranscribePanel from './components/TranscribePanel.svelte';
@@ -52,9 +53,18 @@ $effect(() => {
   document.title = app.video ? `${app.video.name} – mediaforge` : 'mediaforge';
 });
 
+function onbeforeunload(e: BeforeUnloadEvent) {
+  if (!app.review?.pending) return;
+  e.preventDefault();
+  void app.review.flush();
+}
+
 function onkeydown(e: KeyboardEvent) {
   if (document.querySelector('dialog[open]')) return;
+  const at = e.target as HTMLElement;
   if (e.ctrlKey || e.metaKey) {
+    // What is being typed has its own undo.
+    if (at.matches('textarea') && /^[zy]$/i.test(e.key)) return;
     const action = CONTROL[e.shiftKey ? `shift+${e.key.toLowerCase()}` : e.key.toLowerCase()];
     if (action) {
       e.preventDefault();
@@ -62,7 +72,6 @@ function onkeydown(e: KeyboardEvent) {
     }
     return;
   }
-  const at = e.target as HTMLElement;
   if (at.matches('input:not([type=checkbox], [type=radio], [type=range]), select, textarea'))
     return;
   if (e.key === '?') app.keysShown = true;
@@ -80,9 +89,12 @@ function onkeydown(e: KeyboardEvent) {
 const CONTROL: Record<string, () => void> = {
   o: () => app.attempt(() => app.pickVideo()),
   s: () => {
-    if (app.tool === 'split' && split) void split.save();
+    if (app.review)
+      void app.review.flush().then((saved) => saved && app.say('Everything is saved.'));
+    else if (app.tool === 'split' && split) void split.save();
     else app.say('Everything is already saved.');
   },
+  ' ': () => app.player?.toggle(),
   g: () => app.generate?.(),
   z: () => app.undo(),
   y: () => app.redo(),
@@ -97,6 +109,7 @@ const PLAIN: Record<string, (shift: boolean) => void> = {
   '.': () => app.player?.step(1),
   Home: () => app.player?.seek(0),
   End: () => app.player?.seek(Number.MAX_VALUE),
+  e: () => app.review?.edit(app.moment),
   m: () => app.mark(),
   n: (shift) => {
     const mark = neighbour(app.marks, app.moment, !shift);
@@ -133,6 +146,7 @@ function drop(e: DragEvent) {
 
 <svelte:window
   {onkeydown}
+  {onbeforeunload}
   ondragover={(e) => { e.preventDefault(); over = true; }}
   ondragleave={(e) => { if (!e.relatedTarget) over = false; }}
   ondrop={drop}
@@ -163,10 +177,11 @@ function drop(e: DragEvent) {
   {/if}
 
   {#if app.video}
-    <div class="work">
+    <div class={['work', { review: app.review }]}>
       {#key app.video}
         <Player media={app.video} {added} own={!track || hear !== 'new'} marks={app.marks} />
         <aside>
+          {#if app.review}{#key app.review}<ReviewPanel review={app.review} />{/key}{:else}
           <nav aria-label="Tools">
             {#each tools as [tool, name] (tool)}
               <button type="button" class="tab" aria-current={app.tool === tool ? 'page' : undefined} onclick={() => (app.tool = tool)}>{name}</button>
@@ -180,6 +195,7 @@ function drop(e: DragEvent) {
             {:else}{#key app.tool}<PicturesPanel kind={app.tool} />{/key}{/if}
             <JobsPanel />
           </div>
+          {/if}
         </aside>
       {/key}
     </div>
@@ -207,6 +223,7 @@ function drop(e: DragEvent) {
   .facts { white-space: nowrap; }
   .space { flex: 1; }
   .work { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 22rem; min-height: 0; }
+  .work.review { grid-template-columns: minmax(0, 1fr) minmax(22rem, 45%); }
   aside { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); background: var(--paper); }
   nav { display: flex; border-bottom: 1px solid var(--line); }
   .tab { flex: auto; padding: 0 0.3rem; min-height: 2.5rem; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; }
@@ -216,7 +233,7 @@ function drop(e: DragEvent) {
   .results { width: min(40rem, 100% - 2rem); margin: 0 auto 2rem; }
   .choice { justify-content: start; height: auto; padding: var(--space-2); text-align: left; overflow-wrap: anywhere; font-weight: 400; }
   @media (max-width: 50rem) {
-    .work { grid-template-columns: 1fr; grid-template-rows: minmax(16rem, 1fr) minmax(0, 1fr); }
+    .work, .work.review { grid-template-columns: 1fr; grid-template-rows: minmax(16rem, 1fr) minmax(0, 1fr); }
     .facts { display: none; }
   }
 </style>

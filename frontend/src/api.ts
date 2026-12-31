@@ -25,6 +25,8 @@ export interface Job {
   id: number;
   tool: Tool | 'lookup' | 'models' | 'preview';
   title: string;
+  /** The file it works on. */
+  source: string | null;
   state: 'waiting' | 'working' | 'done' | 'failed' | 'cancelled';
   /** What it is doing now, if it has several steps. */
   stage: string;
@@ -67,7 +69,28 @@ export interface Cuts {
   output_dir: string | null;
 }
 
-export type PickKind = 'video' | 'videos' | 'recordings' | 'sound' | 'cuts' | 'folder';
+/** Start, end, text, confidence and speaker. */
+export type Word = [number, number, string, number | null, number | null];
+
+export interface Transcript {
+  /** Of the file with the data, which names it when it is saved. */
+  path: string;
+  /** The Markdown. */
+  file: string;
+  version: string;
+  /** Files that were edited outside: saving would undo that. */
+  changed: string[];
+  /** Whether the time of each word is known, or only that of each paragraph. */
+  exact: boolean;
+  subtitles: boolean;
+  names: Record<number, string>;
+  paragraphs: Word[][];
+  /** As the model wrote them. */
+  original: Word[][];
+}
+
+export type PickKind =
+  'video' | 'videos' | 'recordings' | 'sound' | 'cuts' | 'transcript' | 'folder';
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   let answer: Response;
@@ -115,11 +138,10 @@ export const api = {
   removeModels: (model: SpeechModel | null) =>
     call<{ size: number; freed: number }>('POST', 'models/remove', { model }),
   letGo: (id: number) => call<null>('POST', `jobs/${id}/let-go`),
-  text: async (id: number) => {
-    const answer = await fetch(`/api/jobs/${id}/text`);
-    if (!answer.ok) throw new Error('The transcript is no longer there.');
-    return answer.text();
-  },
+  /** The one chosen or, without it, the one beside the recording: null if there is none. */
+  openTranscript: (path: string, transcript: string | null) =>
+    call<Transcript | null>('POST', 'transcript/open', { path, transcript }),
+  saveTranscript: (body: object) => call<{ version: string }>('POST', 'transcript/save', body),
   jobs: () => call<Job[]>('GET', 'jobs'),
   cancel: (id: number) => call<null>('POST', `jobs/${id}/cancel`),
   forget: () => call<null>('DELETE', 'jobs'),

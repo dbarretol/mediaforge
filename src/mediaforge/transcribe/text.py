@@ -11,30 +11,44 @@ from mediaforge.transcribe.words import Word
 DOUBTFUL = 0.6
 """Words with less confidence are marked."""
 
+DOUBT_NOTICE = (
+    "> Words marked ==like this== are doubtful: check them against the recording.",
+    "> Other words can be wrong too.",
+)
+
 _PAUSE = 2.0
-_PARAGRAPH = 40.0
+_PARAGRAPH = 15.0
+"""Seconds after which the next sentence starts another. As in the page, which can change it."""
 _CUE_SECONDS = 6.0
 _CUE_LINE = 42
 _CUE_PAUSE = 0.7
 _SHORTEST_CUE = 1.0
 
 
-def markdown(title: str, facts: list[tuple[str, str]], words: list[Word], caution: str = "") -> str:
+def markdown(
+    title: str,
+    facts: list[tuple[str, str]],
+    blocks: list[list[Word]],
+    caution: str = "",
+    names: dict[int, str] | None = None,
+) -> str:
+    """``blocks`` are the paragraphs, and ``names`` those of the speakers that have one."""
     lines = [f"# {_escape(title)}", ""]
     lines += [f"- **{name}:** {_escape(value)}" for name, value in facts]
     if caution:
         lines += ["", f"> {caution}"]
-    if any(_doubtful(word) for word in words):
-        lines += [
-            "",
-            "> Words marked ==like this== are doubtful: check them against the recording.",
-            "> Other words can be wrong too.",
-        ]
-    for block in paragraphs(words):
+    if any(_doubtful(word) for block in blocks for word in block):
+        lines += ["", *DOUBT_NOTICE]
+    for block in blocks:
         moment = format_time(block[0].start).partition(".")[0]
-        speaker = f" Speaker {block[0].speaker}" if block[0].speaker else ""
+        number = block[0].speaker
+        speaker = f" {_escape(speaker_name(number, names or {}))}" if number else ""
         lines += ["", f"**[{moment}]{speaker}**", "", _marked(block)]
     return "\n".join(lines) + "\n"
+
+
+def speaker_name(number: int, names: dict[int, str]) -> str:
+    return names.get(number) or f"Speaker {number}"
 
 
 def srt(words: list[Word]) -> str:

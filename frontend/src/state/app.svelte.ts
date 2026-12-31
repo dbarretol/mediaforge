@@ -1,6 +1,7 @@
 /** What the page is working on. The jobs live in the server; here there is only a copy. */
-import { api, baseName, type Job, type Media, type Tool } from '../api';
+import { api, baseName, type Job, type Media, type Tool, type Transcript } from '../api';
 import { withMark } from './marks';
+import { Review } from './review.svelte';
 
 /** What was decided about a video. Kept in the browser at each change, so nothing is lost. */
 export interface Draft {
@@ -29,11 +30,14 @@ const BLANK: Draft = {
   moments: [],
 };
 const STORED = 'mediaforge:';
+/** Which transcript goes with a video, when it is not the one beside it. */
+const CHOSEN = `${STORED}transcript:`;
 const UNDO = 100;
 
 export interface PlayerControls {
   seek(moment: number): void;
   toggle(): void;
+  pause(): void;
   step(pictures: number): void;
 }
 
@@ -42,6 +46,8 @@ class AppState {
   video = $state.raw<Media | null>(null);
   audio = $state.raw<Media | null>(null);
   draft = $state.raw<Draft>(BLANK);
+  /** The transcript on the screen, while it is read or corrected. */
+  review = $state.raw<Review | null>(null);
   /** The moment of the picture on the screen. */
   moment = $state(0);
   player = $state.raw<PlayerControls | null>(null);
@@ -60,8 +66,8 @@ class AppState {
   #redo = $state.raw<Draft[]>([]);
   #timer: ReturnType<typeof setTimeout> | undefined;
 
-  canUndo = $derived(this.#undo.length > 0);
-  canRedo = $derived(this.#redo.length > 0);
+  canUndo = $derived(this.review ? this.review.canUndo : this.#undo.length > 0);
+  canRedo = $derived(this.review ? this.review.canRedo : this.#redo.length > 0);
 
   async start(): Promise<void> {
     await this.attempt(async () => {
@@ -88,6 +94,7 @@ class AppState {
   // --- The video ---
 
   async open(path: string): Promise<void> {
+    if (!(await this.leaveReview())) return;
     this.busy = true;
     try {
       const video = await api.open(path);
@@ -110,7 +117,8 @@ class AppState {
     }
   }
 
-  close(): void {
+  async close(): Promise<void> {
+    if (!(await this.leaveReview())) return;
     this.video = null;
     this.audio = null;
     this.draft = BLANK;
@@ -131,6 +139,47 @@ class AppState {
     if (this.video?.path !== cuts.video) await this.open(cuts.video);
     this.tool = 'split';
     this.change({ cuts: cuts.breakpoints, exact: cuts.exact, outputDir: cuts.output_dir });
+  }
+
+  // --- Its transcript ---
+
+  /** The transcript last chosen for the video or, if it is not there, the one beside it. */
+  async findTranscript(): Promise<Transcript | null> {
+    const path = this.video?.path;
+    if (!path) return null;
+    const chosen = localStorage.getItem(CHOSEN + path);
+    const found = chosen && (await api.openTranscript(path, chosen).catch(() => null));
+    return found || api.openTranscript(path, null);
+  }
+
+  async openReview(chosen?: string): Promise<void> {
+    const path = this.video?.path;
+    if (!path || !(await this.leaveReview())) return;
+    const found = chosen ? await api.openTranscript(path, chosen) : await this.findTranscript();
+    if (!found) throw new Error('There is no transcript beside this file.');
+    if (chosen) {
+      try {
+        localStorage.setItem(CHOSEN + path, chosen);
+      } catch {
+        // Only the next time, it has to be chosen again.
+      }
+    }
+    if (this.video?.path === path) this.review = new Review(path, found);
+  }
+
+  async reviewJob(job: Job): Promise<void> {
+    if (!job.source) return;
+    if (this.video?.path !== job.source) await this.open(job.source);
+    if (this.video?.path !== job.source) return;
+    this.tool = 'transcribe';
+    await this.openReview(job.outputs[0]);
+  }
+
+  /** False if something could not be saved: the page then stays, and says why. */
+  async leaveReview(): Promise<boolean> {
+    if (this.review && !(await this.review.flush())) return false;
+    this.review = null;
+    return true;
   }
 
   async pickVideo(): Promise<void> {
@@ -172,6 +221,10 @@ class AppState {
   }
 
   undo(): void {
+    if (this.review) {
+      this.review.undo();
+      return;
+    }
     const before = this.#undo.at(-1);
     if (!before) return;
     this.#undo = this.#undo.slice(0, -1);
@@ -180,6 +233,10 @@ class AppState {
   }
 
   redo(): void {
+    if (this.review) {
+      this.review.redo();
+      return;
+    }
     const after = this.#redo.at(-1);
     if (!after) return;
     this.#redo = this.#redo.slice(0, -1);
@@ -263,7 +320,7 @@ class AppState {
   async letGo(job: Job): Promise<void> {
     await this.attempt(async () => {
       // While it plays, Windows would not let it go.
-      if (job.original?.path === this.video?.path) this.close();
+      if (job.original?.path === this.video?.path) await this.close();
       await api.letGo(job.id);
       this.recent = await api.recent();
     });
