@@ -7,7 +7,7 @@ works.
 ## Unreleased
 
 - **`cutout` removes the background of pictures**, in the browser and from the command line, and writes a
-  transparent PNG. The page shows it beside the original, and downloads and deletes its models.
+  transparent PNG or, much smaller, a WebP. The page compares it with the original, and downloads and deletes its models.
   It has [two models](docs/commands.md#cutout-remove-the-background-of-pictures): RMBG 1.4, the
   usual one, light but for non-commercial use only, and BiRefNet lite, a little more precise. Glass and smoke often come out wrong.
 - `mediaforge models` also lists, downloads and removes those two. `models remove` without `--model`

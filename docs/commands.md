@@ -269,21 +269,27 @@ uv run mediaforge models remove                 # deletes them all, after asking
 ## cutout: remove the background of pictures
 
 ```bash
-uv run mediaforge cutout photo.jpg                  # writes photo_cutout.png, transparent
+uv run mediaforge cutout photo.jpg                  # writes photo_cutout_rmbg.png, transparent
 uv run mediaforge cutout C:\Pictures -o C:\Cutouts   # every picture in the folder
-uv run mediaforge cutout photo.jpg --model birefnet --overwrite   # if the first is not enough
+uv run mediaforge cutout photo.jpg --model birefnet     # if the first is not enough
+uv run mediaforge cutout photo.jpg --format webp    # writes photo_cutout_rmbg.webp, much smaller
 ```
 
-The result is a PNG of the same size. The subject keeps its colours, and its edge loses the colour of
+The result is a PNG of the same size, or a WebP with `--format webp`. The subject keeps its colours, and its edge loses the colour of
 the old background, so that it can be put on another one. The pictures never leave your computer: the
 network is only used to download the model, the first time.
 
 - **Glass, smoke, fire and other transparent things often come out wrong.** When much of the subject
   is half transparent, a warning says so. Not all of them are noticed: look at the result.
+- A PNG loses nothing, so it takes more than the JPEG that it comes from: about twice, in 14 photos. A
+  WebP took a third of that JPEG. It is of quality 90, so it loses a little of the colours, but nothing
+  of the transparency. Some older programs do not open it, and it cannot pass 16,383 pixels on a side.
 - It reads JPEG, PNG, WebP, AVIF, BMP, GIF and TIFF. HEIC pictures have to be saved as JPEG first.
 - What was transparent already stays so. Of a file with several pictures, only the first is used.
 - The date, the camera and the place that a photo can have inside are not copied to the result.
-- In a folder, the files that end in `_cutout` are skipped, as they are results.
+- The name says the model. If there is a cutout with that name already, the new one gets a number, such
+  as `photo_cutout_rmbg_2.png`. With `--overwrite`, it replaces the one without a number.
+- In a folder, the cutouts are skipped, as they are results.
 - `--processor` does not use the graphics card. Only BiRefNet uses it.
 
 | | `--model rmbg`, the usual one | `--model birefnet` |
