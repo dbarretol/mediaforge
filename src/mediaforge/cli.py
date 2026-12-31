@@ -27,10 +27,13 @@ from mediaforge.split import run as splitting
 from mediaforge.split.cuts import read_cuts
 from mediaforge.split.plan import SplitPlan, output_folder
 from mediaforge.times import format_time, parse_time
+from mediaforge.transcribe import models
 from mediaforge.transcribe.run import Options, transcribe
 from mediaforge.transcribe.tools import SpeechTools
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
+models_app = typer.Typer()
+app.add_typer(models_app, name="models")
 
 Overwrite = Annotated[bool, typer.Option("--overwrite", help="Replace the result if it exists.")]
 DryRun = Annotated[bool, typer.Option("--dry-run", help="Show the plan, without writing.")]
@@ -285,6 +288,12 @@ def snapshots_command(
     _for_each(videos, output_dir, make, deep=recursive)
 
 
+_MODEL_HELP = (
+    "parakeet: the usual one. It copes better with mixed languages, and marks doubtful words. "
+    "cohere: fewer mistakes when all is in one language, above all in English."
+)
+
+
 @app.command("transcribe")
 def transcribe_command(
     recordings: Annotated[
@@ -295,6 +304,7 @@ def transcribe_command(
         str | None,
         typer.Option(metavar="N|auto", help="Tell speakers apart. Give how many, if you know."),
     ] = None,
+    model: Annotated[models.Choice, typer.Option(help=_MODEL_HELP)] = "parakeet",
     subtitles: Annotated[bool, typer.Option("--srt", help="Write subtitles as well.")] = False,
     track: Annotated[int, typer.Option(min=1, help="Which audio track, if there are many.")] = 1,
     recursive: Recursive = False,
@@ -307,7 +317,7 @@ def transcribe_command(
     people = _people(speakers)
     options = Options(track=track, subtitles=subtitles)
 
-    tools = SpeechTools(tell_apart=speakers is not None, people=people)
+    tools = SpeechTools(model, tell_apart=speakers is not None, people=people)
 
     def make(path: Path, folder: Path, progress: Progress) -> tuple[Path, list[str]]:
         show = _stages(path, progress)
@@ -330,6 +340,61 @@ def _people(text: str | None) -> int | None:
     if text.isdecimal() and 1 <= int(text) <= 20:
         return int(text)
     raise typer.BadParameter("--speakers takes a number from 1 to 20, or auto.")
+
+
+@models_app.callback(invoke_without_command=True)
+def models_command(context: typer.Context) -> None:
+    """Show the speech models and the space they take. They can be downloaded and removed."""
+    if context.invoked_subcommand is not None:
+        return
+    root = models.models_folder()
+    uses = [(choice, (model,)) for choice, model in models.FOR_TEXT.items()]
+    for use, group in (*uses, ("any", models.FOR_ANY), ("speakers", models.FOR_SPEAKERS)):
+        for model in group:
+            here = not models.missing((model,), root)
+            state = "on this computer" if here else "not downloaded"
+            typer.echo(f"{use:9} {model.folder:29} {file_size(model.size):>9}  {state}")
+    typer.echo(f"They take {file_size(models.on_disk(models.every(), root))} in {root}")
+
+
+@models_app.command("download")
+def models_download_command(
+    model: Annotated[models.Choice, typer.Option(help=_MODEL_HELP)] = "parakeet",
+    speakers: Annotated[
+        bool, typer.Option("--speakers", help="Also the ones that tell speakers apart.")
+    ] = False,
+) -> None:
+    """Download the models now, instead of the first time that you transcribe."""
+    with _errors():
+        with _progress() as progress:
+            SpeechTools(model, tell_apart=speakers).download(_stages(Path("Models"), progress))
+        typer.echo("The speech models are ready.")
+
+
+@models_app.command("remove")
+def models_remove_command(
+    model: Annotated[
+        models.Choice | None, typer.Option(help="Only this one. Without it, all of them.")
+    ] = None,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Do not ask.")] = False,
+) -> None:
+    """Delete the models to free their space. They are downloaded again when needed."""
+    root = models.models_folder()
+    chosen = (models.FOR_TEXT[model],) if model else models.every()
+    size = models.on_disk(chosen, root)
+    if not size:
+        typer.echo("There are no speech models to delete on this computer.")
+        return
+    what = f"the model {model}" if model else "all the speech models"
+    if not yes and not typer.confirm(f"Delete {what} in {root} ({file_size(size)})?"):
+        typer.echo("Nothing was deleted.")
+        return
+    with _errors():
+        removed = models.remove(chosen, root)
+    typer.echo(f"Deleted. Space freed: {file_size(removed.freed)}")
+    if removed.freed < removed.size:
+        rest = file_size(removed.size - removed.freed)
+        typer.echo(f"Warning: {rest} are still in use by another copy (hard link) of the files.")
 
 
 @app.command("archive")
