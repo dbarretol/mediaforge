@@ -25,6 +25,8 @@ class Stream:
     frame_rate: float = 0.0
     cover: bool = False
     """A still image, such as the cover of an album, stored as a video stream."""
+    start: float = 0.0
+    """When it starts, counting from the start of the file."""
 
 
 @dataclass(frozen=True)
@@ -46,12 +48,13 @@ def probe(path: Path) -> Media:
     path = path.resolve()
     data = _ask(path, "-show_format", "-show_streams")
     whole = _seconds(data.get("format", {}).get("duration"))
+    start = _seconds(data.get("format", {}).get("start_time"))
     return Media(
         path,
         whole,
-        tuple(_stream(s, whole) for s in data.get("streams", [])),
+        tuple(_stream(s, whole, start) for s in data.get("streams", [])),
         size=path.stat().st_size,
-        start=_seconds(data.get("format", {}).get("start_time")),
+        start=start,
     )
 
 
@@ -103,7 +106,7 @@ def _keyframes(path: Path, index: int, size: int, changed: int) -> tuple[float, 
     return tuple(sorted(times))
 
 
-def _stream(data: dict[str, Any], whole: float) -> Stream:
+def _stream(data: dict[str, Any], whole: float, start: float) -> Stream:
     # Matroska has no duration field per stream, but usually a DURATION tag.
     tags = {key.upper(): value for key, value in data.get("tags", {}).items()}
     return Stream(
@@ -116,6 +119,7 @@ def _stream(data: dict[str, Any], whole: float) -> Stream:
         height=int(data.get("height", 0)),
         frame_rate=_ratio(data.get("avg_frame_rate", "0/0")),
         cover=bool(data.get("disposition", {}).get("attached_pic")),
+        start=_seconds(data["start_time"]) - start if "start_time" in data else 0.0,
     )
 
 

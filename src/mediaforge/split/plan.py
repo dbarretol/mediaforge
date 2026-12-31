@@ -102,7 +102,10 @@ def plan_split(video: Media, breakpoints: list[float], keyframes: list[float] | 
         notes.append("The picture is re-encoded to H.264; the audio is copied.")
         args += ["-c:v", "libx264", "-preset", "fast", "-crf", "18", "-fps_mode", "passthrough"]
         args += ["-force_key_frames", _times(cuts)]
-    args += ["-f", "segment", "-segment_times", _times(cuts), "-reset_timestamps", "1"]
+    # FFmpeg counts these from the first picture, which can come later than the sound.
+    first = keyframes[0] if keyframes else pictures[0].start
+    from_first = _times([cut - first for cut in cuts])
+    args += ["-f", "segment", "-segment_times", from_first, "-reset_timestamps", "1"]
     args += ["-segment_start_number", "1"]
     return SplitPlan(args, parts, duration, notes)
 
