@@ -134,6 +134,53 @@ export function setSpeaker(
   return made;
 }
 
+/** Everything that has no speaker is of this one. */
+export function giveRest(paragraphs: Paragraphs, speaker: number): Paragraphs {
+  return paragraphs.map((paragraph) =>
+    paragraph[0][4] === null ? paragraph.map((word) => word.with(4, speaker) as Word) : paragraph,
+  );
+}
+
+/** Start a paragraph at a word. */
+export function splitAt(paragraphs: Paragraphs, { p, w }: Place): Paragraphs {
+  if (!w) return paragraphs;
+  return paragraphs.toSpliced(p, 1, paragraphs[p].slice(0, w), paragraphs[p].slice(w));
+}
+
+/** Put a paragraph at the end of the one before, whose speaker it takes. */
+export function joinBefore(paragraphs: Paragraphs, p: number): Paragraphs {
+  if (!p) return paragraphs;
+  const before = paragraphs[p - 1];
+  const moved = paragraphs[p].map((word) => word.with(4, before[0][4]) as Word);
+  return paragraphs.toSpliced(p - 1, 2, [...before, ...moved]);
+}
+
+/** Seconds that a paragraph can last before the next sentence starts another. */
+export const LENGTHS = [5, 10, 15, 20, 30, 40, 60];
+const PAUSE = 2;
+
+/** Divide it all again, as the server does: by speaker, by pauses and by length. */
+export function regroup(paragraphs: Paragraphs, seconds: number): Paragraphs {
+  const made: Paragraphs = [];
+  for (const word of paragraphs.flat()) {
+    const block = made.at(-1);
+    const last = block?.at(-1);
+    const long = block && last && word[0] - block[0][0] > seconds && /[.?!…]$/.test(last[2]);
+    if (!block || !last || long || word[4] !== last[4] || word[0] - last[1] > PAUSE)
+      made.push([word]);
+    else block.push(word);
+  }
+  return made;
+}
+
+/** The length with which it is divided now, or null if it was divided in another way. */
+export function lengthOf(paragraphs: Paragraphs): number | null {
+  const starts = (list: Paragraphs) => list.map((paragraph) => paragraph.length).join();
+  const now = starts(paragraphs);
+  // The usual one first: a short transcript is the same with several.
+  return [15, ...LENGTHS].find((seconds) => starts(regroup(paragraphs, seconds)) === now) ?? null;
+}
+
 /** The words are right: they are no longer doubtful. */
 export function confirm(paragraphs: Paragraphs, from: Place, to: Place): Paragraphs {
   return paragraphs.map((paragraph, p) => {

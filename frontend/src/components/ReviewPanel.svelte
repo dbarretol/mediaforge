@@ -8,12 +8,19 @@ import { clock } from '../state/time';
 import {
   confirm,
   DOUBTFUL,
+  giveRest,
+  joinBefore,
+  LENGTHS,
+  lengthOf,
   type Place,
   placeAt,
+  regroup,
   retext,
   setSpeaker,
+  splitAt,
   textOf,
 } from '../state/transcript';
+import Modal from './Modal.svelte';
 
 let { review }: { review: Review } = $props();
 
@@ -102,15 +109,65 @@ function onclick(e: MouseEvent) {
   app.player?.seek(paragraphs[at.p][exact ? at.w : 0][0]);
 }
 
-/** The value of a list of people: a number, nobody, or someone new. */
-function speakerFrom(value: string): number | null {
-  if (value === 'new') return Math.max(0, ...people) + 1;
-  return value ? Number(value) : null;
+// --- Who speaks ---
+
+/** The person whose name is asked for. */
+let naming = $state.raw<{
+  speaker: number;
+  /** Not in the list yet. */
+  isNew: boolean;
+  /** The words to give them. */
+  range: { from: Place; to: Place } | null;
+} | null>(null);
+let name = $state('');
+let rest = $state(false);
+const loose = $derived(paragraphs.filter((paragraph) => paragraph[0][4] === null).length);
+
+function askName(speaker: number | null, range: { from: Place; to: Place } | null = null) {
+  name = speaker === null ? '' : (names[speaker] ?? '');
+  // The first person is often the only one.
+  rest = !people.length;
+  naming = {
+    speaker: speaker ?? Math.max(0, ...people) + 1,
+    isNew: speaker === null,
+    range,
+  };
+}
+
+function acceptName() {
+  if (!naming) return;
+  const { speaker, range, isNew } = naming;
+  naming = null;
+  let next = paragraphs;
+  if (range) next = setSpeaker(next, range.from, range.to, speaker);
+  if (isNew && rest) next = giveRest(next, speaker);
+  review.change({ paragraphs: next, names: named(speaker, name) });
+  forget();
 }
 
 function assign(from: Place, to: Place, e: Event & { currentTarget: HTMLSelectElement }) {
-  const speaker = speakerFrom(e.currentTarget.value);
+  const list = e.currentTarget;
+  const { value } = list;
+  if (value === 'new' || value === 'rename') {
+    const now = paragraphs[from.p][from.w][4];
+    list.value = String(now ?? ''); // in case that no name is given
+    if (value === 'new') askName(null, { from, to });
+    else askName(now);
+    return;
+  }
+  const speaker = value ? Number(value) : null;
   review.change({ paragraphs: setSpeaker(paragraphs, from, to, speaker) });
+  forget();
+}
+
+// --- The paragraphs ---
+
+const seconds = $derived(exact ? lengthOf(paragraphs) : null);
+
+function divide(from: Place) {
+  review.change({
+    paragraphs: from.w ? splitAt(paragraphs, from) : joinBefore(paragraphs, from.p),
+  });
   forget();
 }
 
@@ -124,11 +181,11 @@ function forget() {
   document.getSelection()?.removeAllRanges();
 }
 
-function rename(speaker: number, name: string) {
-  const { [speaker]: _, ...rest } = names;
-  const clean = name.trim().replace(/\s+/g, ' ');
-  if (clean === (names[speaker] ?? '')) return;
-  review.change({ names: clean ? { ...rest, [speaker]: clean } : rest });
+function named(speaker: number, text: string): Record<number, string> {
+  const { [speaker]: before = '', ...others } = names;
+  const clean = text.trim().replace(/\s+/g, ' ');
+  if (clean === before) return names;
+  return clean ? { ...others, [speaker]: clean } : others;
 }
 
 // --- Correcting a paragraph ---
@@ -203,11 +260,23 @@ async function reopen() {
   <summary>People ({people.length})</summary>
   {#each people as speaker (speaker)}
     <label class="field"><span>Speaker {speaker}</span>
-      <input type="text" value={names[speaker] ?? ''} placeholder="Name" maxlength="100" disabled={review.locked} onchange={(e) => rename(speaker, e.currentTarget.value)} /></label>
-  {:else}<p class="hint">Say who speaks in a paragraph, or choose some words and say whose they are.</p>{/each}
+      <input type="text" value={names[speaker] ?? ''} placeholder="Name" maxlength="100" disabled={review.locked} onchange={(e) => review.change({ names: named(speaker, e.currentTarget.value) })} /></label>
+  {/each}
+  <button type="button" disabled={review.locked} onclick={() => askName(null)}>Add a person…</button>
   <p class="hint">Changes reach the Markdown{subtitles ? ' and the subtitles' : ''} by themselves. What the model wrote is kept.</p>
   <button type="button" disabled={untouched || review.locked} onclick={() => review.change({ paragraphs: original, names: {} })}>Go back to what the model wrote</button>
 </details>
+
+<div class="shape">
+  {#if exact}
+    <label>Paragraphs
+      <input type="range" min="0" max={LENGTHS.length - 1} step="1" disabled={review.locked}
+        value={LENGTHS.indexOf(seconds ?? 15)} aria-valuetext={seconds ? `About ${seconds} seconds` : 'Divided by hand'}
+        onchange={(e) => review.change({ paragraphs: regroup(paragraphs, LENGTHS[Number(e.currentTarget.value)]) })} />
+      <span class="muted">{seconds ? `about ${seconds} s` : 'divided by hand'}</span></label>
+  {/if}
+  <span class="hint">Double-click a word, or select several, to split there or say whose they are.</span>
+</div>
 
 <!-- svelte-ignore a11y_click_events_have_key_events (the time of each paragraph is a button) -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -220,7 +289,7 @@ async function reopen() {
       <div class="who">
         <button type="button" class="link time" onclick={() => { following = true; app.player?.seek(start); }} title="Go there">{clock(start, 0)}</button>
         <select value={paragraph[0][4] ?? ''} disabled={review.locked} aria-label="Who speaks at {clock(start, 0)}"
-          onchange={(e) => assign({ p, w: 0 }, { p, w: paragraph.length - 1 }, e)}>{@render options()}</select>
+          onchange={(e) => assign({ p, w: 0 }, { p, w: paragraph.length - 1 }, e)}>{@render options(paragraph[0][4])}</select>
         <button type="button" class="link edit" disabled={review.locked} onclick={() => edit(p)} aria-label="Correct the paragraph at {clock(start, 0)}">Correct</button>
       </div>
       {#if review.editing === p}
@@ -239,21 +308,37 @@ async function reopen() {
   <div class="chosen">
     <span>{count} {count === 1 ? 'word' : 'words'}</span>
     <label>Said by
-      <select value="choose" onchange={(e) => assign(from, to, e)}><option value="choose" disabled>Choose…</option>{@render options()}</select></label>
+      <select value="choose" onchange={(e) => assign(from, to, e)}><option value="choose" disabled>Choose…</option>{@render options(null)}</select></label>
+    {#if from.w || from.p}<button type="button" onclick={() => divide(from)}>{from.w ? 'Split here' : 'Join to the one above'}</button>{/if}
     <button type="button" onclick={check} title="They are no longer marked as doubtful">Mark as right</button>
   </div>
 {/if}
 
-{#snippet options()}
-  <option value="">Nobody</option>
+{#if naming}
+  <Modal title={naming.isNew ? 'Who speaks?' : `Rename ${nameOf(naming.speaker)}`} onClose={() => (naming = null)} onSubmit={acceptName}>
+    <label class="field"><span>Name</span>
+      <input type="text" bind:value={name} maxlength="100" placeholder="Speaker {naming.speaker}" autocomplete="off" /></label>
+    {#if naming.isNew && loose}
+      <label class="check"><input type="checkbox" bind:checked={rest} />
+        <span>They say everything that has no speaker yet<span class="hint">For a recording with one person, this is all of it.</span></span></label>
+    {/if}
+    {#snippet buttons()}<button type="submit" class="primary">{naming?.isNew ? 'Add' : 'Rename'}</button>{/snippet}
+  </Modal>
+{/if}
+
+{#snippet options(now: number | null)}
+  <option value="">No speaker</option>
   {#each people as speaker (speaker)}<option value={speaker}>{nameOf(speaker)}</option>{/each}
-  <option value="new">Someone new</option>
+  <option value="new">Add a person…</option>
+  {#if now !== null}<option value="rename">Rename {nameOf(now)}…</option>{/if}
 {/snippet}
 
 <style>
   .head, .chosen { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); font-size: var(--text-sm); }
   .head { min-height: 3rem; }
   .space { flex: 1; }
+  .shape { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line-soft); font-size: var(--text-sm); }
+  .shape label { display: flex; align-items: center; gap: var(--space-2); }
   .callout { display: grid; justify-items: start; gap: var(--space-2); margin: var(--space-2) var(--space-4) 0; }
   .people { flex: none; max-height: 40%; overflow-y: auto; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line-soft); }
   ol { flex: 1; min-height: 6rem; overflow-y: auto; margin: 0; padding: var(--space-2) var(--space-4) var(--space-4); list-style: none; }

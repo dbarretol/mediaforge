@@ -3,7 +3,17 @@ import type { Word } from '../api';
 import { neighbour, withMark } from './marks';
 import { channels, median, piecesAt } from './sound';
 import { clock, parseClock } from './time';
-import { confirm, placeAt, retext, setSpeaker } from './transcript';
+import {
+  confirm,
+  giveRest,
+  joinBefore,
+  lengthOf,
+  placeAt,
+  regroup,
+  retext,
+  setSpeaker,
+  splitAt,
+} from './transcript';
 
 test('times are written and read back', () => {
   expect(clock(3723.45)).toBe('1:02:03.450');
@@ -120,4 +130,34 @@ test('the word that is heard is found', () => {
   expect(placeAt(talk, 4)).toEqual({ p: 0, w: 2 });
   expect(placeAt(talk, 99)).toEqual({ p: 1, w: 2 });
   expect(placeAt([[[3, 4, 'late', 1, null]]], 1)).toBeNull();
+});
+
+test('paragraphs are split, joined, and given to who has none', () => {
+  const split = splitAt(talk, { p: 1, w: 1 });
+  expect(texts(split)).toEqual(['So Nour agrees.', 'Yes,', 'I do.']);
+  expect(texts(joinBefore(split, 2))).toEqual(texts(talk));
+  expect(joinBefore(talk, 1)[0].every((w) => w[4] === 1)).toBe(true);
+  expect(splitAt(talk, { p: 1, w: 0 })).toBe(talk);
+  const free = setSpeaker(talk, { p: 1, w: 0 }, { p: 1, w: 2 }, null);
+  expect(giveRest(free, 5).map((p) => p[0][4])).toEqual([1, 5]);
+});
+
+test('the length of the paragraphs can be changed, and is known afterwards', () => {
+  const long: Word[] = Array.from({ length: 60 }, (_, i) => [
+    i,
+    i + 1,
+    i % 3 ? 'a' : 'b.',
+    1,
+    null,
+  ]);
+  for (const seconds of [5, 20]) {
+    const made = regroup([long], seconds);
+    expect(made.flat()).toEqual(long);
+    expect(made.slice(0, -1).every((p) => p.at(-1)?.[2] === 'b.')).toBe(true);
+    expect(lengthOf(made)).toBe(seconds);
+  }
+  expect(regroup([long], 5).length).toBeGreaterThan(regroup([long], 20).length);
+  expect(lengthOf(splitAt([long], { p: 0, w: 2 }))).toBeNull();
+  // Neither a pause nor a change of speaker is ever joined.
+  expect(texts(regroup(talk, 60))).toEqual(texts(talk));
 });
