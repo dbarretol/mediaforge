@@ -14,6 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import samples
+from mediaforge import downloads
 from mediaforge.errors import Cancelled, MediaError
 from mediaforge.media.probe import probe
 from mediaforge.server import dropped, picker
@@ -364,9 +365,9 @@ def test_folders_inside_and_what_a_sheet_lacks(client: TestClient, tmp_path: Pat
 def test_models_are_downloaded_and_removed(
     client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    file = models.ModelFile("a.onnx", 5, hashlib.sha256(b"right").hexdigest())
-    model = models.Model("text", "someone/text", (file,))
-    other = models.Model("other", "someone/other", (file,))
+    file = downloads.ModelFile("a.onnx", 5, hashlib.sha256(b"right").hexdigest())
+    model = downloads.Model("text", "someone/text", (file,))
+    other = downloads.Model("other", "someone/other", (file,))
     monkeypatch.setattr(models, "FOR_TEXT", {"parakeet": model, "cohere": other})
     monkeypatch.setattr(models, "FOR_ANY", ())
     monkeypatch.setattr(models, "FOR_SPEAKERS", ())
@@ -377,7 +378,7 @@ def test_models_are_downloaded_and_removed(
         assert ready.wait(10)
         return io.BytesIO(b"right")
 
-    monkeypatch.setattr(models.urllib.request, "urlopen", answer)
+    monkeypatch.setattr(downloads.urllib.request, "urlopen", answer)
     before = client.get("/api/defaults").json()["models"]
     assert before["cohere"] == {"to_download": 5, "to_download_speakers": 5, "size": 0}
     job = client.post("/api/models/download", json={}).json()

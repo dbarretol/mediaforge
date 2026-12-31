@@ -16,7 +16,7 @@ from onnx_asr.adapters import TimestampedSegmentResult
 from typer.testing import CliRunner
 
 import samples
-from mediaforge import cli
+from mediaforge import cli, downloads
 from mediaforge.errors import Cancelled, MediaError
 from mediaforge.media.files import find_recordings
 from mediaforge.media.probe import probe
@@ -198,17 +198,17 @@ def test_finds_audio_and_video(media: Path) -> None:
 def test_models_are_checked_when_downloaded(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    good = models.ModelFile("a.onnx", 5, hashlib.sha256(b"right").hexdigest())
-    model = models.Model("m", "someone/m/resolve/1", (good,))
+    good = downloads.ModelFile("a.onnx", 5, hashlib.sha256(b"right").hexdigest())
+    model = downloads.Model("m", "someone/m/resolve/1", (good,))
     answers = [b"wrong", b"right"]
     monkeypatch.setattr(
-        models.urllib.request, "urlopen", lambda url, timeout: io.BytesIO(answers.pop(0))
+        downloads.urllib.request, "urlopen", lambda url, timeout: io.BytesIO(answers.pop(0))
     )
     with pytest.raises(MediaError, match="damaged"):
-        models.download(models.missing((model,), tmp_path), tmp_path)
+        downloads.download(downloads.missing((model,), tmp_path), tmp_path)
     assert not list((tmp_path / "m").iterdir())
-    models.download(models.missing((model,), tmp_path), tmp_path)
-    assert models.missing((model,), tmp_path) == []
+    downloads.download(downloads.missing((model,), tmp_path), tmp_path)
+    assert downloads.missing((model,), tmp_path) == []
 
 
 def test_words_in_other_alphabets_are_doubtful() -> None:
@@ -259,22 +259,24 @@ def test_only_long_mixed_pieces_are_done_again() -> None:
 @pytest.fixture
 def pretend_models(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Small models, one for each use, that can be downloaded without a network."""
-    file = models.ModelFile("a.onnx", 5, hashlib.sha256(b"right").hexdigest())
+    file = downloads.ModelFile("a.onnx", 5, hashlib.sha256(b"right").hexdigest())
     text, other, ears, voices = (
-        models.Model(name, f"someone/{name}", (file,))
+        downloads.Model(name, f"someone/{name}", (file,))
         for name in ("text", "other", "ears", "voices")
     )
     monkeypatch.setattr(models, "FOR_TEXT", {"parakeet": text, "cohere": other})
     monkeypatch.setattr(models, "FOR_ANY", (ears,))
     monkeypatch.setattr(models, "FOR_SPEAKERS", (voices,))
     monkeypatch.setenv("MEDIAFORGE_MODELS", str(tmp_path / "models"))
-    monkeypatch.setattr(models.urllib.request, "urlopen", lambda url, timeout: io.BytesIO(b"right"))
+    monkeypatch.setattr(
+        downloads.urllib.request, "urlopen", lambda url, timeout: io.BytesIO(b"right")
+    )
     return tmp_path / "models"
 
 
 def test_models_are_downloaded_and_removed_when_asked(pretend_models: Path) -> None:
     run = CliRunner().invoke
-    assert "no speech models" in run(cli.app, ["models", "remove"]).output
+    assert "no models" in run(cli.app, ["models", "remove"]).output
     assert run(cli.app, ["models", "download"]).exit_code == 0
     shown = run(cli.app, ["models"]).output.splitlines()
     assert ["on this computer" in line for line in shown[:4]] == [True, False, True, False]
@@ -293,7 +295,7 @@ def test_removing_says_when_another_copy_keeps_the_space(pretend_models: Path) -
     run = CliRunner().invoke
     run(cli.app, ["models", "download"])
     (pretend_models / "copy.onnx").hardlink_to(pretend_models / "text" / "a.onnx")
-    assert models.remove((models.FOR_TEXT["parakeet"],), pretend_models) == models.Removed(
+    assert downloads.remove((models.FOR_TEXT["parakeet"],), pretend_models) == downloads.Removed(
         5, freed=0
     )
 
