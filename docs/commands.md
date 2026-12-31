@@ -244,6 +244,8 @@ Each video gets a folder, usually of 1 to 5 MB, with:
 | `archive.json` | Name, size, dates, and the SHA-256 of the original and of each file here |
 | `transcript.md` | Only with `--transcript` |
 
+If the picture starts after the sound, the summary and the pictures start with the picture.
+
 **These do not replace the video:** it cannot be rebuilt from them.
 
 ```mermaid
