@@ -28,6 +28,7 @@ _ENGLISH |= {"with", "are", "have", "was", "what"}
 
 class Parakeet:
     name = "Parakeet TDT 0.6B v3"
+    caution = ""  # the doubtful words are marked, and that is explained there
 
     def __init__(self, root: Path) -> None:
         voice = onnx_asr.load_vad("silero", root / SILERO.folder)

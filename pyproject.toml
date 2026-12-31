@@ -16,6 +16,7 @@ dependencies = [
     "pyyaml>=6.0.5",
     "rich>=15.0.0",
     "sherpa-onnx>=2.0.4",
+    "transcribe-cpp>=0.6.0",
     "typer>=0.29.5",
     "uvicorn>=0.58.0",
 ]
@@ -35,13 +36,13 @@ artifacts = ["src/mediaforge/server/dist"]
 format.line-ending = "lf"
 line-length = 100
 target-version = "py313"
-src = ["src", "tests", "scripts"]
+src = ["src", "tests", "scripts", "benchmarks"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
 
 [tool.pyright]
-include = ["src", "tests", "scripts"]
+include = ["src", "tests", "scripts", "benchmarks"]
 extraPaths = ["tests"]
 pythonVersion = "3.13"
 typeCheckingMode = "standard"
@@ -53,6 +54,9 @@ addopts = "-q -n 4"
 [dependency-groups]
 dev = [
     "httpx2>=2.18.1",
+    "jiwer>=4.0.0",
+    "num2words>=0.5.14",
+    "psutil>=7.2.2",
     "pyright>=1.1.414",
     "pytest>=9.2.0",
     "pytest-xdist>=3.9.0",

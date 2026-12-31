@@ -34,9 +34,10 @@
   writing, and `run.py` writes and checks the result. `split/cuts.py` reads the YAML file.
 - `sheet/` makes contact sheets and snapshots; `moments.py` chooses what to show.
 - `transcribe/` turns speech into text. `words.py` has the types and the interfaces that engines
-  follow; `parakeet.py` and `speaker_models.py` are the only files that load the models' libraries;
-  `text.py` writes the Markdown and the subtitles; `models.py` lists the models; `tools.py`
-  downloads them and loads them once.
+  follow; `parakeet.py`, `cohere.py` and `speaker_models.py` are the only files that load the models'
+  libraries; `text.py` writes the Markdown and the subtitles; `models.py` lists the models;
+  `tools.py` downloads them and loads them once. Parakeet is the usual engine, and Cohere is chosen.
+  An engine that cannot say something, such as its confidence, returns None and warns in `caution`.
 - `archive/` keeps the essence of a video. `fingerprint.py` turns it into votes and compares them,
   `catalog.py` reads, compares and checks the archives, `summary.py` makes the short video,
   `trash.py` is the only code that removes an original, and `run.py` puts it all together. It uses
@@ -46,6 +47,8 @@
   routes, `jobs.py` the long work and `preview.py` what the browser cannot play.
 - `frontend/` is the interface (Svelte, TypeScript, Vite). `state/sound.ts` keeps a separate sound
   in step with the picture. The build goes to `server/dist`, which is not in the repository.
+- `benchmarks/` compares speech models on public recordings, which are downloaded and never
+  committed. The application does not use it. Its `README.md` says how to try another model.
 - `README.md` is the overview for visitors, and `docs/commands.md` the reference of every option: a
   new or changed option goes there. Pictures in `docs/images` never show personal media or paths.
 - Tools never import `cli.py` or `server/`, nor another tool unless the design says so.

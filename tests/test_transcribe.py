@@ -6,9 +6,12 @@ import math
 from collections.abc import Iterator
 from pathlib import Path
 from threading import Event
+from types import SimpleNamespace
+from typing import cast
 
 import numpy as np
 import pytest
+import transcribe_cpp
 from onnx_asr.adapters import TimestampedSegmentResult
 from typer.testing import CliRunner
 
@@ -17,7 +20,8 @@ from mediaforge import cli
 from mediaforge.errors import Cancelled, MediaError
 from mediaforge.media.files import find_recordings
 from mediaforge.media.probe import probe
-from mediaforge.transcribe import models
+from mediaforge.transcribe import cohere, models
+from mediaforge.transcribe.cohere import Cohere, blocks, lost
 from mediaforge.transcribe.parakeet import Parakeet, common_words, join_tokens, slipped
 from mediaforge.transcribe.run import Options, Tools, read_sound, transcribe
 from mediaforge.transcribe.speakers import assign
@@ -26,7 +30,9 @@ from mediaforge.transcribe.tools import SpeechTools
 from mediaforge.transcribe.words import RATE, Sound, Turn, Word
 
 
-def said(text: str, *, start: float = 0, each: float = 0.5, confidence: float = 1) -> list[Word]:
+def said(
+    text: str, *, start: float = 0, each: float = 0.5, confidence: float | None = 1
+) -> list[Word]:
     return [
         Word(start + i * each, start + (i + 1) * each, word, confidence)
         for i, word in enumerate(text.split())
@@ -35,6 +41,7 @@ def said(text: str, *, start: float = 0, each: float = 0.5, confidence: float = 
 
 class Pretend:
     name = "Pretend"
+    caution = ""
 
     def __init__(self, words: list[Word]) -> None:
         self.given = words
@@ -243,3 +250,158 @@ def test_only_long_mixed_pieces_are_done_again() -> None:
         (7.5, "again"),
         (15.5, "que la"),
     ]
+
+
+@pytest.fixture
+def pretend_models(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Small models, one for each use, that can be downloaded without a network."""
+    file = models.ModelFile("a.onnx", 5, hashlib.sha256(b"right").hexdigest())
+    text, other, ears, voices = (
+        models.Model(name, f"someone/{name}", (file,))
+        for name in ("text", "other", "ears", "voices")
+    )
+    monkeypatch.setattr(models, "FOR_TEXT", {"parakeet": text, "cohere": other})
+    monkeypatch.setattr(models, "FOR_ANY", (ears,))
+    monkeypatch.setattr(models, "FOR_SPEAKERS", (voices,))
+    monkeypatch.setenv("MEDIAFORGE_MODELS", str(tmp_path / "models"))
+    monkeypatch.setattr(models.urllib.request, "urlopen", lambda url, timeout: io.BytesIO(b"right"))
+    return tmp_path / "models"
+
+
+def test_models_are_downloaded_and_removed_when_asked(pretend_models: Path) -> None:
+    run = CliRunner().invoke
+    assert "no speech models" in run(cli.app, ["models", "remove"]).output
+    assert run(cli.app, ["models", "download"]).exit_code == 0
+    shown = run(cli.app, ["models"]).output.splitlines()
+    assert ["on this computer" in line for line in shown[:4]] == [True, False, True, False]
+    assert run(cli.app, ["models", "download", "--speakers"]).exit_code == 0
+    mine = pretend_models / "text" / "mine.txt"
+    mine.write_text("keep")
+
+    assert "Nothing was deleted" in run(cli.app, ["models", "remove"], input="n\n").output
+    assert (pretend_models / "text" / "a.onnx").exists()
+    assert run(cli.app, ["models", "remove"], input="y\n").exit_code == 0
+    assert [path for path in pretend_models.rglob("*") if path.is_file()] == [mine]
+    assert not (pretend_models / "voices").exists()
+
+
+def test_removing_says_when_another_copy_keeps_the_space(pretend_models: Path) -> None:
+    run = CliRunner().invoke
+    run(cli.app, ["models", "download"])
+    (pretend_models / "copy.onnx").hardlink_to(pretend_models / "text" / "a.onnx")
+    assert models.remove((models.FOR_TEXT["parakeet"],), pretend_models) == models.Removed(
+        5, freed=0
+    )
+
+
+def test_one_model_is_removed_and_the_rest_stay(pretend_models: Path) -> None:
+    run = CliRunner().invoke
+    run(cli.app, ["models", "download"])
+    assert run(cli.app, ["models", "download", "--model", "cohere"]).exit_code == 0
+    assert run(cli.app, ["models", "remove", "--model", "cohere", "--yes"]).exit_code == 0
+    assert sorted(path.name for path in pretend_models.iterdir()) == ["ears", "text"]
+
+
+def test_the_model_can_be_chosen(
+    media: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[str] = []
+
+    def pretend(self: SpeechTools, *_: object) -> Tools:
+        asked.append(self.choice)
+        return HELLO
+
+    monkeypatch.setattr(SpeechTools, "_open", pretend)
+    base = ["transcribe", str(media / "voice.wav"), "-o", str(tmp_path), "--overwrite"]
+    run = CliRunner().invoke
+    assert run(cli.app, base).exit_code == run(cli.app, [*base, "--model", "cohere"]).exit_code == 0
+    assert asked == ["parakeet", "cohere"]
+    assert run(cli.app, [*base, "--model", "other"]).exit_code == 2
+
+
+def test_the_caution_of_a_model_is_written(media: Path, tmp_path: Path) -> None:
+    class Unsure(Pretend):
+        caution = "Check it."
+
+    tools = Tools(Unsure(said("Hello there.", confidence=None)))
+    (out,) = transcribe(media / "talk.mp4", tmp_path, Options(), lambda: tools)
+    text = out.read_text(encoding="utf-8")
+    assert "\n> Check it.\n" in text and "Hello there." in text and "==" not in text
+
+
+def test_blocks_end_at_a_silence() -> None:
+    speech = [(0.0, 20.0), (20.0, 40.0), (41.0, 62.0), (62.1, 80.0), (81.0, 90.0)]
+    assert list(blocks(speech)) == [speech[:4], speech[4:]]
+    assert list(blocks([])) == []
+
+
+def test_speech_without_words_is_found() -> None:
+    speech = [(0.0, 10.0), (12.0, 20.0)]
+    assert lost(speech, []) == [(0.0, 20.0)]
+    assert lost(speech, said("one two", start=0, each=5) + said("three", start=12, each=8)) == []
+    assert lost(speech, said("one", start=0, each=4)) == [(4.0, 20.0)]
+    assert lost(speech, said("late", start=16, each=4)) == [(0.0, 16.0)]
+    assert lost(speech, said("one", each=9) + said("two", start=13, each=7)) == []  # too short
+
+
+class PretendCohere:
+    """Hears one word in each second, but only the first language of what it is given."""
+
+    def __init__(self) -> None:
+        self.heard: list[int] = []
+
+    def process(self, sound: Sound, **_: object) -> "PretendCohere":
+        return self
+
+    def segment(self) -> list[tuple[float, float]]:
+        return [(1.0, 5.0), (5.5, 11.0)]
+
+    def run(self, part: Sound, *, timestamps: str) -> transcribe_cpp.Result:
+        self.heard.append(len(part) // RATE)
+        said = [
+            transcribe_cpp.Word(f" {second:.0f}", i * 1000, i * 1000 + 1000, 0, 0, 0)
+            for i, second in enumerate(part[::RATE])
+            if (second < 5) == (part[0] < 5)
+        ]
+        return cast(transcribe_cpp.Result, SimpleNamespace(words=said))
+
+
+def test_cohere_listens_again_to_what_it_left_out() -> None:
+    engine, pretend = Cohere.__new__(Cohere), PretendCohere()
+    engine._voice = engine._session = pretend  # pyright: ignore
+    sound = np.repeat(np.arange(12, dtype=np.float32), RATE)
+    words = list(engine.words(sound))
+    assert [word.text for word in words] == ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
+    assert pretend.heard == [10, 5]
+    assert all(word.confidence is None for word in words)
+    assert [word.start for word in words] == sorted(word.start for word in words)
+
+
+def test_a_failure_of_cohere_says_what_to_do(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cohere.onnx_asr, "load_vad", lambda *_: None)
+    with pytest.raises(MediaError, match="Parakeet"):
+        Cohere(tmp_path)  # there is no model there
+
+
+def test_cohere_lets_go_of_the_model_when_it_ends(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    closed: list[bool] = []
+
+    class Model:
+        def __init__(self, path: Path) -> None:
+            self.me = self  # like the real one, it does not go away by itself
+
+        def session(self, **_: object) -> None: ...
+
+        def close(self) -> None:
+            closed.append(True)
+
+    monkeypatch.setattr(cohere.onnx_asr, "load_vad", lambda *_: None)
+    monkeypatch.setattr(cohere.transcribe_cpp, "Model", Model)
+    engine = Cohere(tmp_path)
+    assert not closed
+    del engine
+    assert closed == [True]

@@ -85,6 +85,10 @@ class Jobs:
         active = (job for job in self.all() if job.state not in _ENDED)
         return any(path == source.resolve() for job in active for source in job.sources)
 
+    def busy(self, tools: set[str]) -> bool:
+        """Whether a job of these tools has not ended."""
+        return any(job.tool in tools and job.state not in _ENDED for job in self.all())
+
     def cancel(self, job_id: int) -> None:
         job = self.get(job_id)
         job.cancel.set()

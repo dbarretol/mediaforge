@@ -80,7 +80,8 @@ snapshots, of the moments you mark. This is a sheet of 4 by 3 pictures:
 ![A contact sheet: twelve pictures of a video, each with its time](docs/images/sheet.jpg)
 
 **Transcribe:** videos or audio files, with or without speakers. The result can be read there, with
-the words that the model was least sure of marked.
+the words that the model was least sure of marked. There are two models to choose from, and the page
+says [when each one is better](docs/commands.md#which-model-to-choose).
 
 ![A transcript open in the page, with one doubtful word marked](docs/images/transcribe.png)
 

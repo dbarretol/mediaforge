@@ -32,6 +32,7 @@ from mediaforge.sheet.snapshots import make_snapshots
 from mediaforge.split import run as splitting
 from mediaforge.split.cuts import CutList, read_cuts, write_cuts
 from mediaforge.split.plan import output_folder
+from mediaforge.transcribe import models
 from mediaforge.transcribe.run import Options, transcribe
 from mediaforge.transcribe.tools import SpeechTools
 
@@ -131,6 +132,17 @@ class DroppedIn(BaseModel):
     modified: float
 
 
+class ModelsIn(BaseModel):
+    model: models.Choice = "parakeet"
+    speakers: bool = False
+    """Whether to get the ones that tell speakers apart as well."""
+
+
+class RemoveIn(BaseModel):
+    model: models.Choice | None = None
+    """Only this one, or all of them."""
+
+
 class PathIn(BaseModel):
     path: str
 
@@ -205,6 +217,7 @@ class SnapshotsIn(BaseModel):
 
 class TranscribeIn(BaseModel):
     videos: Annotated[list[Path], Field(min_length=1)]
+    model: models.Choice = "parakeet"
     speakers: Literal["auto"] | Annotated[int, Field(ge=1, le=20)] | None = None
     subtitles: bool = False
     track: Annotated[int, Field(ge=1)] = 1
@@ -483,16 +496,40 @@ def create_app(workspace: Workspace) -> FastAPI:
     @app.get("/api/defaults")
     def defaults() -> dict[str, Any]:
         """What the page cannot know: where the archives go, and what is left to download."""
+        root = models.models_folder()
         return {
             "archive_dir": str(archive_folder()),
-            "to_download": SpeechTools().to_download(),
-            "to_download_speakers": SpeechTools(tell_apart=True).to_download(),
+            "models": {
+                choice: {
+                    "to_download": SpeechTools(choice).to_download(),
+                    "to_download_speakers": SpeechTools(choice, tell_apart=True).to_download(),
+                    "size": models.on_disk((model,), root),
+                }
+                for choice, model in models.FOR_TEXT.items()
+            },
+            "models_size": models.on_disk(models.every(), root),
         }
+
+    @app.post("/api/models/download")
+    def download_models(body: ModelsIn) -> dict[str, Any]:
+        def work(report: Report, cancel: Event) -> Outcome:
+            SpeechTools(body.model, tell_apart=body.speakers).download(staged(report), cancel)
+            return Outcome([], ["The speech models are ready."])
+
+        return show(jobs.add("models", "Speech models", work))
+
+    @app.post("/api/models/remove")
+    def remove_models(body: RemoveIn) -> dict[str, int]:
+        if jobs.busy({"models", "transcribe", "archive"}):
+            raise MediaError("A job may need the speech models. Wait until it ends, or stop it.")
+        chosen = (models.FOR_TEXT[body.model],) if body.model else models.every()
+        removed = models.remove(chosen, models.models_folder())
+        return {"size": removed.size, "freed": removed.freed}
 
     @app.post("/api/transcribe")
     def transcripts(body: TranscribeIn) -> list[dict[str, Any]]:
         people = body.speakers if isinstance(body.speakers, int) else None
-        tools = SpeechTools(tell_apart=body.speakers is not None, people=people)
+        tools = SpeechTools(body.model, tell_apart=body.speakers is not None, people=people)
         options = Options(track=body.track, subtitles=body.subtitles)
 
         def job(path: Path) -> Job:

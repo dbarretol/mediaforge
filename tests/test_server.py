@@ -1,5 +1,7 @@
 """The API of the interface, with real files and without a browser."""
 
+import hashlib
+import io
 import shutil
 import time
 from collections.abc import Iterator
@@ -19,6 +21,7 @@ from mediaforge.server.jobs import Jobs, Report
 from mediaforge.server.preview import RATE
 from mediaforge.server.recent import Recent
 from mediaforge.split.cuts import CutList, read_cuts, write_cuts
+from mediaforge.transcribe import models
 from mediaforge.transcribe.run import Tools
 from mediaforge.transcribe.tools import SpeechTools
 from mediaforge.transcribe.words import Sound, Word
@@ -164,6 +167,7 @@ def pretend_speech(monkeypatch: pytest.MonkeyPatch) -> list[SpeechTools]:
 
     class Engine:
         name = "Pretend"
+        caution = ""
 
         def words(self, sound: Sound) -> Iterator[Word]:
             yield Word(0, 1, "Hello.", 1)
@@ -184,10 +188,10 @@ def test_transcripts_of_video_and_audio(
     assert client.get("/api/recent").json() == [str(voice.resolve())]
     both = client.post("/api/videos", json={"paths": [str(talk.parent)], "sounds": True}).json()
     assert [Path(path).name for path in both] == ["talk.mp4", "voice.m4a"]
-    body = {"videos": both, "speakers": 2, "subtitles": True}
+    body = {"videos": both, "speakers": 2, "subtitles": True, "model": "cohere"}
     jobs = [finish(client, j["id"]) for j in client.post("/api/transcribe", json=body).json()]
     assert [j["state"] for j in jobs] == ["done", "done"]
-    assert [tools.people for tools in pretend_speech] == [2]  # loaded once for both
+    assert [(t.choice, t.people) for t in pretend_speech] == [("cohere", 2)]  # once for both
     assert [Path(p).name for p in jobs[1]["outputs"]] == ["voice_transcript.md", "voice.srt"]
     assert "Hello." in client.get(f"/api/jobs/{jobs[0]['id']}/text").text
     assert client.post("/api/transcribe", json={**body, "speakers": 0}).status_code == 422
@@ -321,3 +325,37 @@ def test_folders_inside_and_what_a_sheet_lacks(client: TestClient, tmp_path: Pat
     done = finish(client, job["id"])
     assert done["state"] == "done"
     assert "pictures are missing" in done["notes"][0]
+
+
+def test_models_are_downloaded_and_removed(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    file = models.ModelFile("a.onnx", 5, hashlib.sha256(b"right").hexdigest())
+    model = models.Model("text", "someone/text", (file,))
+    other = models.Model("other", "someone/other", (file,))
+    monkeypatch.setattr(models, "FOR_TEXT", {"parakeet": model, "cohere": other})
+    monkeypatch.setattr(models, "FOR_ANY", ())
+    monkeypatch.setattr(models, "FOR_SPEAKERS", ())
+    monkeypatch.setenv("MEDIAFORGE_MODELS", str(tmp_path / "models"))
+    ready = Event()
+
+    def answer(url: str, timeout: float) -> io.BytesIO:
+        assert ready.wait(10)
+        return io.BytesIO(b"right")
+
+    monkeypatch.setattr(models.urllib.request, "urlopen", answer)
+    before = client.get("/api/defaults").json()["models"]
+    assert before["cohere"] == {"to_download": 5, "to_download_speakers": 5, "size": 0}
+    job = client.post("/api/models/download", json={}).json()
+    refused = client.post("/api/models/remove", json={})
+    assert refused.status_code == 400 and "Wait" in refused.json()["detail"]
+    ready.set()
+    assert finish(client, job["id"])["state"] == "done"
+    assert client.get("/api/defaults").json()["models_size"] == 5
+    finish(client, client.post("/api/models/download", json={"model": "cohere"}).json()["id"])
+    assert client.get("/api/defaults").json()["models_size"] == 10
+    one = client.post("/api/models/remove", json={"model": "cohere"})
+    assert one.json() == {"size": 5, "freed": 5}
+    assert client.get("/api/defaults").json()["models"]["parakeet"]["size"] == 5
+    assert client.post("/api/models/remove", json={}).json() == {"size": 5, "freed": 5}
+    assert client.get("/api/defaults").json()["models_size"] == 0

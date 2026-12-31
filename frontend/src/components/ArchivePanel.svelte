@@ -44,7 +44,7 @@ function useDefault() {
   <h2>Archive</h2>
   <p class="hint">Keeps the essence of a video that takes too much space: a summary of one minute, pictures, the technical facts and a fingerprint to recognise it later. The video cannot be rebuilt from them.</p>
   <label class="check"><input type="checkbox" bind:checked={transcript} />
-    <span>Keep what is said as well<span class="hint">Slower, and only if there is speech.{#if defaults?.to_download}{' '}The first time, it downloads {fileSize(defaults.to_download)} from Hugging Face.{/if}</span></span></label>
+    <span>Keep what is said as well<span class="hint">Slower, and only if there is speech. It uses Parakeet, as it copes better with mixed languages.{#if defaults?.models.parakeet.to_download}{' '}The first time, it downloads {fileSize(defaults.models.parakeet.to_download)} from Hugging Face.{/if}</span></span></label>
   <p class="hint">Nothing is deleted. Once it is archived, you can choose to delete the original.</p>
 </section>
 

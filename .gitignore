@@ -30,3 +30,6 @@ desktop.ini
 *.mp3
 *.wav
 *.flac
+
+# Recordings and results of the benchmarks: benchmarks/samples.py makes them again
+benchmarks/data/

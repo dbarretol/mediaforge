@@ -14,6 +14,7 @@ const NAMES = {
   transcribe: 'Transcript',
   archive: 'Archive',
   lookup: 'Look up',
+  models: 'Download',
   preview: '',
 };
 
@@ -78,7 +79,7 @@ async function forget() {
             </span>
             {#if job.original}<button type="button" class="danger" onclick={() => (deleting = job)}><Icon name="trash" size={16} /> Delete the original…</button>{/if}
           {:else if job.state === 'cancelled'}
-            <span class="muted">Stopped. Nothing was written.</span>
+            <span class="muted">{job.tool === 'models' ? 'Stopped. What was already complete stays.' : 'Stopped. Nothing was written.'}</span>
           {:else}
             <p class="callout error">{job.error}</p>
           {/if}

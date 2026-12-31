@@ -23,7 +23,7 @@ export type Tool = 'mux' | 'split' | 'sheet' | 'snapshots' | 'transcribe' | 'arc
 
 export interface Job {
   id: number;
-  tool: Tool | 'lookup' | 'preview';
+  tool: Tool | 'lookup' | 'models' | 'preview';
   title: string;
   state: 'waiting' | 'working' | 'done' | 'failed' | 'cancelled';
   /** What it is doing now, if it has several steps. */
@@ -36,11 +36,15 @@ export interface Job {
   original: { path: string; size: number } | null;
 }
 
+/** What turns speech into text. */
+export type SpeechModel = 'parakeet' | 'cohere';
+
 export interface Defaults {
   archive_dir: string;
-  /** Bytes of the speech models that are not on this computer yet. */
-  to_download: number;
-  to_download_speakers: number;
+  /** In bytes: what is not on this computer yet, and what the model itself takes on it. */
+  models: Record<SpeechModel, { to_download: number; to_download_speakers: number; size: number }>;
+  /** Bytes that all the speech models take on this computer. */
+  models_size: number;
 }
 
 export interface MuxPlan {
@@ -105,6 +109,11 @@ export const api = {
   openCuts: (path: string) => call<Cuts>('POST', 'cuts/open', { path }),
   run: (tool: Tool | 'lookup', body: object) => call<Job | Job[]>('POST', tool, body),
   defaults: () => call<Defaults>('GET', 'defaults'),
+  downloadModels: (model: SpeechModel, speakers: boolean) =>
+    call<Job>('POST', 'models/download', { model, speakers }),
+  /** Only one, or all of them. */
+  removeModels: (model: SpeechModel | null) =>
+    call<{ size: number; freed: number }>('POST', 'models/remove', { model }),
   letGo: (id: number) => call<null>('POST', `jobs/${id}/let-go`),
   text: async (id: number) => {
     const answer = await fetch(`/api/jobs/${id}/text`);
