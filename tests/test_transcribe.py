@@ -25,7 +25,7 @@ from mediaforge.transcribe.cohere import Cohere, blocks, lost
 from mediaforge.transcribe.parakeet import Parakeet, common_words, join_tokens, slipped
 from mediaforge.transcribe.run import Options, Tools, read_sound, transcribe
 from mediaforge.transcribe.speakers import assign
-from mediaforge.transcribe.text import markdown, srt
+from mediaforge.transcribe.text import markdown, paragraphs, srt
 from mediaforge.transcribe.tools import SpeechTools
 from mediaforge.transcribe.words import RATE, Sound, Turn, Word
 
@@ -88,15 +88,15 @@ def test_markdown_has_times_speakers_and_doubts() -> None:
         Word(1.5, 2, "Khan.", 0.4, 1),
         Word(3661, 3662, "a_b", 1, 2),
     ]
-    text = markdown("talk", [("File", "talk.mp4")], words)
+    text = markdown("talk", [("File", "talk.mp4")], list(paragraphs(words)))
     assert "**[00:00:00] Speaker 1**\n\nHello to ==Noor Khan.==\n" in text
     assert "**[01:01:01] Speaker 2**\n\na\\_b\n" in text
     assert "==like this==" in text
-    assert "doubtful" not in markdown("talk", [], said("All clear."))
+    assert "doubtful" not in markdown("talk", [], [said("All clear.")])
 
 
 def test_long_speech_is_split_at_a_sentence() -> None:
-    text = markdown("t", [], said("one two three. " * 60))
+    text = markdown("t", [], list(paragraphs(said("one two three. " * 60))))
     blocks = [line for line in text.splitlines() if line.startswith("one")]
     assert len(blocks) == 3
     assert all(block.endswith("three.") for block in blocks)
@@ -128,11 +128,15 @@ def test_times_match_those_of_the_file(media: Path, tmp_path: Path) -> None:
 def test_writes_transcript_and_subtitles(media: Path, tmp_path: Path) -> None:
     tools = Tools(HELLO.engine, PretendSpeakers())
     outs = transcribe(media / "talk.mp4", tmp_path, Options(subtitles=True), lambda: tools)
-    assert [out.name for out in outs] == ["talk_transcript.md", "talk.srt"]
+    assert [out.name for out in outs] == ["talk_transcript.md", "talk.srt", "talk_transcript.json"]
     text = outs[0].read_text(encoding="utf-8")
     assert "- **Speakers:** 2" in text and "- **Made with:** Pretend" in text
     assert "Hello there." in text and "Speaker 2" in text
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["talk.srt", "talk_transcript.md"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "talk.srt",
+        "talk_transcript.json",
+        "talk_transcript.md",
+    ]
 
 
 def test_problems_are_found_before_loading_the_models(media: Path, tmp_path: Path) -> None:
@@ -324,7 +328,7 @@ def test_the_caution_of_a_model_is_written(media: Path, tmp_path: Path) -> None:
         caution = "Check it."
 
     tools = Tools(Unsure(said("Hello there.", confidence=None)))
-    (out,) = transcribe(media / "talk.mp4", tmp_path, Options(), lambda: tools)
+    out = transcribe(media / "talk.mp4", tmp_path, Options(), lambda: tools)[0]
     text = out.read_text(encoding="utf-8")
     assert "\n> Check it.\n" in text and "Hello there." in text and "==" not in text
 
