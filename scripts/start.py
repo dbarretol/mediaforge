@@ -49,7 +49,7 @@ FRONTEND_FILES = (
 )
 
 
-VITE_PORT = 5213  # as in frontend/vite.config.ts
+VITE_PORT = 5233  # as in frontend/vite.config.ts
 VITE_WAIT = 30  # seconds for Vite to start
 
 #: Exit codes of a server stopped with Ctrl+C: no reason to keep the window open.
@@ -174,11 +174,11 @@ def develop(argv: list[str]) -> int:
 
 def _options(argv: list[str]) -> tuple[int, str | None, bool]:
     """The port of the server, the video to open and whether to open the browser."""
-    port, video = 8040, None
+    port, video = 8060, None
     rest = iter(argv)
     for arg in rest:
         if arg == "--port":
-            port = int(next(rest, "8040"))
+            port = int(next(rest, "8060"))
         elif arg.startswith("--port="):
             port = int(arg.split("=", 1)[1])
         elif not arg.startswith("-"):
