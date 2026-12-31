@@ -87,7 +87,7 @@ function onkeydown(e: KeyboardEvent) {
   if (at.matches('input:not([type=checkbox], [type=radio], [type=range]), select, textarea'))
     return;
   if (e.key === '?') app.keysShown = true;
-  if (!app.video || e.altKey) return;
+  if (!app.video || app.video.still || e.altKey) return; // a picture has no player
   // The controls keep the keys they already use.
   if (e.key === ' ' && at.matches('button, a, summary, input:not([type=range])')) return;
   if (at.matches('input[type=radio]') && e.key.startsWith('Arrow')) return;

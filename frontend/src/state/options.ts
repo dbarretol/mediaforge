@@ -26,6 +26,7 @@ export const freshOptions = () => ({
     more: [] as string[],
     model: 'rmbg' as CutoutModel,
     processor: false,
+    format: 'png' as 'png' | 'webp',
     outputDir: null as string | null,
     overwrite: false,
   },

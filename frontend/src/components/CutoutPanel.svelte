@@ -67,14 +67,15 @@ const made = $derived(
   ),
 );
 
-/** Do only that one again, in the same place. */
+/** Do only that one again, in the same place and in another file. */
 const again = ({ source, outputs: [result] }: Job) =>
   app.run('cutout', {
     pictures: [source],
     model: 'birefnet',
     processor: options.processor,
+    format: result.endsWith('.webp') ? 'webp' : 'png',
     output_dir: result.slice(0, -baseName(result).length - 1),
-    overwrite: true,
+    overwrite: false,
   });
 
 $effect(() => {
@@ -82,6 +83,7 @@ $effect(() => {
     pictures: files,
     model: options.model,
     processor: options.model === 'birefnet' && options.processor,
+    format: options.format,
     output_dir: options.outputDir,
     overwrite: options.overwrite,
   };
@@ -101,7 +103,7 @@ $effect(() => {
     <h2>Not good enough?</h2>
     <p class="hint">BiRefNet lite is a little more precise, above all with hair.
       {#if found?.birefnet.to_download}It is downloaded first ({fileSize(found.birefnet.to_download)}).{/if}
-      The first time takes about a minute, and up to 7 GB of memory. The new cutout replaces this one.</p>
+      The first time takes about a minute, and up to 7 GB of memory. This cutout stays, and you can compare them.</p>
     <button type="button" onclick={() => again(made)} disabled={busy}>Try with BiRefNet lite</button>
   </section>
 {/if}
@@ -135,18 +137,26 @@ $effect(() => {
     <label class="check"><input type="checkbox" bind:checked={options.processor} />
       <span>Do not use the graphics card<span class="hint">Slower. For when the card gives problems.</span></span></label>
   {/if}
+  <fieldset>
+    <legend>Save as</legend>
+    <label class="check"><input type="radio" value="png" bind:group={options.format} />
+      <span>PNG<span class="hint">Loses nothing, and opens everywhere. It takes more than a JPEG.</span></span></label>
+    <label class="check"><input type="radio" value="webp" bind:group={options.format} />
+      <span>WebP<span class="hint">Several times smaller, for a little loss of colour. Some older programs do not open it.</span></span></label>
+  </fieldset>
   <p class="callout warn">Glass, smoke and other transparent things often come out wrong: look at the result.</p>
   {#if download}
     <p class="callout warn">{NAMES[options.model]} is downloaded first ({fileSize(download)}), from Hugging Face.
       {found?.[options.model].licence}</p>
   {/if}
-  <p class="hint">All the work is done on this computer. The result is a transparent PNG of the same size, <em>name</em>_cutout.png.</p>
+  <p class="hint">All the work is done on this computer. The result is transparent and of the same size, <em>name</em>_cutout_{options.model}.{options.format}.</p>
 </section>
 
 <section>
   <h2>Pictures</h2>
   <FileList bind:files bind:more={options.more} kind="pictures" />
-  <label class="check"><input type="checkbox" bind:checked={options.overwrite} />Replace existing results</label>
+  <label class="check"><input type="checkbox" bind:checked={options.overwrite} />
+    <span>Replace existing results<span class="hint">Otherwise, a new cutout gets a number: _2, _3…</span></span></label>
   <details open={Boolean(options.outputDir)}>
     <summary>Where the results go</summary>
     <div class="row">
