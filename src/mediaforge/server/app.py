@@ -19,7 +19,7 @@ from mediaforge.archive import catalog
 from mediaforge.archive.catalog import archive_folder, read_catalog
 from mediaforge.archive.run import Done, Stage, archive, let_go, look_up
 from mediaforge.cutout import models as cutout_models
-from mediaforge.cutout.run import cut_out, output_name
+from mediaforge.cutout.run import Format, cut_out, output_name
 from mediaforge.cutout.tools import CutoutTools
 from mediaforge.errors import MediaError
 from mediaforge.history import recorded
@@ -308,6 +308,7 @@ class CutoutIn(BaseModel):
     pictures: Annotated[list[Path], Field(min_length=1)]
     model: cutout_models.Choice = "rmbg"
     processor: bool = False
+    format: Format = "png"
     output_dir: Path | None = None
     overwrite: bool = False
 
@@ -739,21 +740,30 @@ def create_app(workspace: Workspace) -> FastAPI:
     @app.post("/api/cutout")
     def cutouts(body: CutoutIn) -> list[dict[str, Any]]:
         tools = CutoutTools(body.model, graphics=not body.processor)
-        results = {(body.output_dir or p.parent) / output_name(p).lower() for p in body.pictures}
-        if len(results) < len(body.pictures):
+        names = [(p, output_name(p, body.model, body.format).lower()) for p in body.pictures]
+        results = {(body.output_dir or path.parent) / name for path, name in names}
+        if body.overwrite and len(results) < len(body.pictures):
             raise MediaError(
-                "Two of these pictures would give a result with the same name: "
-                "do them separately, in different folders."
+                "Two of these pictures have the same name, and one result would replace the other. "
+                "Do not replace the existing results: the second will get a number."
             )
 
         def job(path: Path) -> Job:
             def work(report: Report, cancel: Event) -> Outcome:
                 stage = staged(report)
-                with recorded("cutout", path, model=body.model, processor=body.processor) as diary:
+                with recorded(
+                    "cutout",
+                    path,
+                    model=body.model,
+                    processor=body.processor,
+                    format=body.format,
+                ) as diary:
                     done = cut_out(
                         path,
                         body.output_dir or path.parent,
                         lambda: tools.load(stage, cancel),
+                        model=body.model,
+                        kind=body.format,
                         overwrite=body.overwrite,
                         on_stage=stage,
                         cancel=cancel,
@@ -826,26 +836,26 @@ def create_app(workspace: Workspace) -> FastAPI:
 
     @app.get("/api/jobs/{job_id}/picture")
     def picture(job_id: int) -> FileResponse:
-        return result(job_id, ".jpg", catalog.SHEET)
+        return result(job_id, {".jpg"}, catalog.SHEET)
 
     @app.get("/api/jobs/{job_id}/cutout")
     def cutout_picture(job_id: int) -> FileResponse:
-        found = result(job_id, ".png", "")
+        found = result(job_id, {".png", ".webp"}, "")
         # Its own name, to save it or drag it from the page.
         found.headers["Content-Disposition"] = _named(Path(found.path).name)
         return found
 
     @app.get("/api/jobs/{job_id}/summary")
     def summary(job_id: int) -> FileResponse:
-        return result(job_id, ".mp4", catalog.SUMMARY)
+        return result(job_id, {".mp4"}, catalog.SUMMARY)
 
-    def result(job_id: int, suffix: str, archived: str) -> FileResponse:
+    def result(job_id: int, suffixes: set[str], archived: str) -> FileResponse:
         """The first file that a job wrote, or one of those in the archive it made or found."""
         for job in jobs.all():
             if job.id == job_id and job.outputs:
                 archives = job.tool in {"archive", "lookup"}
                 file = job.outputs[0] / archived if archives else job.outputs[0]
-                if file.suffix == suffix and file.is_file():
+                if file.suffix in suffixes and file.is_file():
                     return FileResponse(file, headers={"Cache-Control": "no-cache"})
         raise HTTPException(404, "There is no such result.")
 

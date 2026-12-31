@@ -1,6 +1,7 @@
 """Finding the files to work on."""
 
 import os
+import re
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -20,7 +21,8 @@ PICTURE_SUFFIXES = frozenset(
 )
 
 CUTOUT_ENDING = "_cutout"
-"""How the names of the pictures without background end."""
+"""In the names of the pictures without background, before the model and the number."""
+_CUTOUT = re.compile(rf"{CUTOUT_ENDING}(_(rmbg|birefnet)(_\d+)?)?$")
 
 
 # A folder with both holds the archive of a video, and its summary is not one more video.
@@ -41,7 +43,7 @@ def find_pictures(sources: list[Path], *, deep: bool = False) -> list[Path]:
     """Like find_videos, with pictures. The cutouts inside a folder are results, and are skipped."""
     given = {source.resolve() for source in sources}
     found = _find(sources, PICTURE_SUFFIXES, "pictures", deep)
-    wanted = [path for path in found if path in given or not path.stem.endswith(CUTOUT_ENDING)]
+    wanted = [path for path in found if path in given or not _CUTOUT.search(path.stem)]
     if not wanted:
         raise MediaError("There are no pictures there, except for cutouts.")
     return wanted
