@@ -58,6 +58,12 @@ def test_corrections_reach_every_file_and_the_original_stays(files: Files) -> No
     assert not back.transcript.corrected
 
 
+def test_the_data_has_a_line_for_each_word(files: Files) -> None:
+    text = files.data.read_text(encoding="utf-8")
+    assert '\n      [0.5, 1.0, "Nour.", 0.3, 1]\n    ],\n    [\n' in text
+    assert json.loads(text)["title"] == "talk"
+
+
 def test_nothing_saved_elsewhere_is_replaced(files: Files) -> None:
     found = open_transcript(files)
     assert found

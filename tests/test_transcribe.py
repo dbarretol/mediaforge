@@ -98,7 +98,7 @@ def test_markdown_has_times_speakers_and_doubts() -> None:
 def test_long_speech_is_split_at_a_sentence() -> None:
     text = markdown("t", [], list(paragraphs(said("one two three. " * 60))))
     blocks = [line for line in text.splitlines() if line.startswith("one")]
-    assert len(blocks) == 3
+    assert len(blocks) == 6  # 90 seconds
     assert all(block.endswith("three.") for block in blocks)
 
 
