@@ -1,8 +1,9 @@
 <script lang="ts">
-import { api, type Defaults, type SpeechModel } from '../api';
+import { api, baseName, type Defaults, type SpeechModel, type Transcript } from '../api';
 import { app } from '../state/app.svelte';
 import { fileSize } from '../state/time';
 import FileList from './FileList.svelte';
+import Icon from './Icon.svelte';
 import Modal from './Modal.svelte';
 import ModelStatus from './ModelStatus.svelte';
 import Tip from './Tip.svelte';
@@ -15,7 +16,10 @@ let speakers = $state<'none' | 'count' | 'auto'>('none');
 let count = $state(2);
 let subtitles = $state(false);
 let track = $state(1);
+let outputDir = $state<string | null>(null);
 let overwrite = $state(false);
+let made = $state.raw<Transcript | null>(null);
+let unreadable = $state('');
 let defaults = $state.raw<Defaults | null>(null);
 let removing = $state<SpeechModel | 'all' | null>(null);
 
@@ -38,6 +42,25 @@ $effect(() => {
 });
 async function look() {
   defaults = await api.defaults();
+  unreadable = '';
+  try {
+    made = await app.findTranscript();
+  } catch (error) {
+    made = null;
+    unreadable = (error as Error).message;
+  }
+}
+async function pickTranscript() {
+  await app.attempt(async () => {
+    const [path] = await api.pick('transcript');
+    if (path) await app.openReview(path);
+  });
+}
+async function pickFolder() {
+  await app.attempt(async () => {
+    const [folder] = await api.pick('folder');
+    if (folder) outputDir = folder;
+  });
 }
 const active = $derived(app.jobs.filter((j) => ['waiting', 'working'].includes(j.state)));
 const busy = $derived(active.some((j) => ['models', 'transcribe', 'archive'].includes(j.tool)));
@@ -73,6 +96,7 @@ $effect(() => {
     speakers: people,
     subtitles,
     track: tracks.length > 1 ? track : 1,
+    output_dir: outputDir,
     overwrite,
   };
   app.generate = files.length && valid && !silent ? () => app.run('transcribe', body) : null;
@@ -80,7 +104,20 @@ $effect(() => {
 </script>
 
 <section>
-  <h2>Transcript</h2>
+  <h2>Read and correct</h2>
+  {#if made}
+    <p class="path">{made.file}</p>
+    <button type="button" onclick={() => app.attempt(() => app.openReview())}>Open the transcript</button>
+  {:else if unreadable}
+    <p class="callout error">{unreadable}</p>
+  {:else}
+    <p class="hint">{app.video ? baseName(app.video.path) : 'This file'} has no transcript beside it yet. Generate makes one.</p>
+  {/if}
+  <button type="button" class="link" onclick={pickTranscript}>Open another transcript…</button>
+</section>
+
+<section>
+  <h2>New transcript</h2>
   {#if silent}<p class="callout warn">This video has no audio.</p>{/if}
   <fieldset>
     <legend>Model</legend>
@@ -126,7 +163,7 @@ $effect(() => {
       </select>
     </label>
   {/if}
-  <p class="hint">In English or Spanish, in <em>name</em>_transcript.md beside each file. All the work is done on this computer. An hour of speech takes several minutes.</p>
+  <p class="hint">In English or Spanish, in <em>name</em>_transcript.md. A .json file goes with it, with the time of each word: it is what lets you follow and correct the text. All the work is done on this computer. An hour of speech takes several minutes.</p>
   {#if download}
     <p class="callout warn">Generate downloads what is missing first ({fileSize(download)}), from Hugging Face.</p>
   {/if}
@@ -135,7 +172,13 @@ $effect(() => {
 <section>
   <h2>Files</h2>
   <FileList bind:files sounds />
-  <label class="check"><input type="checkbox" bind:checked={overwrite} />Replace existing results</label>
+  <div class="row">
+    <button type="button" onclick={pickFolder}><Icon name="folder" /> Another folder…</button>
+    {#if outputDir}<button type="button" class="quiet" onclick={() => (outputDir = null)}>Beside each file</button>{/if}
+  </div>
+  <p class="path">{outputDir ?? 'The results go beside each file.'}</p>
+  <label class="check"><input type="checkbox" bind:checked={overwrite} />
+    <span>Replace existing results<span class="hint">Never those that you corrected.</span></span></label>
 </section>
 
 {#snippet status(which: SpeechModel)}

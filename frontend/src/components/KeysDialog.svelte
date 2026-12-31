@@ -28,6 +28,14 @@ const ROWS: [string, [keys: string[], what: string][]][] = [
     ],
   ],
   [
+    'Transcript',
+    [
+      [['E'], 'Correct the paragraph that is heard'],
+      [['Ctrl+Enter', 'Esc'], 'While correcting: accept, or leave it as it was'],
+      [['Ctrl+Space'], 'Play or pause, also while correcting'],
+    ],
+  ],
+  [
     'File',
     [
       [['Ctrl+O'], 'Open a video or a recording'],
@@ -56,7 +64,7 @@ const ROWS: [string, [keys: string[], what: string][]][] = [
 
 <style>
   h3 { margin-bottom: var(--space-1); font-size: var(--text-sm); color: var(--muted); }
-  dl { display: grid; grid-template-columns: 8.5rem 1fr; gap: var(--space-1) var(--space-3); margin: 0; font-size: var(--text-sm); }
+  dl { display: grid; grid-template-columns: 9.5rem 1fr; gap: var(--space-1) var(--space-3); margin: 0; font-size: var(--text-sm); }
   dt { display: flex; align-items: center; gap: var(--space-1); }
   dd { margin: 0; }
 </style>

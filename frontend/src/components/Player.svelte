@@ -70,7 +70,7 @@ onMount(() => {
       app.notice = { tone: 'error', text };
     };
   }
-  app.player = { seek, toggle, step };
+  app.player = { seek, toggle, step, pause: () => video.pause() };
   let request = video.requestVideoFrameCallback(shown);
 
   function shown(_: number, frame: VideoFrameCallbackMetadata) {
@@ -91,6 +91,16 @@ onMount(() => {
     app.player = null;
     void context?.close();
   };
+});
+
+// Without picture there are no frames to follow, and `timeupdate` is too slow for the words.
+$effect(() => {
+  if (media.picture || !playing) return;
+  let request = requestAnimationFrame(function follow() {
+    app.moment = video.currentTime;
+    request = requestAnimationFrame(follow);
+  });
+  return () => cancelAnimationFrame(request);
 });
 
 function silence() {

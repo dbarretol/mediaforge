@@ -2,7 +2,6 @@
 import { api, baseName, type Job, pictureUrl, summaryUrl } from '../api';
 import { app } from '../state/app.svelte';
 import { fileSize } from '../state/time';
-import { pieces } from '../state/transcript';
 import Icon from './Icon.svelte';
 import Modal from './Modal.svelte';
 
@@ -19,7 +18,6 @@ const NAMES = {
 };
 
 let deleting = $state.raw<Job | null>(null);
-let reading = $state.raw<{ title: string; text: string } | null>(null);
 
 const jobs = $derived(app.jobs.filter((j) => j.tool !== 'preview').reverse());
 const active = (job: Job) => job.state === 'waiting' || job.state === 'working';
@@ -28,12 +26,6 @@ async function cancel(job: Job) {
   await app.attempt(async () => {
     await api.cancel(job.id);
     await app.refresh();
-  });
-}
-
-async function read(job: Job) {
-  await app.attempt(async () => {
-    reading = { title: app.jobName(job), text: await api.text(job.id) };
   });
 }
 
@@ -75,7 +67,7 @@ async function forget() {
             <span class="row">
               {#if job.outputs.length}<button type="button" class="link" onclick={() => app.attempt(async () => { await api.reveal(job.outputs[0]); })}>Show in folder</button>{/if}
               {#if job.outputs.length && (job.tool === 'archive' || job.tool === 'lookup')}<a href={summaryUrl(job.id)} target="_blank">Watch the summary</a>{/if}
-              {#if job.tool === 'transcribe'}<button type="button" class="link" onclick={() => read(job)}>Read it</button>{/if}
+              {#if job.tool === 'transcribe'}<button type="button" class="link" onclick={() => app.attempt(() => app.reviewJob(job))}>Read or correct</button>{/if}
             </span>
             {#if job.original}<button type="button" class="danger" onclick={() => (deleting = job)}><Icon name="trash" size={16} /> Delete the original…</button>{/if}
           {:else if job.state === 'cancelled'}
@@ -97,9 +89,6 @@ async function forget() {
     {#snippet buttons()}<button type="submit" class="danger solid">Move to the Recycle Bin</button>{/snippet}
   </Modal>
 {/if}
-{#if reading}
-  <Modal title={reading.title} wide onClose={() => (reading = null)}><p class="text">{#each pieces(reading.text) as piece, i (i)}{#if piece.kind === 'strong'}<strong>{piece.text}</strong>{:else if piece.kind === 'doubtful'}<mark>{piece.text}</mark>{:else}{piece.text}{/if}{/each}</p></Modal>
-{/if}
 
 <style>
   h2 { display: flex; justify-content: space-between; align-items: baseline; }
@@ -112,7 +101,5 @@ async function forget() {
   .row { column-gap: var(--space-3); }
   a { color: var(--accent); font-weight: 600; }
   .note { overflow-wrap: anywhere; }
-  mark { background: var(--warn-bg); color: inherit; }
-  .text { white-space: pre-line; overflow-wrap: anywhere; font-size: var(--text-sm); }
   .callout { white-space: pre-line; overflow-wrap: anywhere; }
 </style>
