@@ -24,7 +24,7 @@ export const freshOptions = () => ({
   },
   cutout: {
     more: [] as string[],
-    model: 'birefnet' as CutoutModel,
+    model: 'rmbg' as CutoutModel,
     processor: false,
     outputDir: null as string | null,
     overwrite: false,

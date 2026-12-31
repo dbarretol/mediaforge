@@ -34,6 +34,8 @@ const facts = $derived.by(() => {
 let hear = $state<'new' | 'own' | 'both'>('new');
 let split = $state<ReturnType<typeof SplitPanel> | undefined>();
 let over = $state(false);
+/** While something of the page itself is dragged, such as a result: it is not a file to open. */
+let inside = false;
 
 const track = $derived(app.tool === 'mux' ? app.audio?.sounds[0] : undefined);
 const added = $derived(
@@ -150,7 +152,7 @@ function drop(e: DragEvent) {
   e.preventDefault();
   over = false;
   const file = e.dataTransfer?.files[0];
-  if (file) void app.attempt(() => app.drop(file));
+  if (file && !inside) void app.attempt(() => app.drop(file));
 }
 </script>
 
@@ -158,7 +160,9 @@ function drop(e: DragEvent) {
   {onkeydown}
   {onbeforeunload}
   onpopstate={(e) => app.attempt(() => app.visit(e.state))}
-  ondragover={(e) => { e.preventDefault(); over = true; }}
+  ondragstart={() => (inside = true)}
+  ondragend={() => (inside = false)}
+  ondragover={(e) => { e.preventDefault(); over = !inside; }}
   ondragleave={(e) => { if (!e.relatedTarget) over = false; }}
   ondrop={drop}
 />

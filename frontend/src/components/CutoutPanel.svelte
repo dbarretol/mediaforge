@@ -1,5 +1,5 @@
 <script lang="ts">
-import { api, type CutoutModel, type Defaults } from '../api';
+import { api, baseName, type CutoutModel, type Defaults, type Job } from '../api';
 import { app } from '../state/app.svelte';
 import { fileSize } from '../state/time';
 import { several } from '../state/tools';
@@ -60,6 +60,23 @@ async function pickFolder() {
   });
 }
 
+/** The cutout on the screen, if there is a more precise model to try. */
+const made = $derived(
+  app.jobs.findLast(
+    (j) => j.tool === 'cutout' && j.source === app.video?.path && j.state === 'done',
+  ),
+);
+
+/** Do only that one again, in the same place. */
+const again = ({ source, outputs: [result] }: Job) =>
+  app.run('cutout', {
+    pictures: [source],
+    model: 'birefnet',
+    processor: options.processor,
+    output_dir: result.slice(0, -baseName(result).length - 1),
+    overwrite: true,
+  });
+
 $effect(() => {
   const body = {
     pictures: files,
@@ -79,22 +96,22 @@ $effect(() => {
 });
 </script>
 
+{#if made?.model === 'rmbg'}
+  <section>
+    <h2>Not good enough?</h2>
+    <p class="hint">BiRefNet lite is a little more precise, above all with hair.
+      {#if found?.birefnet.to_download}It is downloaded first ({fileSize(found.birefnet.to_download)}).{/if}
+      The first time takes about a minute, and up to 7 GB of memory. The new cutout replaces this one.</p>
+    <button type="button" onclick={() => again(made)} disabled={busy}>Try with BiRefNet lite</button>
+  </section>
+{/if}
+
 <section>
   <h2>Remove the background</h2>
   <fieldset>
     <legend>Model</legend>
-    <div class="choice"><label class="check"><input type="radio" value="birefnet" bind:group={options.model} />
-      <span>BiRefNet lite<span class="hint">The usual one. A little better at hair and fine edges.</span></span></label>
-      <Tip about="BiRefNet lite"><strong>BiRefNet lite</strong>
-        <ul>
-          <li>Uses an Intel graphics card if there is one: about 3 seconds for each picture, and 9 without it.</li>
-          <li>The first picture takes about a minute, as the card is compared with the processor.</li>
-          <li>Needs up to 7 GB of memory: close what you do not need.</li>
-          <li>Takes 224 MB, and 290 MB more once it is prepared for the card.</li>
-        </ul></Tip></div>
-    {@render status('birefnet')}
     <div class="choice"><label class="check"><input type="radio" value="rmbg" bind:group={options.model} />
-      <span>RMBG 1.4<span class="hint">Lighter, and quicker without a graphics card. <strong>For non-commercial use only.</strong></span></span></label>
+      <span>RMBG 1.4<span class="hint">The usual one: light and quick. <strong>For non-commercial use only.</strong></span></span></label>
       <Tip about="RMBG 1.4"><strong>RMBG 1.4</strong>
         <ul>
           <li>By BRIA AI. Its license does not allow commercial use.</li>
@@ -103,6 +120,16 @@ $effect(() => {
           <li>Now and then it loses thin things, such as whiskers.</li>
         </ul></Tip></div>
     {@render status('rmbg')}
+    <div class="choice"><label class="check"><input type="radio" value="birefnet" bind:group={options.model} />
+      <span>BiRefNet lite<span class="hint">A little better at hair and fine edges. Try it when the other is not enough.</span></span></label>
+      <Tip about="BiRefNet lite"><strong>BiRefNet lite</strong>
+        <ul>
+          <li>Uses an Intel graphics card if there is one: about 3 seconds for each picture, and 9 without it.</li>
+          <li>The first picture takes about a minute, as the card is compared with the processor.</li>
+          <li>Needs up to 7 GB of memory: close what you do not need.</li>
+          <li>Takes 224 MB, and 290 MB more once it is prepared for the card.</li>
+        </ul></Tip></div>
+    {@render status('birefnet')}
   </fieldset>
   {#if options.model === 'birefnet'}
     <label class="check"><input type="checkbox" bind:checked={options.processor} />
