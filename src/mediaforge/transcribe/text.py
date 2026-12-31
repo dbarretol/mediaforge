@@ -19,10 +19,12 @@ _CUE_PAUSE = 0.7
 _SHORTEST_CUE = 1.0
 
 
-def markdown(title: str, facts: list[tuple[str, str]], words: list[Word]) -> str:
+def markdown(title: str, facts: list[tuple[str, str]], words: list[Word], caution: str = "") -> str:
     lines = [f"# {_escape(title)}", ""]
     lines += [f"- **{name}:** {_escape(value)}" for name, value in facts]
-    if any(word.confidence < DOUBTFUL for word in words):
+    if caution:
+        lines += ["", f"> {caution}"]
+    if any(_doubtful(word) for word in words):
         lines += [
             "",
             "> Words marked ==like this== are doubtful: check them against the recording.",
@@ -89,14 +91,18 @@ def _marked(words: list[Word]) -> str:
     doubtful = False
     for word in words:
         text = _escape(word.text)
-        if word.confidence >= DOUBTFUL:
+        if not _doubtful(word):
             parts.append(text)
         elif doubtful:
             parts[-1] = f"{parts[-1].removesuffix('==')} {text}=="
         else:
             parts.append(f"=={text}==")
-        doubtful = word.confidence < DOUBTFUL
+        doubtful = _doubtful(word)
     return " ".join(parts)
+
+
+def _doubtful(word: Word) -> bool:
+    return word.confidence is not None and word.confidence < DOUBTFUL
 
 
 def _escape(text: str) -> str:

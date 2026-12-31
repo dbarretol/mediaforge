@@ -7,11 +7,15 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Event
+from typing import Literal
 
 from mediaforge.errors import Cancelled, MediaError
 from mediaforge.media.output import finished_file
 
 _BLOCK = 1 << 20
+
+Choice = Literal["parakeet", "cohere"]
+"""Which model turns the speech into text. Parakeet is the usual one."""
 
 
 @dataclass(frozen=True)
@@ -64,6 +68,17 @@ PARAKEET = Model(
         ),
     ),
 )
+COHERE = Model(
+    "cohere-transcribe-2.0-q4_k_m",
+    "handy-computer/cohere-transcribe-2.0-gguf/resolve/c5ee570b152bafdede71a08da15a10526d889209",
+    (
+        ModelFile(
+            "cohere-transcribe-2.0-Q4_K_M.gguf",
+            1_404_711_296,
+            "27ce7f9d9a69bf00353e8d69a17a4a79f070fad993a3e836ab76514589da8890",
+        ),
+    ),
+)
 SILERO = Model(
     "silero-vad",
     "istupakov/silero-vad-onnx/resolve/4eb445749f1adca3812a6a971e870c7d344d733d",
@@ -103,6 +118,26 @@ TITANET = Model(
     ),
 )
 
+FOR_TEXT: dict[Choice, Model] = {"parakeet": PARAKEET, "cohere": COHERE}
+FOR_ANY = (SILERO,)
+"""Needed whichever is chosen."""
+FOR_SPEAKERS = (SEGMENTATION, TITANET)
+
+
+def every() -> tuple[Model, ...]:
+    return (*FOR_TEXT.values(), *FOR_ANY, *FOR_SPEAKERS)
+
+
+def needed(choice: Choice, *, tell_apart: bool) -> tuple[Model, ...]:
+    return (FOR_TEXT[choice], *FOR_ANY, *(FOR_SPEAKERS if tell_apart else ()))
+
+
+@dataclass(frozen=True)
+class Removed:
+    size: int
+    freed: int
+    """Less than ``size`` if a file has another name (a hard link) that keeps it on the disk."""
+
 
 def models_folder() -> Path:
     if chosen := os.environ.get("MEDIAFORGE_MODELS"):
@@ -121,6 +156,37 @@ def missing(models: tuple[Model, ...], root: Path) -> list[tuple[Model, ModelFil
         if not (path := root / model.folder / file.name).is_file()
         or path.stat().st_size != file.size
     ]
+
+
+def on_disk(models: tuple[Model, ...], root: Path) -> int:
+    """Bytes of the files that are there, complete or not."""
+    return sum(path.stat().st_size for path in _files(models, root))
+
+
+def remove(models: tuple[Model, ...], root: Path) -> Removed:
+    """Delete the files of these models, and nothing else that may be in the folder."""
+    size = freed = 0
+    for path in _files(models, root):
+        facts = path.stat()
+        try:
+            path.unlink()
+        except OSError as error:
+            raise MediaError(
+                f"The model file {path} could not be deleted: {error}\n"
+                "Close what may be using it, such as another transcription, and try again."
+            ) from error
+        size += facts.st_size
+        freed += facts.st_size if facts.st_nlink == 1 else 0
+    for model in models:
+        folder = root / model.folder
+        if folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
+    return Removed(size, freed)
+
+
+def _files(models: tuple[Model, ...], root: Path) -> list[Path]:
+    paths = (root / model.folder / file.name for model in models for file in model.files)
+    return [path for path in paths if path.is_file()]
 
 
 def download(

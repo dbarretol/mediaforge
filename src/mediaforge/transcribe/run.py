@@ -85,7 +85,7 @@ def transcribe(
     facts.append(("Made with", tools.engine.name))
     with finished_files(outs, overwrite=overwrite) as work:
         (work / outs[0].name).write_text(
-            markdown(path.stem, facts, words), encoding="utf-8", newline="\n"
+            markdown(path.stem, facts, words, tools.engine.caution), encoding="utf-8", newline="\n"
         )
         if options.subtitles:
             (work / outs[1].name).write_text(srt(words), encoding="utf-8", newline="\n")

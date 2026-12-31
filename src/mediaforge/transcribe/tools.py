@@ -9,7 +9,14 @@ from mediaforge.transcribe.run import Stage, Tools
 class SpeechTools:
     """Shared by all the files of one request, so that the models are loaded only once."""
 
-    def __init__(self, *, tell_apart: bool = False, people: int | None = None) -> None:
+    def __init__(
+        self,
+        choice: models.Choice = "parakeet",
+        *,
+        tell_apart: bool = False,
+        people: int | None = None,
+    ) -> None:
+        self.choice: models.Choice = choice
         self.tell_apart = tell_apart
         self.people = people
         self._tools: Tools | None = None
@@ -24,23 +31,33 @@ class SpeechTools:
         return sum(file.size for _, file in self._missing())
 
     def _missing(self) -> list[tuple[models.Model, models.ModelFile]]:
-        needed = (models.PARAKEET, models.SILERO)
-        if self.tell_apart:
-            needed += (models.SEGMENTATION, models.TITANET)
+        needed = models.needed(self.choice, tell_apart=self.tell_apart)
         return models.missing(needed, models.models_folder())
+
+    def download(self, report: Stage, cancel: Event | None = None) -> None:
+        """Fetch what is not here yet."""
+        if files := self._missing():
+            size = sum(file.size for _, file in files)
+            stage = f"Downloading the speech models ({size / 1e6:.0f} MB)"
+            models.download(
+                files,
+                models.models_folder(),
+                on_progress=lambda done: report(stage, done / size),
+                cancel=cancel,
+            )
 
     def _open(self, report: Stage, cancel: Event | None) -> Tools:
         root = models.models_folder()
-        if files := self._missing():
-            size = self.to_download()
-            stage = f"Downloading the speech models ({size / 1e6:.0f} MB)"
-            models.download(
-                files, root, on_progress=lambda done: report(stage, done / size), cancel=cancel
-            )
+        self.download(report, cancel)
         report("Loading the speech models", 0)
         # These libraries take a while to load, and the other tools do not need them.
-        from mediaforge.transcribe.parakeet import Parakeet
+        if self.choice == "cohere":
+            from mediaforge.transcribe.cohere import Cohere as Engine
+        else:
+            from mediaforge.transcribe.parakeet import Parakeet as Engine
+        engine = Engine(root)
+        if not self.tell_apart:
+            return Tools(engine)
         from mediaforge.transcribe.speaker_models import Speakers
 
-        speakers = Speakers(root, self.people) if self.tell_apart else None
-        return Tools(Parakeet(root), speakers)
+        return Tools(engine, Speakers(root, self.people))

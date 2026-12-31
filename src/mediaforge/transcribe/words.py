@@ -24,8 +24,8 @@ class Word:
     end: float
     text: str
     """With its punctuation, and no spaces around."""
-    confidence: float
-    """From 0 to 1."""
+    confidence: float | None
+    """From 0 to 1, or None if the engine does not say."""
     speaker: int | None = None
 
 
@@ -40,6 +40,8 @@ class Turn:
 
 class Engine(Protocol):
     name: str
+    caution: str
+    """What to know before trusting the text. Empty if there is nothing special."""
 
     def words(self, sound: Sound) -> Iterable[Word]:
         """The words in order, as they are recognised."""
