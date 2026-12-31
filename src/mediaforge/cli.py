@@ -345,17 +345,21 @@ def transcribe_command(
 
     tools = SpeechTools(model, tell_apart=speakers is not None, people=people)
 
-    def make(path: Path, folder: Path, progress: Progress) -> tuple[Path, list[str]]:
+    def make(path: Path, folder: Path, progress: Progress) -> tuple[Path, Checked]:
         show = _stages(path, progress)
-        written = transcribe(
-            path,
-            folder,
-            options,
-            lambda: tools.load(show),
-            overwrite=overwrite,
-            on_stage=show,
-        )
-        return written[0], []
+        with recorded(
+            "transcribe", path, model=model, speakers=speakers, **asdict(options)
+        ) as diary:
+            written = transcribe(
+                path,
+                folder,
+                options,
+                lambda: tools.load(show),
+                overwrite=overwrite,
+                on_stage=show,
+            )
+            diary.append(written.checked)
+        return written.files[0], written.checked
 
     _for_each(recordings, output_dir, make, deep=recursive, sounds=True)
 
@@ -446,9 +450,10 @@ def archive_command(
     The fingerprint lets "lookup" recognise the video later, even in another size or quality."""
     tools = SpeechTools()
 
-    def write_transcript(video: Path, folder: Path, report: Stage) -> Path:
+    def write_transcript(video: Path, folder: Path, report: Stage) -> tuple[Path, Checked]:
         options = Options(data=False)
-        return transcribe(video, folder, options, lambda: tools.load(report), on_stage=report)[0]
+        done = transcribe(video, folder, options, lambda: tools.load(report), on_stage=report)
+        return done.files[0], done.checked
 
     done: list[Done] = []
 
@@ -551,7 +556,7 @@ def ui_command(
 def _for_each(
     sources: list[Path],
     folder: Path | None,
-    make: Callable[[Path, Path, Progress], tuple[Path, list[str]]],
+    make: Callable[[Path, Path, Progress], tuple[Path, list[str] | Checked]],
     *,
     deep: bool,
     sounds: bool = False,
@@ -572,10 +577,12 @@ def _for_each(
         # Two files can share a name and differ in extension: a.mp4 and a.mkv.
         if target / video.stem in made:
             raise MediaError("Another file here has the same name: do it separately.")
-        out, notes = make(video, target, progress)
+        out, found = make(video, target, progress)
+        checked = found if isinstance(found, Checked) else Checked(warnings=found)
         made.add(target / video.stem)
-        incomplete += bool(notes)
-        return [f"Written: {out}", *(f"Warning: {note}" for note in notes)]
+        incomplete += bool(checked.warnings)
+        lines = [f"Written: {out}", *([checked.text] if checked.text else [])]
+        return [*lines, *(f"Warning: {warning}" for warning in checked.warnings)]
 
     find = find_recordings if sounds else find_videos
     with _errors():
