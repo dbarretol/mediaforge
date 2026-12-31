@@ -48,15 +48,6 @@ def test_sound_stays_in_time(media: Path, tmp_path: Path, name: str, exact: bool
     assert samples.beep_start(parts[1]) - picture == pytest.approx(samples.BEEP_AT, abs=0.03)
 
 
-def make_late(media: Path, late: Path, delay: float) -> None:
-    long = media / "long.mp4"
-    samples.ffmpeg(
-        *("-itsoffset", str(delay), "-i", long, "-i", long),
-        *("-map", "0:v", "-map", "1:a", "-c", "copy", late),
-    )
-    assert samples.picture_start(late) == pytest.approx(delay, abs=0.01)
-
-
 @pytest.mark.parametrize("suffix", [".mp4", ".mkv"])
 @pytest.mark.parametrize("delay", [0.15, 3])
 @pytest.mark.parametrize("exact", [False, True])
@@ -64,7 +55,8 @@ def test_picture_that_starts_after_the_sound(
     media: Path, tmp_path: Path, exact: bool, delay: float, suffix: str
 ) -> None:
     late = tmp_path / f"late{suffix}"
-    make_late(media, late, delay)
+    samples.make_late(media / "long.mp4", late, delay)
+    assert samples.picture_start(late) == pytest.approx(delay, abs=0.01)
     # In exact mode, the picture shown at each point is the first of its part.
     plan = prepare(late, [delay + 5, delay + 10], exact=exact)
     assert plan.duration == pytest.approx(delay + 20, abs=0.1)
@@ -75,7 +67,7 @@ def test_picture_that_starts_after_the_sound(
 
 def test_points_around_a_late_picture(media: Path, tmp_path: Path) -> None:
     late = tmp_path / "late.mp4"
-    make_late(media, late, 3)
+    samples.make_late(media / "long.mp4", late, 3)
     for exact in (False, True):
         with pytest.raises(MediaError, match="does not start until"):
             prepare(late, [2, 10], exact=exact)

@@ -320,7 +320,7 @@ def describe(media: Media) -> dict[str, Any]:
                 "index": s.index,
                 "codec": s.codec,
                 "channels": s.channels,
-                "duration": s.duration,
+                "duration": s.end,
                 "heard": s.codec in HEARD,
             }
             for s in media.of_kind("audio")
