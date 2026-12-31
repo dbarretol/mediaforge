@@ -271,7 +271,7 @@ uv run mediaforge models remove                 # deletes them all, after asking
 ```bash
 uv run mediaforge cutout photo.jpg                  # writes photo_cutout.png, transparent
 uv run mediaforge cutout C:\Pictures -o C:\Cutouts   # every picture in the folder
-uv run mediaforge cutout photo.jpg --model rmbg     # faster on the processor
+uv run mediaforge cutout photo.jpg --model birefnet --overwrite   # if the first is not enough
 ```
 
 The result is a PNG of the same size. The subject keeps its colours, and its edge loses the colour of
@@ -284,19 +284,20 @@ network is only used to download the model, the first time.
 - What was transparent already stays so. Of a file with several pictures, only the first is used.
 - The date, the camera and the place that a photo can have inside are not copied to the result.
 - In a folder, the files that end in `_cutout` are skipped, as they are results.
-- `--processor` does not use the graphics card.
+- `--processor` does not use the graphics card. Only BiRefNet uses it.
 
-| | `--model birefnet`, the usual one | `--model rmbg` |
+| | `--model rmbg`, the usual one | `--model birefnet` |
 |---|---|---|
-| Error at the edge, in 24 photos | 0.082 | 0.090 |
-| The same, in 4 of glass and fire | 0.25 | 0.28 |
-| Each picture, on an Intel i5-1135G7 | 3 s with its graphics card, 9 s without | 1.5 s |
-| Memory | Up to 7 GB | Up to 2 GB |
-| Model | [BiRefNet lite](https://huggingface.co/ZhengPeng7/BiRefNet_lite), 224 MB | [RMBG 1.4](https://huggingface.co/briaai/RMBG-1.4), by BRIA AI, 176 MB |
-| License | MIT | **Non-commercial use only** |
+| Error at the edge, in 24 photos | 0.090 | 0.082 |
+| The same, in 4 of glass and fire | 0.28 | 0.25 |
+| Each picture, on an Intel i5-1135G7 | 1.5 s | 3 s with its graphics card, 9 s without |
+| Memory | Up to 2 GB | Up to 7 GB |
+| Model | [RMBG 1.4](https://huggingface.co/briaai/RMBG-1.4), by BRIA AI, 176 MB | [BiRefNet lite](https://huggingface.co/ZhengPeng7/BiRefNet_lite), 224 MB |
+| License | **Non-commercial use only** | MIT |
 
 The error goes from 0 to 1, and less is better. It compares the edge with one cut out by hand, in
-photos of [AIM-500](https://github.com/JizhiziLi/AIM). With so few, the two models are about even.
+photos of [AIM-500](https://github.com/JizhiziLi/AIM). With so few, the two models are about even. Start
+with RMBG and, if hair or a fine edge comes out wrong, try BiRefNet. For commercial work, use only BiRefNet.
 
 BiRefNet runs on [OpenVINO](https://docs.openvino.ai), which uses the graphics card of Intel
 computers. A card can give a wrong result without any error, so the first picture is done on the
