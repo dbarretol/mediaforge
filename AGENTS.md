@@ -75,6 +75,16 @@
   `_ON_SCREEN` in `server/app.py`.
 - Errors a person can act on are `MediaError`, with what to do next.
 
+## Releases
+
+- The version is in `pyproject.toml` (then `uv lock`). Each archive and each line of the history keep it.
+- `CHANGELOG.md` says what a person notices, not each commit. A release needs its entry there, and its
+  number in the install command of the README.
+- From `main`, after the checks: `npm run build` in `frontend/`, and then `uv build --wheel`. The wheel
+  takes the interface as it was last built, so never skip the first one.
+- Publish only when the maintainer asks: a GitHub release with the tag `vX.Y.Z` and the wheel attached.
+- `frontend/public/third-party-licenses.txt` has the licences of what the built interface includes.
+
 ## Checks
 
 Before handing work over, all of these must pass:

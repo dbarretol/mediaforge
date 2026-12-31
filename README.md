@@ -42,7 +42,29 @@ You need:
 
 - [uv](https://docs.astral.sh/uv/), which also installs Python and the libraries.
 - [FFmpeg](https://ffmpeg.org) in the PATH. On Windows: `winget install Gyan.FFmpeg`.
-- [Node.js](https://nodejs.org) 26 or later, to build the interface. The command line does not need it.
+
+### Install it
+
+```bash
+uv tool install --python 3.13 https://github.com/dbarretol/mediaforge/releases/download/v0.2.0/mediaforge-0.2.0-py3-none-any.whl
+mediaforge ui                  # in the browser
+mediaforge sheet talk.mkv      # or from the command line
+```
+
+If the terminal does not find `mediaforge`, run `uv tool update-shell` and open a new one.
+
+The [releases](https://github.com/dbarretol/mediaforge/releases) have the newest version, and the
+[changelog](CHANGELOG.md) what is new in it. To update, run the command that the new release gives.
+`uv tool uninstall mediaforge` removes it, but not the speech models: before that,
+`mediaforge models remove` deletes them.
+
+The examples on the rest of this page are for a clone of the repository. If you installed it, leave
+`uv run` out.
+
+### Or run it from the source
+
+This also needs [Node.js](https://nodejs.org) 26 or later, to build the interface. The command line
+does not need it.
 
 ```bash
 git clone https://github.com/dbarretol/mediaforge.git
@@ -98,7 +120,7 @@ then, if you want, send the original to the Recycle Bin.
 ### Good to know
 
 Press `?` to see all the keys. The work goes on if you close the page; Ctrl+C in the window of the
-server stops it. The server is at `http://127.0.0.1:8040` (`--port` changes it, and `--no-browser`
+server stops it. The server is at `http://127.0.0.1:8060` (`--port` changes it, and `--no-browser`
 does not open the page). Only this computer can reach it, and videos are read where they are, never
 uploaded. The paths of the last videos are kept in `%LOCALAPPDATA%\mediaforge\recent.json`, and
 what you decided about each, in the browser; **Forget them** clears both. There is also a

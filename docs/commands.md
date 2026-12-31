@@ -13,7 +13,8 @@ Everything that `mediaforge` does from the command line, with all its options. T
   a heavy video, and recognise it later
 - [ui](#ui-open-the-interface): open the interface in the browser
 
-`uv run mediaforge COMMAND --help` lists the options of each one.
+`uv run mediaforge COMMAND --help` lists the options of each one. If you
+[installed](../README.md#get-started) it, leave `uv run` out: `mediaforge COMMAND`.
 
 ## mux: put an audio track into a video
 
@@ -318,5 +319,6 @@ uv run mediaforge ui                 # opens the browser
 uv run mediaforge ui talk.mkv        # with a video open
 ```
 
-`--port` changes the port of the local server, which is 8040, and `--no-browser` does not open the
-page. The interface has to be built once before, with `uv run python scripts/start.py`.
+`--port` changes the port of the local server, which is 8060, and `--no-browser` does not open the
+page. In a clone of the repository, the interface has to be built once before, with
+`uv run python scripts/start.py`. The installed version has it already.
