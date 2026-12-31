@@ -11,14 +11,18 @@ from pathlib import Path
 
 from mediaforge.errors import MediaError
 from mediaforge.media.ffmpeg import NO_WINDOW
-from mediaforge.media.files import AUDIO_SUFFIXES, VIDEO_SUFFIXES
+from mediaforge.media.files import AUDIO_SUFFIXES, PICTURE_SUFFIXES, VIDEO_SUFFIXES
 
 _open = threading.Lock()
 
 _KINDS = {
-    "video": ("Open a video or a recording", VIDEO_SUFFIXES | AUDIO_SUFFIXES),
+    "any": (
+        "Open a video, a recording or a picture",
+        VIDEO_SUFFIXES | AUDIO_SUFFIXES | PICTURE_SUFFIXES,
+    ),
     "videos": ("Choose videos", VIDEO_SUFFIXES),
     "recordings": ("Choose videos or audio files", VIDEO_SUFFIXES | AUDIO_SUFFIXES),
+    "pictures": ("Choose pictures", PICTURE_SUFFIXES),
     "sound": ("Choose the new audio", AUDIO_SUFFIXES | VIDEO_SUFFIXES),
     "cuts": ("Open a list of cuts", frozenset({".yaml", ".yml"})),
     "transcript": ("Open a transcript", frozenset({"_transcript.md", "_transcript.json"})),
@@ -73,10 +77,12 @@ def _dialog(kind: str) -> list[str]:
         chosen = [filedialog.askdirectory(parent=root, title="Choose a folder", mustexist=True)]
     else:
         title, suffixes = _KINDS[kind]
-        name = {"cuts": "YAML", "transcript": "Transcripts"}.get(kind, "Media")
+        name = {"cuts": "YAML", "transcript": "Transcripts", "pictures": "Pictures"}.get(
+            kind, "Media"
+        )
         types = [(name, " ".join(f"*{s}" for s in suffixes))]
         types.append(("All files", "*.*"))
-        if kind in {"videos", "recordings"}:
+        if kind in {"videos", "recordings", "pictures"}:
             chosen = filedialog.askopenfilenames(parent=root, title=title, filetypes=types)
         else:
             chosen = [filedialog.askopenfilename(parent=root, title=title, filetypes=types)]

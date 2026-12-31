@@ -1,9 +1,14 @@
-"""What the browser cannot play by itself, turned into something it can."""
+"""What the browser cannot play or show by itself, turned into something it can."""
 
 import subprocess
+from dataclasses import dataclass
+from io import BytesIO
 from pathlib import Path
 from threading import Event
 
+from PIL import Image
+
+from mediaforge.cutout.picture import read_picture
 from mediaforge.errors import MediaError
 from mediaforge.media.ffmpeg import NO_WINDOW, find_tool, run_ffmpeg
 from mediaforge.media.probe import Media
@@ -18,6 +23,42 @@ _BYTES = RATE * CHANNELS * 2
 
 # Decoding starts a little earlier: the first instants after a jump are not clean.
 _LEAD = 0.5
+
+_SHOWN = 2400
+"""Pixels of the longest side of a picture on the page."""
+
+
+@dataclass(frozen=True)
+class Still:
+    """A picture that was opened, with its size once turned as it is shown."""
+
+    path: Path
+    size: int
+    width: int
+    height: int
+
+
+def open_still(path: Path) -> Still:
+    if not path.is_file():
+        raise MediaError(f"There is no file {path}.")
+    path = path.resolve()
+    width, height = read_picture(path).image.size
+    return Still(path, path.stat().st_size, width, height)
+
+
+def show_still(path: Path) -> tuple[bytes, str]:
+    """The picture as the browser can show it, and its media type."""
+    if not path.is_file():
+        raise MediaError(f"{path.name} is no longer there.")
+    picture = read_picture(path)
+    image = picture.image
+    if picture.alpha is not None:
+        image.putalpha(Image.fromarray((picture.alpha * 255).round().astype("uint8")))
+    image.thumbnail((_SHOWN, _SHOWN))
+    kind = "JPEG" if picture.alpha is None else "PNG"
+    data = BytesIO()
+    image.save(data, kind, quality=90, icc_profile=picture.profile)
+    return data.getvalue(), f"image/{kind.lower()}"
 
 
 def sound(path: Path, stream: int, start: float, length: float) -> bytes:

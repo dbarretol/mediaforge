@@ -7,7 +7,6 @@ when OpenVINO, the graphics card or the model change."""
 import gc
 import json
 import os
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +19,7 @@ os.environ["OPENVINO_TELEMETRY_OPTOUT"] = "1"
 import openvino as ov
 
 from mediaforge.cutout.engine import SIDE, Alpha, as_input
-from mediaforge.cutout.models import BIREFNET, prepared_folder
+from mediaforge.cutout.models import BIREFNET, forget_prepared, prepared_folder
 
 _MEAN = [0.485, 0.456, 0.406]
 _DEVIATION = [0.229, 0.224, 0.225]
@@ -36,6 +35,7 @@ class Birefnet:
     def __init__(self, root: Path, *, graphics: bool = True) -> None:
         self.notes: list[str] = []
         self._model = root / BIREFNET.folder / BIREFNET.files[0].name
+        self._root = root
         self._prepared = prepared_folder(root)
         self._core = ov.Core()
         self._loaded: Any = None
@@ -109,7 +109,7 @@ class Birefnet:
         except (OSError, ValueError, KeyError, TypeError):
             pass
         # What was prepared by another version is of no use, and takes hundreds of megabytes.
-        shutil.rmtree(self._prepared, ignore_errors=True)
+        forget_prepared(self._root)
         return None
 
     def _remember(self, agreed: bool) -> None:

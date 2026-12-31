@@ -17,9 +17,12 @@ from mediaforge import __version__, downloads
 from mediaforge.archive import catalog
 from mediaforge.archive.catalog import archive_folder, read_catalog
 from mediaforge.archive.run import Done, Stage, archive, let_go, look_up
+from mediaforge.cutout import models as cutout_models
+from mediaforge.cutout.run import cut_out, output_name
+from mediaforge.cutout.tools import CutoutTools
 from mediaforge.errors import MediaError
 from mediaforge.history import recorded
-from mediaforge.media.files import find_recordings, find_videos
+from mediaforge.media.files import PICTURE_SUFFIXES, find_pictures, find_recordings, find_videos
 from mediaforge.media.packets import Checked, try_to_check
 from mediaforge.media.probe import Media, probe
 from mediaforge.mux import run as muxing
@@ -27,7 +30,7 @@ from mediaforge.mux.check import check_mux
 from mediaforge.mux.plan import Mode, MuxOptions, default_output
 from mediaforge.server import dropped, picker
 from mediaforge.server.jobs import Job, Jobs, Outcome, Report
-from mediaforge.server.preview import HEARD, make_preview, sound
+from mediaforge.server.preview import HEARD, Still, make_preview, open_still, show_still, sound
 from mediaforge.server.recent import Recent
 from mediaforge.server.security import LocalOnly
 from mediaforge.sheet.moments import chosen, every, spread
@@ -63,7 +66,14 @@ _ON_SCREEN = {
 }
 
 # As on the page, which finds the download of each model by this name.
-_MODEL_NAMES: dict[models.Choice, str] = {"parakeet": "Parakeet", "cohere": "Cohere 2"}
+_MODEL_NAMES: dict[models.Choice | cutout_models.Choice, str] = {
+    "parakeet": "Parakeet",
+    "cohere": "Cohere 2",
+    "birefnet": "BiRefNet lite",
+    "rmbg": "RMBG 1.4",
+}
+
+_FIND = {"videos": find_videos, "recordings": find_recordings, "pictures": find_pictures}
 
 
 def on_screen(text: str) -> str:
@@ -79,6 +89,7 @@ class Workspace:
         self.recent = recent
         self.jobs = Jobs()
         self._media: dict[Path, Media] = {}
+        self._stills: dict[Path, Still] = {}
         self._previews: dict[Path, Job] = {}
         self._transcripts: dict[Path, Files] = {}
         self._folder = tempfile.TemporaryDirectory(prefix="mediaforge-", ignore_cleanup_errors=True)
@@ -91,11 +102,15 @@ class Workspace:
         self.jobs.close()
         self._folder.cleanup()
 
-    def open(self, text: str) -> Media:
+    def open(self, text: str) -> Media | Still:
         # Explorer's "Copy as path" puts quotes around it.
         path = Path(text.strip().strip('"'))
         if not path.is_absolute():
             raise MediaError("Give the whole path, such as C:\\Videos\\talk.mkv.")
+        if path.suffix.lower() in PICTURE_SUFFIXES:
+            still = open_still(path)
+            self._stills[still.path] = still
+            return still
         media = probe(path)
         self._media[media.path] = media
         return media
@@ -106,6 +121,12 @@ class Workspace:
         if media is None:
             raise HTTPException(404, "That file is not open.")
         return media
+
+    def still(self, path: str) -> Still:
+        found = self._stills.get(Path(path))
+        if found is None:
+            raise HTTPException(404, "That picture is not open.")
+        return found
 
     def preview(self, media: Media) -> Job:
         with self._lock:
@@ -165,7 +186,9 @@ class Workspace:
 
 
 class PickIn(BaseModel):
-    kind: Literal["video", "videos", "recordings", "sound", "cuts", "transcript", "folder"]
+    kind: Literal[
+        "any", "videos", "recordings", "pictures", "sound", "cuts", "transcript", "folder"
+    ]
 
 
 class DroppedIn(BaseModel):
@@ -175,14 +198,14 @@ class DroppedIn(BaseModel):
 
 
 class ModelsIn(BaseModel):
-    model: models.Choice = "parakeet"
+    model: models.Choice | cutout_models.Choice = "parakeet"
     speakers: bool = False
     """Whether to get the ones that tell speakers apart as well."""
 
 
 class RemoveIn(BaseModel):
-    model: models.Choice | None = None
-    """Only this one, or all of them."""
+    model: models.Choice | cutout_models.Choice | None = None
+    """Only this one, or all the speech models."""
 
 
 class PathIn(BaseModel):
@@ -208,8 +231,7 @@ class CorrectIn(PathIn):
 
 class PathsIn(BaseModel):
     paths: list[str]
-    sounds: bool = False
-    """Whether audio files count as well."""
+    kind: Literal["videos", "recordings", "pictures"] = "videos"
     deep: bool = False
     """Whether to look in the folders inside the folders."""
 
@@ -281,6 +303,14 @@ class TranscribeIn(BaseModel):
     overwrite: bool = False
 
 
+class CutoutIn(BaseModel):
+    pictures: Annotated[list[Path], Field(min_length=1)]
+    model: cutout_models.Choice = "birefnet"
+    processor: bool = False
+    output_dir: Path | None = None
+    overwrite: bool = False
+
+
 class LookupIn(BaseModel):
     videos: Annotated[list[Path], Field(min_length=1)]
     archive_dir: Path | None = None
@@ -306,7 +336,18 @@ class Interface(StaticFiles):
         return response
 
 
-def describe(media: Media) -> dict[str, Any]:
+def describe(media: Media | Still) -> dict[str, Any]:
+    if isinstance(media, Still):
+        return {
+            "path": str(media.path),
+            "name": media.path.name,
+            "folder": str(media.path.parent),
+            "size": media.size,
+            "duration": 0,
+            "still": True,
+            "picture": {"codec": "", "width": media.width, "height": media.height, "rate": 0},
+            "sounds": [],
+        }
     pictures = media.of_kind("video")
     first = pictures[0] if pictures else None
     return {
@@ -315,6 +356,7 @@ def describe(media: Media) -> dict[str, Any]:
         "folder": str(media.path.parent),
         "size": media.size,
         "duration": first.end if first else media.duration,
+        "still": False,
         "picture": first
         and {
             "codec": first.codec,
@@ -412,9 +454,14 @@ def create_app(workspace: Workspace) -> FastAPI:
 
     @app.post("/api/videos")
     def videos(body: PathsIn) -> list[str]:
-        """The videos given, and those inside the folders given."""
-        find = find_recordings if body.sounds else find_videos
-        return [str(path) for path in find([Path(p) for p in body.paths], deep=body.deep)]
+        """The files given, and those of that kind inside the folders given."""
+        found = _FIND[body.kind]([Path(p) for p in body.paths], deep=body.deep)
+        return [str(path) for path in found]
+
+    @app.get("/api/still")
+    def still(path: str) -> Response:
+        data, kind = show_still(workspace.still(path).path)
+        return Response(data, media_type=kind, headers={"Cache-Control": "no-cache"})
 
     @app.get("/api/file")
     def file(path: str) -> FileResponse:
@@ -603,18 +650,37 @@ def create_app(workspace: Workspace) -> FastAPI:
                 for choice, model in models.FOR_TEXT.items()
             },
             "models_size": downloads.on_disk(models.every(), root),
+            "cutout_models": {
+                choice: {
+                    "to_download": CutoutTools(choice).to_download(),
+                    "size": cutout_models.on_disk((model,), root),
+                    "licence": cutout_models.LICENCE_NOTES[choice],
+                }
+                for choice, model in cutout_models.FOR_CUTOUT.items()
+            },
         }
 
     @app.post("/api/models/download")
     def download_models(body: ModelsIn) -> dict[str, Any]:
+        choice, name = body.model, _MODEL_NAMES[body.model]
+
         def work(report: Report, cancel: Event) -> Outcome:
-            SpeechTools(body.model, tell_apart=body.speakers).download(staged(report), cancel)
+            if choice == "birefnet" or choice == "rmbg":
+                CutoutTools(choice).download(staged(report), cancel)
+                return Outcome([], [f"{name} is ready."])
+            SpeechTools(choice, tell_apart=body.speakers).download(staged(report), cancel)
             return Outcome([], ["The speech models are ready."])
 
-        return show(jobs.add("models", _MODEL_NAMES[body.model], work))
+        return show(jobs.add("models", name, work))
 
     @app.post("/api/models/remove")
     def remove_models(body: RemoveIn) -> dict[str, int]:
+        if body.model == "birefnet" or body.model == "rmbg":
+            if jobs.busy({"models", "cutout"}):
+                raise MediaError("A job may need this model. Wait until it ends, or stop it.")
+            one = (cutout_models.FOR_CUTOUT[body.model],)
+            gone = cutout_models.remove(one, downloads.models_folder())
+            return {"size": gone.size, "freed": gone.freed}
         if jobs.busy({"models", "transcribe", "archive"}):
             raise MediaError("A job may need the speech models. Wait until it ends, or stop it.")
         chosen = (models.FOR_TEXT[body.model],) if body.model else models.every()
@@ -663,6 +729,35 @@ def create_app(workspace: Workspace) -> FastAPI:
     @app.post("/api/transcript/save")
     def save_transcript(body: CorrectIn) -> dict[str, Any]:
         return workspace.correct(body)
+
+    @app.post("/api/cutout")
+    def cutouts(body: CutoutIn) -> list[dict[str, Any]]:
+        tools = CutoutTools(body.model, graphics=not body.processor)
+        results = {(body.output_dir or p.parent) / output_name(p).lower() for p in body.pictures}
+        if len(results) < len(body.pictures):
+            raise MediaError(
+                "Two of these pictures would give a result with the same name: "
+                "do them separately, in different folders."
+            )
+
+        def job(path: Path) -> Job:
+            def work(report: Report, cancel: Event) -> Outcome:
+                stage = staged(report)
+                with recorded("cutout", path, model=body.model, processor=body.processor) as diary:
+                    done = cut_out(
+                        path,
+                        body.output_dir or path.parent,
+                        lambda: tools.load(stage, cancel),
+                        overwrite=body.overwrite,
+                        on_stage=stage,
+                        cancel=cancel,
+                    )
+                    diary.append(done.checked)
+                return Outcome([done.file], done.notes, done.checked)
+
+            return jobs.add("cutout", path.name, work, path)
+
+        return [show(job(path)) for path in body.pictures]
 
     @app.post("/api/archive")
     def archives(body: ArchiveIn) -> list[dict[str, Any]]:
@@ -726,6 +821,10 @@ def create_app(workspace: Workspace) -> FastAPI:
     @app.get("/api/jobs/{job_id}/picture")
     def picture(job_id: int) -> FileResponse:
         return result(job_id, ".jpg", catalog.SHEET)
+
+    @app.get("/api/jobs/{job_id}/cutout")
+    def cutout_picture(job_id: int) -> FileResponse:
+        return result(job_id, ".png", "")
 
     @app.get("/api/jobs/{job_id}/summary")
     def summary(job_id: int) -> FileResponse:
