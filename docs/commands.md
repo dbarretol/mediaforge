@@ -71,6 +71,11 @@ No picture is lost or repeated between parts. The command says how far each cut 
 `--dry-run` shows it without writing. Around a cut, about 0.1 s of sound may go to the other part.
 Chapters and cover images are not kept.
 
+If the picture starts after the sound, the first part keeps the sound that comes before it, and the
+first point must be later than the start of the picture.
+
+`--overwrite` replaces parts that exist, and `-o` (`--output-dir`) chooses their folder.
+
 ## sheet and snapshots
 
 ```bash
@@ -138,8 +143,8 @@ flowchart LR
   mistakes are not marked: listen again to anything that matters.
 - `--speakers auto` is good with clear recordings, such as online meetings, and often wrong with
   others. If it is, give the number.
-- With Parakeet, in talks in Spanish, now and then a sentence can come out in English. Most are detected and done
-  again, not all.
+- With Parakeet, in talks in Spanish, now and then a sentence can come out in English. Most are
+  detected and done again, not all.
 - `--track` chooses the audio track when there are several.
 
 ### Read and correct a transcript

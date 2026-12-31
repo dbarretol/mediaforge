@@ -27,6 +27,13 @@ class Stream:
     """A still image, such as the cover of an album, stored as a video stream."""
     start: float = 0.0
     """When it starts, counting from the start of the file."""
+    from_zero: bool = False
+    """Whether ``duration`` counts from the start of the file, not from the start of the stream."""
+
+    @property
+    def end(self) -> float:
+        """When it ends, counting from the start of the file."""
+        return self.duration if self.from_zero else self.start + self.duration
 
 
 @dataclass(frozen=True)
@@ -109,17 +116,20 @@ def _keyframes(path: Path, index: int, size: int, changed: int) -> tuple[float, 
 def _stream(data: dict[str, Any], whole: float, start: float) -> Stream:
     # Matroska has no duration field per stream, but usually a DURATION tag.
     tags = {key.upper(): value for key, value in data.get("tags", {}).items()}
+    own = _seconds(data.get("duration"))
     return Stream(
         index=data["index"],
         kind=data.get("codec_type", "data"),
         codec=data.get("codec_name", "unknown"),
-        duration=_seconds(data.get("duration")) or _seconds(tags.get("DURATION")) or whole,
+        duration=own or _seconds(tags.get("DURATION")) or whole,
         channels=int(data.get("channels", 0)),
         width=int(data.get("width", 0)),
         height=int(data.get("height", 0)),
         frame_rate=_ratio(data.get("avg_frame_rate", "0/0")),
         cover=bool(data.get("disposition", {}).get("attached_pic")),
         start=_seconds(data["start_time"]) - start if "start_time" in data else 0.0,
+        # That tag is the end of the stream if FFmpeg wrote it, and its length if mkvmerge did.
+        from_zero=not own and not ("DURATION" in tags and "_STATISTICS_TAGS" in tags),
     )
 
 

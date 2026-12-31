@@ -311,7 +311,7 @@ def transcribe_command(
     output_dir: OutputDir = None,
     overwrite: Overwrite = False,
 ) -> None:
-    """Write what is said, in English or Spanish, in <name>_transcript.md.
+    """Write what is said, in English or Spanish, in <name>_transcript.md and .json.
 
     All the work is done on this computer. The first time, the models are downloaded."""
     people = _people(speakers)

@@ -307,7 +307,7 @@ def describe(media: Media) -> dict[str, Any]:
         "name": media.path.name,
         "folder": str(media.path.parent),
         "size": media.size,
-        "duration": first.duration if first else media.duration,
+        "duration": first.end if first else media.duration,
         "picture": first
         and {
             "codec": first.codec,
