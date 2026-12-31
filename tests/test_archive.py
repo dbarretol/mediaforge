@@ -1,6 +1,7 @@
 """Archiving, recognising and letting go. Nothing here reaches the real Recycle Bin."""
 
 from pathlib import Path
+from threading import Event
 from typing import Any
 
 import numpy as np
@@ -15,8 +16,9 @@ from mediaforge.archive.catalog import Likeness, check_archive, compare, read_ca
 from mediaforge.archive.fingerprint import best_match, picture_votes, sound_votes
 from mediaforge.archive.run import archive, let_go, look_up
 from mediaforge.archive.summary import CLIP_SECONDS, CLIPS, clip_starts, make_summary
-from mediaforge.errors import MediaError
+from mediaforge.errors import Cancelled, MediaError
 from mediaforge.media.frames import grab
+from mediaforge.media.packets import Checked
 from mediaforge.media.probe import probe
 
 run = CliRunner().invoke
@@ -164,12 +166,32 @@ def test_nothing_is_left_when_it_fails(tmp_path: Path) -> None:
     with pytest.raises(MediaError, match="nothing to recognise"):
         archive(plain, tmp_path / "a")
 
-    def broken(*_: object) -> Path:
+    def broken(*_: object) -> tuple[Path, Checked]:
         raise MediaError("No speech was found.")
 
     with pytest.raises(MediaError, match="No speech"):
         archive(film(tmp_path / "f.mp4", 3, seconds=20), tmp_path / "a", transcript=broken)
+    cancel = Event()
+
+    def stopped(video: Path, folder: Path, _: object) -> tuple[Path, Checked]:
+        cancel.set()  # while the transcript was being checked, which only gives a warning
+        return folder / "x.md", Checked()
+
+    with pytest.raises(Cancelled):
+        archive(tmp_path / "f.mp4", tmp_path / "a", transcript=stopped, cancel=cancel)
     assert list((tmp_path / "a").iterdir()) == []
+
+
+def test_an_incomplete_transcript_is_said_before_letting_go(films: Path, tmp_path: Path) -> None:
+    def partial(video: Path, folder: Path, _: object) -> tuple[Path, Checked]:
+        text = folder / "text.md"
+        text.write_text("some")
+        return text, Checked(["the sound was read to its end"], ["Speech without text."])
+
+    done = archive(films / "one.mp4", tmp_path / "a", transcript=partial)
+    assert done.notes == ["In its transcript: Speech without text."]
+    assert done.checked.warnings == ["Speech without text."]
+    assert "in the transcript, the sound was read" in done.checked.text
 
 
 def test_original_goes_only_with_a_good_archive(films: Path, tmp_path: Path) -> None:

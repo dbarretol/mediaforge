@@ -622,17 +622,26 @@ def create_app(workspace: Workspace) -> FastAPI:
             raise MediaError("Two of these files have the same name: do them separately.")
 
         def job(path: Path) -> Job:
-            def work(report: Report, cancel: Event) -> list[Path]:
+            def work(report: Report, cancel: Event) -> Outcome:
                 stage = staged(report)
-                return transcribe(
+                with recorded(
+                    "transcribe",
                     path,
-                    folder or path.parent,
-                    options,
-                    lambda: tools.load(stage, cancel),
-                    overwrite=body.overwrite,
-                    on_stage=stage,
-                    cancel=cancel,
-                )
+                    model=body.model,
+                    speakers=body.speakers,
+                    **asdict(options),
+                ) as diary:
+                    done = transcribe(
+                        path,
+                        folder or path.parent,
+                        options,
+                        lambda: tools.load(stage, cancel),
+                        overwrite=body.overwrite,
+                        on_stage=stage,
+                        cancel=cancel,
+                    )
+                    diary.append(done.checked)
+                return Outcome(done.files, checked=done.checked)
 
             return jobs.add("transcribe", path.name, work, path)
 
@@ -652,15 +661,16 @@ def create_app(workspace: Workspace) -> FastAPI:
 
         def job(video: Path) -> Job:
             def work(report: Report, cancel: Event) -> Outcome:
-                def transcript(video: Path, folder: Path, stage: Stage) -> Path:
-                    return transcribe(
+                def transcript(video: Path, folder: Path, stage: Stage) -> tuple[Path, Checked]:
+                    text = transcribe(
                         video,
                         folder,
                         Options(data=False),
                         lambda: tools.load(stage, cancel),
                         on_stage=stage,
                         cancel=cancel,
-                    )[0]
+                    )
+                    return text.files[0], text.checked
 
                 with recorded("archive", video, transcript=body.transcript) as diary:
                     done = archive(

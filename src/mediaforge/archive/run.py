@@ -16,7 +16,7 @@ from mediaforge.archive.check import check_cover
 from mediaforge.archive.fingerprint import PICTURE_STEP, Votes, read_votes
 from mediaforge.archive.summary import make_summary, make_thumbnail
 from mediaforge.archive.trash import recycle
-from mediaforge.errors import MediaError
+from mediaforge.errors import Cancelled, MediaError
 from mediaforge.media.output import finished_folder
 from mediaforge.media.packets import Checked, oddities
 from mediaforge.media.probe import Media, probe, raw_facts
@@ -24,8 +24,8 @@ from mediaforge.sheet.sheet import SheetOptions, make_sheet
 
 Stage = Callable[[str, float], None]
 """Called with what is being done, and the part of it done, from 0 to 1."""
-WriteTranscript = Callable[[Path, Path, Stage], Path]
-"""Writes the transcript of a video in a folder, and says where."""
+WriteTranscript = Callable[[Path, Path, Stage], tuple[Path, Checked]]
+"""Writes the transcript of a video in a folder, and says where, and what was checked."""
 
 _SHEET = SheetOptions()
 
@@ -83,7 +83,13 @@ def archive(
     with finished_folder(folder, overwrite=twin is not None) as work:
         notes, checked = _write(media, work, votes, report, cancel)
         if transcript is not None:
-            transcript(video, work, report).rename(work / catalog.TRANSCRIPT)
+            text, heard = transcript(video, work, report)
+            if cancel is not None and cancel.is_set():
+                raise Cancelled
+            text.rename(work / catalog.TRANSCRIPT)
+            facts = [f"in the transcript, {fact}" for fact in heard.facts]
+            checked = Checked(checked.facts + facts, checked.warnings + heard.warnings)
+            notes += [f"In its transcript: {warning}" for warning in heard.warnings]
         record = Record(
             name=video.name,
             size=stamp[0],

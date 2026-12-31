@@ -14,6 +14,9 @@ RATE = 16_000
 Sound = npt.NDArray[np.float32]
 """One channel, from -1 to 1, at RATE."""
 
+Span = tuple[float, float]
+"""When something starts and ends, in seconds."""
+
 Fraction = Callable[[float], None]
 """Called with the part of the work done, from 0 to 1."""
 
@@ -45,6 +48,12 @@ class Engine(Protocol):
 
     def words(self, sound: Sound) -> Iterable[Word]:
         """The words in order, as they are recognised."""
+        ...
+
+
+class SpeechFinder(Protocol):
+    def speech(self, sound: Sound) -> Iterable[Span]:
+        """Where someone speaks, in order."""
         ...
 
 

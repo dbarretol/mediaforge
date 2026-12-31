@@ -127,7 +127,7 @@ def test_times_match_those_of_the_file(media: Path, tmp_path: Path) -> None:
 
 def test_writes_transcript_and_subtitles(media: Path, tmp_path: Path) -> None:
     tools = Tools(HELLO.engine, PretendSpeakers())
-    outs = transcribe(media / "talk.mp4", tmp_path, Options(subtitles=True), lambda: tools)
+    outs = transcribe(media / "talk.mp4", tmp_path, Options(subtitles=True), lambda: tools).files
     assert [out.name for out in outs] == ["talk_transcript.md", "talk.srt", "talk_transcript.json"]
     text = outs[0].read_text(encoding="utf-8")
     assert "- **Speakers:** 2" in text and "- **Made with:** Pretend" in text
@@ -328,7 +328,7 @@ def test_the_caution_of_a_model_is_written(media: Path, tmp_path: Path) -> None:
         caution = "Check it."
 
     tools = Tools(Unsure(said("Hello there.", confidence=None)))
-    out = transcribe(media / "talk.mp4", tmp_path, Options(), lambda: tools)[0]
+    out = transcribe(media / "talk.mp4", tmp_path, Options(), lambda: tools).files[0]
     text = out.read_text(encoding="utf-8")
     assert "\n> Check it.\n" in text and "Hello there." in text and "==" not in text
 

@@ -55,9 +55,11 @@ class SpeechTools:
             from mediaforge.transcribe.cohere import Cohere as Engine
         else:
             from mediaforge.transcribe.parakeet import Parakeet as Engine
-        engine = Engine(root)
+        from mediaforge.transcribe.voice import Voice
+
+        engine, voice = Engine(root), Voice(root)
         if not self.tell_apart:
-            return Tools(engine)
+            return Tools(engine, voice=voice)
         from mediaforge.transcribe.speaker_models import Speakers
 
-        return Tools(engine, Speakers(root, self.people))
+        return Tools(engine, Speakers(root, self.people), voice)

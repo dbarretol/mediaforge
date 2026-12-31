@@ -199,6 +199,7 @@ def test_transcripts_of_video_and_audio(
         "voice.srt",
         "voice_transcript.json",
     ]
+    assert all("read to its end" in j["checked"] and j["warnings"] == [] for j in jobs)
     assert client.post("/api/transcribe", json={**body, "speakers": 0}).status_code == 422
 
 

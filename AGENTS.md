@@ -35,8 +35,8 @@
   writing, and `run.py` writes and checks the result. `split/cuts.py` reads the YAML file.
 - `sheet/` makes contact sheets and snapshots; `moments.py` chooses what to show.
 - `transcribe/` turns speech into text. `words.py` has the types and the interfaces that engines
-  follow; `parakeet.py`, `cohere.py` and `speaker_models.py` are the only files that load the models'
-  libraries; `text.py` writes the Markdown and the subtitles; `models.py` lists the models;
+  follow; `parakeet.py`, `cohere.py`, `voice.py` and `speaker_models.py` are the only files that load the
+  models' libraries; `text.py` writes the Markdown and the subtitles; `models.py` lists the models;
   `tools.py` downloads them and loads them once. Parakeet is the usual engine, and Cohere is chosen.
   `transcript.py` saves and corrects the result: its JSON file is the source, and the Markdown and the
   subtitles are made from it. What a person corrected is never replaced by transcribing again.

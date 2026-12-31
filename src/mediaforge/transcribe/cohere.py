@@ -10,9 +10,7 @@ import transcribe_cpp
 
 from mediaforge.errors import MediaError
 from mediaforge.transcribe.models import COHERE, SILERO
-from mediaforge.transcribe.words import RATE, Sound, Word
-
-Span = tuple[float, float]
+from mediaforge.transcribe.words import RATE, Sound, Span, Word
 
 _BLOCK = 60.0
 """Seconds of speech given at once, more or less. The model says nothing until it ends a block, so
