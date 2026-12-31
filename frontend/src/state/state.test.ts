@@ -169,6 +169,7 @@ const media = (picture: Media['picture']): Media => ({
   folder: '',
   size: 1,
   duration: 1,
+  still: false,
   picture,
   sounds: [],
 });
@@ -178,6 +179,13 @@ test('a recording without picture can only be transcribed', () => {
   expect(toolsFor(film)).toHaveLength(6);
   expect(toolsFor(media(null)).map((t) => t.id)).toEqual(['transcribe']);
   expect(toolAfterOpening(media(null), 'split', null)).toBe('transcribe');
+});
+
+test('a picture can only be cut out, and nothing else can', () => {
+  const photo = { ...film, still: true };
+  expect(toolsFor(photo).map((t) => t.id)).toEqual(['cutout']);
+  expect(toolAfterOpening(photo, 'split', null)).toBe('cutout');
+  expect(toolAfterOpening(film, undefined, 'cutout')).toBeNull();
 });
 
 test('another video goes on with the tool in use, unless one is asked for', () => {

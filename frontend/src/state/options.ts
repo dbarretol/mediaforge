@@ -1,6 +1,6 @@
 /** What is chosen in the tools that work on several files. It lasts while the video is open, so
  * that a look at another tool loses nothing. */
-import type { SpeechModel } from '../api';
+import type { CutoutModel, SpeechModel } from '../api';
 
 export const freshOptions = () => ({
   sheet: { more: [] as string[], columns: 5, rows: 4, width: 320, overwrite: false },
@@ -19,6 +19,13 @@ export const freshOptions = () => ({
     count: 2,
     subtitles: false,
     track: 1,
+    outputDir: null as string | null,
+    overwrite: false,
+  },
+  cutout: {
+    more: [] as string[],
+    model: 'birefnet' as CutoutModel,
+    processor: false,
     outputDir: null as string | null,
     overwrite: false,
   },
