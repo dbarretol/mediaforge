@@ -36,7 +36,7 @@ def make_snapshots(
     pictures = media.of_kind("video")
     if not pictures:
         raise MediaError(f"{video.name} has no video.")
-    moments = choose(pictures[0].duration)
+    moments = choose(pictures[0].end)
     if on_total is not None:
         on_total(len(moments))
     digits = max(3, len(str(len(moments))))

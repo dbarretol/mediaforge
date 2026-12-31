@@ -17,7 +17,7 @@ def prepare(video: Path, breakpoints: list[float], *, exact: bool = False) -> Sp
     if exact or not pictures:
         return plan_split(media, breakpoints, None)
     # Before looking for keyframes, which reads the whole file.
-    check_breakpoints(breakpoints, pictures[0].duration)
+    check_breakpoints(breakpoints, pictures[0])
     return plan_split(media, breakpoints, keyframe_times(media, pictures[0]))
 
 
@@ -49,5 +49,6 @@ def _check(plan: SplitPlan, work: Path, made: list[Path]) -> None:
         raise MediaError("FFmpeg did not make the expected parts, so they were discarded.")
     for path, part in zip(made, plan.parts, strict=True):
         pictures = probe(path).of_kind("video")
-        if not pictures or abs(pictures[0].duration - (part.end - part.start)) > 1:
+        # Where the picture ends, not how long it is: it can start after the sound.
+        if not pictures or abs(pictures[0].end - (part.end - part.start)) > 1:
             raise MediaError(f"{part.name} is not as long as expected: all were discarded.")

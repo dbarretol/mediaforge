@@ -6,7 +6,7 @@ from itertools import pairwise
 from pathlib import Path
 
 from mediaforge.errors import MediaError
-from mediaforge.media.probe import Media
+from mediaforge.media.probe import Media, Stream
 from mediaforge.times import format_time
 
 # Containers whose usual players read H.264, which is what --exact writes.
@@ -34,21 +34,26 @@ class SplitPlan:
     notes: list[str]
 
 
-def check_breakpoints(breakpoints: list[float], duration: float) -> None:
+def check_breakpoints(breakpoints: list[float], picture: Stream) -> None:
     if not breakpoints:
         raise MediaError("Give at least one point to cut at.")
     if breakpoints[0] <= 0:
         raise MediaError("The first point must be after the start of the video.")
+    if breakpoints[0] <= picture.start:
+        raise MediaError(
+            f"The picture does not start until {format_time(picture.start)}: "
+            "the first point must be later."
+        )
     for before, after in pairwise(breakpoints):
         if after <= before:
             raise MediaError(
                 f"The points must go in order: {format_time(after)} comes after "
                 f"{format_time(before)}."
             )
-    if breakpoints[-1] >= duration:
+    if breakpoints[-1] >= picture.end:
         raise MediaError(
             f"{format_time(breakpoints[-1])} is past the end of the video "
-            f"({format_time(duration)})."
+            f"({format_time(picture.end)})."
         )
 
 
@@ -73,8 +78,8 @@ def plan_split(video: Media, breakpoints: list[float], keyframes: list[float] | 
     pictures = video.of_kind("video")
     if not pictures:
         raise MediaError(f"{video.path.name} has no video.")
-    duration = pictures[0].duration
-    check_breakpoints(breakpoints, duration)
+    duration = pictures[0].end
+    check_breakpoints(breakpoints, pictures[0])
     suffix = video.path.suffix.lower()
     exact = keyframes is None
     if exact and suffix not in EXACT_CONTAINERS:
