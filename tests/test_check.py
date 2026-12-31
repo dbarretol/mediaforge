@@ -1,7 +1,9 @@
 """The checks against the original: silent when all is well, and never when something is lost."""
 
 import json
+from collections.abc import Iterator
 from pathlib import Path
+from threading import Event
 
 import pytest
 from typer.testing import CliRunner
@@ -20,6 +22,10 @@ from mediaforge.mux.run import prepare as prepare_mux
 from mediaforge.mux.run import write as write_mux
 from mediaforge.split.check import check_parts
 from mediaforge.split.run import prepare, write
+from mediaforge.transcribe.check import check_transcript, unwritten
+from mediaforge.transcribe.run import Options, Tools, Transcribed, transcribe
+from mediaforge.transcribe.tools import SpeechTools
+from mediaforge.transcribe.words import Sound, Span, Word
 
 run = CliRunner().invoke
 
@@ -148,3 +154,94 @@ def test_history_does_not_grow_for_ever(monkeypatch: pytest.MonkeyPatch) -> None
     lines = history_file().read_text(encoding="utf-8").splitlines()
     assert len(lines) < 20
     assert json.loads(lines[-1])["files"] == ["39.mp4"]
+
+
+def words(*times: Span) -> list[Word]:
+    return [Word(start, end, "well-known a=b *c*", 0.5) for start, end in times]
+
+
+def test_speech_without_words() -> None:
+    speech = [(0.0, 10.0), (11.0, 20.0)]
+    assert unwritten(speech, []) == [(0.0, 19.0)]
+    assert unwritten(speech, words(*((n, n + 0.6) for n in range(20)))) == []
+    assert unwritten(speech, words((0, 2), (7, 9), (11, 13), (15.5, 18))) == [(2, 5)]
+    # Two short stretches with a word, or a long silence, in between are not one.
+    assert unwritten([(0.0, 2.0), (3.0, 5.0)], words((2.4, 2.6))) == []
+    assert unwritten([(0.0, 2.0), (5.0, 7.0)], []) == []
+    assert unwritten([(0.0, 10.0)], words((0, 10))) == [(3, 7)]  # no word lasts that long
+    assert unwritten([], words((0, 1))) == []
+
+
+class Pretend:
+    name, caution = "Pretend", ""
+
+    def __init__(self, said: list[Word], voice: list[Span]) -> None:
+        self.said, self.voice = said, voice
+
+    def words(self, sound: Sound) -> list[Word]:
+        return self.said
+
+    def speech(self, sound: Sound) -> Iterator[Span]:
+        yield from self.voice
+
+
+def heard(video: Path, folder: Path, one: Pretend, cancel: Event | None = None) -> Transcribed:
+    options, tools = Options(subtitles=True), Tools(one, voice=one)
+    return transcribe(video, folder, options, lambda: tools, overwrite=True, cancel=cancel)
+
+
+@pytest.mark.parametrize("delay", [0, 3])
+def test_transcripts(media: Path, tmp_path: Path, delay: float) -> None:
+    video = samples.make_late(media / "long.mp4", tmp_path / "v.mkv", delay)
+    said = words(*((n, n + 0.8) for n in range(20)))
+    good = heard(video, tmp_path, Pretend(said, [(0, 20)]))
+    assert good.checked.warnings == []
+    assert good.checked.facts == [
+        "the sound was read to its end",
+        "no stretch of speech without text",
+        "all 20 words are in the files",
+    ]
+    bad = heard(video, tmp_path, Pretend(said[:5] + said[12:], [(0, 20)]))
+    assert "at 00:00:04 (7 s). Listen there" in bad.checked.warnings[0]
+    assert all(file.exists() for file in bad.files)
+
+    found = probe(video)
+    sound = found.of_kind("audio")[0]
+    good = heard(video, tmp_path, Pretend(said, [(0, 20)]))
+    good.files[1].write_text("1\n00:00:00,000 --> 00:00:01,000\nlost\n", encoding="utf-8")
+    warnings = check_transcript(found, sound, 12, said, None, good.files).warnings
+    assert "read up to 00:00:12, and it goes on until 00:00:20" in warnings[0]
+    assert warnings[1].endswith("wrote them in v.srt.")
+
+
+def test_a_transcript_is_kept_if_its_check_is_stopped(media: Path, tmp_path: Path) -> None:
+    cancel = Event()
+
+    class Stopped(Pretend):
+        def speech(self, sound: Sound) -> Iterator[Span]:
+            cancel.set()
+            yield 0, 1
+
+    done = heard(media / "talk.mp4", tmp_path, Stopped(words((0, 1)), []), cancel)
+    assert "the check was stopped" in done.checked.warnings[0]
+    assert all(file.exists() for file in done.files)
+
+
+def test_speech_and_not_a_word(media: Path, tmp_path: Path) -> None:
+    with pytest.raises(MediaError, match="wrote nothing"):
+        heard(media / "talk.mp4", tmp_path, Pretend([], [(0, 1)]))
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_transcribe_says_what_is_missing(
+    media: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    one = Pretend(words((0, 1)), [(0, 9)])
+    monkeypatch.setattr(SpeechTools, "_open", lambda *_: Tools(one, voice=one))
+    result = run(app, ["transcribe", str(media / "talk.mp4"), "-o", str(tmp_path)])
+    assert result.exit_code == 1
+    assert "Checked: the sound was read to its end" in result.output
+    assert "Warning: There seems to be speech without text at 00:00:01 (8 s)" in result.output
+    entry = json.loads(history_file().read_text(encoding="utf-8"))
+    assert (entry["tool"], entry["state"]) == ("transcribe", "done")
+    assert entry["options"]["model"] == "parakeet" and len(entry["warnings"]) == 1
