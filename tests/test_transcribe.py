@@ -383,3 +383,25 @@ def test_a_failure_of_cohere_says_what_to_do(
     monkeypatch.setattr(cohere.onnx_asr, "load_vad", lambda *_: None)
     with pytest.raises(MediaError, match="Parakeet"):
         Cohere(tmp_path)  # there is no model there
+
+
+def test_cohere_lets_go_of_the_model_when_it_ends(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    closed: list[bool] = []
+
+    class Model:
+        def __init__(self, path: Path) -> None:
+            self.me = self  # like the real one, it does not go away by itself
+
+        def session(self, **_: object) -> None: ...
+
+        def close(self) -> None:
+            closed.append(True)
+
+    monkeypatch.setattr(cohere.onnx_asr, "load_vad", lambda *_: None)
+    monkeypatch.setattr(cohere.transcribe_cpp, "Model", Model)
+    engine = Cohere(tmp_path)
+    assert not closed
+    del engine
+    assert closed == [True]

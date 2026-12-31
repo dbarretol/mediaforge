@@ -1,6 +1,7 @@
 """Speech to text with Cohere Transcribe 2, on the graphics card if it can."""
 
 import os
+import weakref
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
@@ -36,6 +37,9 @@ class Cohere:
         self._voice = onnx_asr.load_vad("silero", root / SILERO.folder)
         try:
             model = transcribe_cpp.Model(root / COHERE.folder / COHERE.files[0].name)
+            # At once, not when Python tidies up: until then, its memory is taken and Windows does
+            # not let anyone delete the file.
+            weakref.finalize(self, model.close)
             self._session = model.session(n_threads=max(1, (os.cpu_count() or 2) // 2))
         except transcribe_cpp.TranscribeError as error:
             raise _failed(error) from error
