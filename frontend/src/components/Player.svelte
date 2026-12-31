@@ -71,6 +71,7 @@ onMount(() => {
     };
   }
   app.player = { seek, toggle, step, pause: () => video.pause() };
+  if (app.moment) seek(app.moment); // back from choosing another tool
   let request = video.requestVideoFrameCallback(shown);
 
   function shown(_: number, frame: VideoFrameCallbackMetadata) {

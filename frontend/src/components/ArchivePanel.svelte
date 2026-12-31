@@ -2,13 +2,13 @@
 import { api, type Defaults } from '../api';
 import { app } from '../state/app.svelte';
 import { fileSize } from '../state/time';
+import { several } from '../state/tools';
 import FileList from './FileList.svelte';
 
 const STORED = 'mediaforge-archive-dir';
 
 let files = $state.raw<string[]>([]);
-let transcript = $state(false);
-let overwrite = $state(false);
+const options = app.options.archive;
 let chosen = $state(localStorage.getItem(STORED));
 let defaults = $state.raw<Defaults | null>(null);
 
@@ -21,8 +21,12 @@ $effect(() => {
 const where = $derived({ videos: files, archive_dir: chosen });
 
 $effect(() => {
+  const { transcript, overwrite } = options;
   const body = { ...where, transcript, overwrite };
-  app.generate = files.length ? () => app.run('archive', body) : null;
+  return app.offer({
+    label: several('Archive', files.length, 'videos'),
+    run: files.length ? () => app.run('archive', body) : null,
+  });
 });
 
 async function change() {
@@ -41,9 +45,8 @@ function useDefault() {
 </script>
 
 <section>
-  <h2>Archive</h2>
   <p class="hint">Keeps the essence of a video that takes too much space: a summary of one minute, pictures, the technical facts and a fingerprint to recognise it later. The video cannot be rebuilt from them.</p>
-  <label class="check"><input type="checkbox" bind:checked={transcript} />
+  <label class="check"><input type="checkbox" bind:checked={options.transcript} />
     <span>Keep what is said as well<span class="hint">Slower, and only if there is speech. It uses Parakeet, as it copes better with mixed languages.{#if defaults?.models.parakeet.to_download}{' '}The first time, it downloads {fileSize(defaults.models.parakeet.to_download)} from Hugging Face.{/if}</span></span></label>
   <p class="hint">Nothing is deleted. Once it is archived, you can choose to delete the original.</p>
 </section>
@@ -56,8 +59,8 @@ function useDefault() {
 
 <section>
   <h2>Videos</h2>
-  <FileList bind:files />
-  <label class="check"><input type="checkbox" bind:checked={overwrite} />Replace existing results</label>
+  <FileList bind:files bind:more={options.more} />
+  <label class="check"><input type="checkbox" bind:checked={options.overwrite} />Replace existing results</label>
 </section>
 
 <section>

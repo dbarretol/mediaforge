@@ -1,7 +1,9 @@
 /** What the page is working on. The jobs live in the server; here there is only a copy. */
 import { api, baseName, type Job, type Media, type Tool, type Transcript } from '../api';
 import { withMark } from './marks';
+import { freshOptions } from './options';
 import { Review } from './review.svelte';
+import { toolAfterOpening } from './tools';
 
 /** What was decided about a video. Kept in the browser at each change, so nothing is lost. */
 export interface Draft {
@@ -41,11 +43,26 @@ export interface PlayerControls {
   step(pictures: number): void;
 }
 
+/** What the main button does. Without `run`, `why` says what is missing. */
+export interface Action {
+  label: string;
+  run: (() => void) | null;
+  why?: string;
+}
+
+/** Where the person is, for the Back button of the browser and for reloading the page. */
+export interface Place {
+  video: string;
+  tool: Tool | null;
+}
+
 class AppState {
-  tool = $state<Tool>('mux');
+  /** Null while it is being chosen. */
+  tool = $state<Tool | null>(null);
   video = $state.raw<Media | null>(null);
   audio = $state.raw<Media | null>(null);
   draft = $state.raw<Draft>(BLANK);
+  options = $state(freshOptions());
   /** The transcript on the screen, while it is read or corrected. */
   review = $state.raw<Review | null>(null);
   /** The moment of the picture on the screen. */
@@ -59,8 +76,13 @@ class AppState {
   keysShown = $state(false);
   busy = $state(false);
 
-  /** What the main button does, given by the tool on screen; null when it cannot be done. */
-  generate = $state.raw<(() => void) | null>(null);
+  /** Given by the tool on screen. */
+  action = $state.raw<Action | null>(null);
+  /** Whether the page knows what there was when it was opened. */
+  ready = $state(false);
+  /** How many times something was asked for. */
+  launched = $state(0);
+  results = $derived(this.jobs.filter((j) => j.tool !== 'preview'));
 
   #undo = $state.raw<Draft[]>([]);
   #redo = $state.raw<Draft[]>([]);
@@ -73,9 +95,27 @@ class AppState {
     await this.attempt(async () => {
       this.recent = await api.recent();
       await this.refresh();
+      const place: Place | null = history.state;
       const asked = new URLSearchParams(location.search).get('open');
-      if (asked) await this.open(asked);
+      if (place?.video) await this.open(place.video, place.tool);
+      else if (asked) await this.open(asked);
     });
+    this.ready = true;
+  }
+
+  /** Where the Back and Forward buttons of the browser lead. */
+  async visit(place: Place | null): Promise<void> {
+    if (!place?.video) await this.close();
+    else if (place.video !== this.video?.path) await this.open(place.video, place.tool);
+    else if (await this.leaveReview()) this.tool = place.tool;
+  }
+
+  /** The action of a tool, for as long as the effect that gives it lasts. */
+  offer(action: Action): () => void {
+    this.action = action;
+    return () => {
+      if (this.action === action) this.action = null;
+    };
   }
 
   /** Do something that can fail, and say so if it does. */
@@ -93,18 +133,20 @@ class AppState {
 
   // --- The video ---
 
-  async open(path: string): Promise<void> {
+  /** Without `tool`, it goes on with the one in use, or asks which. */
+  async open(path: string, tool?: Tool | null): Promise<void> {
     if (!(await this.leaveReview())) return;
     this.busy = true;
     try {
       const video = await api.open(path);
       if (!video.picture && !video.sounds.length)
         throw new Error(`${video.name} has no video or audio.`);
-      if (!video.picture) this.tool = 'transcribe';
+      this.tool = toolAfterOpening(video, tool, this.video && this.tool);
       this.audio = null;
       this.moment = 0;
       this.video = video;
       this.draft = { ...BLANK, ...this.#stored(video.path) };
+      this.options = freshOptions();
       this.#undo = [];
       this.#redo = [];
       this.notice = null;
@@ -120,11 +162,10 @@ class AppState {
   async close(): Promise<void> {
     if (!(await this.leaveReview())) return;
     this.video = null;
+    this.tool = null;
     this.audio = null;
     this.draft = BLANK;
-    this.generate = null;
     this.notice = null;
-    history.replaceState(null, '', location.pathname);
   }
 
   async openAudio(path: string): Promise<void> {
@@ -136,7 +177,7 @@ class AppState {
 
   async openCuts(path: string): Promise<void> {
     const cuts = await api.openCuts(path);
-    if (this.video?.path !== cuts.video) await this.open(cuts.video);
+    if (this.video?.path !== cuts.video) await this.open(cuts.video, 'split');
     this.tool = 'split';
     this.change({ cuts: cuts.breakpoints, exact: cuts.exact, outputDir: cuts.output_dir });
   }
@@ -164,14 +205,15 @@ class AppState {
         // Only the next time, it has to be chosen again.
       }
     }
-    if (this.video?.path === path) this.review = new Review(path, found);
+    if (this.video?.path !== path) return;
+    this.tool = 'transcribe';
+    this.review = new Review(path, found);
   }
 
   async reviewJob(job: Job): Promise<void> {
     if (!job.source) return;
-    if (this.video?.path !== job.source) await this.open(job.source);
+    if (this.video?.path !== job.source) await this.open(job.source, 'transcribe');
     if (this.video?.path !== job.source) return;
-    this.tool = 'transcribe';
     await this.openReview(job.outputs[0]);
   }
 
@@ -303,6 +345,7 @@ class AppState {
       await api.run(tool, body);
       this.notice = null;
       await this.refresh();
+      this.launched += 1;
     });
   }
 

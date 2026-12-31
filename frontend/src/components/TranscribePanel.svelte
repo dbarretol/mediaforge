@@ -1,7 +1,8 @@
 <script lang="ts">
-import { api, baseName, type Defaults, type SpeechModel, type Transcript } from '../api';
+import { api, type Defaults, type SpeechModel, type Transcript } from '../api';
 import { app } from '../state/app.svelte';
 import { fileSize } from '../state/time';
+import { several } from '../state/tools';
 import FileList from './FileList.svelte';
 import Icon from './Icon.svelte';
 import Modal from './Modal.svelte';
@@ -11,13 +12,8 @@ import Tip from './Tip.svelte';
 const NAMES: Record<SpeechModel, string> = { parakeet: 'Parakeet', cohere: 'Cohere 2' };
 
 let files = $state.raw<string[]>([]);
-let model = $state<SpeechModel>('parakeet');
-let speakers = $state<'none' | 'count' | 'auto'>('none');
-let count = $state(2);
-let subtitles = $state(false);
-let track = $state(1);
-let outputDir = $state<string | null>(null);
-let overwrite = $state(false);
+const options = app.options.transcribe;
+const { model, speakers, count } = $derived(options);
 let made = $state.raw<Transcript | null>(null);
 let unreadable = $state('');
 let defaults = $state.raw<Defaults | null>(null);
@@ -59,7 +55,7 @@ async function pickTranscript() {
 async function pickFolder() {
   await app.attempt(async () => {
     const [folder] = await api.pick('folder');
-    if (folder) outputDir = folder;
+    if (folder) options.outputDir = folder;
   });
 }
 const active = $derived(app.jobs.filter((j) => ['waiting', 'working'].includes(j.state)));
@@ -94,34 +90,41 @@ $effect(() => {
     videos: files,
     model,
     speakers: people,
-    subtitles,
-    track: tracks.length > 1 ? track : 1,
-    output_dir: outputDir,
-    overwrite,
+    subtitles: options.subtitles,
+    track: tracks.length > 1 ? options.track : 1,
+    output_dir: options.outputDir,
+    overwrite: options.overwrite,
   };
-  app.generate = files.length && valid && !silent ? () => app.run('transcribe', body) : null;
+  return app.offer({
+    label: several(download ? 'Download and transcribe' : 'Transcribe', files.length, 'files'),
+    run: files.length && valid && !silent ? () => app.run('transcribe', body) : null,
+    why: silent
+      ? 'This video has no audio.'
+      : valid
+        ? undefined
+        : 'Say how many people, from 1 to 20.',
+  });
 });
 </script>
 
-<section>
-  <h2>Read and correct</h2>
-  {#if made}
-    <p class="path">{made.file}</p>
-    <button type="button" onclick={() => app.attempt(() => app.openReview())}>Open the transcript</button>
-  {:else if unreadable}
-    <p class="callout error">{unreadable}</p>
-  {:else}
-    <p class="hint">{app.video ? baseName(app.video.path) : 'This file'} has no transcript beside it yet. Generate makes one.</p>
-  {/if}
-  <button type="button" class="link" onclick={pickTranscript}>Open another transcript…</button>
-</section>
+{#if made || unreadable}
+  <section>
+    <h2>Read and correct</h2>
+    {#if made}
+      <p class="path">{made.file}</p>
+      <button type="button" onclick={() => app.attempt(() => app.openReview())}>Open the transcript</button>
+    {:else}
+      <p class="callout error">{unreadable}</p>
+    {/if}
+  </section>
+{/if}
 
 <section>
   <h2>New transcript</h2>
   {#if silent}<p class="callout warn">This video has no audio.</p>{/if}
   <fieldset>
     <legend>Model</legend>
-    <div class="choice"><label class="check"><input type="radio" value="parakeet" bind:group={model} />
+    <div class="choice"><label class="check"><input type="radio" value="parakeet" bind:group={options.model} />
       <span>Parakeet<span class="hint">The usual one. For mixed languages, or if you are not sure.</span></span></label>
       <Tip about="Parakeet"><strong>Parakeet</strong>
         <ul>
@@ -132,7 +135,7 @@ $effect(() => {
           <li>Takes 660 MB, and does not need a graphics card.</li>
         </ul></Tip></div>
     {@render status('parakeet')}
-    <div class="choice"><label class="check"><input type="radio" value="cohere" bind:group={model} />
+    <div class="choice"><label class="check"><input type="radio" value="cohere" bind:group={options.model} />
       <span>Cohere 2<span class="hint">For recordings in one language, above all in English.</span></span></label>
       <Tip about="Cohere 2"><strong>Cohere 2</strong>
         <ul>
@@ -149,36 +152,44 @@ $effect(() => {
   </fieldset>
   <fieldset>
     <legend>Say who speaks</legend>
-    <label class="check"><input type="radio" value="none" bind:group={speakers} />No</label>
-    <div class="row"><label class="check"><input type="radio" value="count" bind:group={speakers} />This many people</label>
-      <input type="number" min="1" max="20" bind:value={count} aria-label="How many people" aria-invalid={!valid} disabled={speakers !== 'count'} /></div>
-    <label class="check"><input type="radio" value="auto" bind:group={speakers} />
+    <label class="check"><input type="radio" value="none" bind:group={options.speakers} />No</label>
+    <div class="row"><label class="check"><input type="radio" value="count" bind:group={options.speakers} />This many people</label>
+      <input type="number" min="1" max="20" bind:value={options.count} aria-label="How many people" aria-invalid={!valid} disabled={speakers !== 'count'} /></div>
+    <label class="check"><input type="radio" value="auto" bind:group={options.speakers} />
       <span>Guess how many<span class="hint">Good with clear recordings, such as online meetings. It takes at least twice as long.</span></span></label>
   </fieldset>
-  <label class="check"><input type="checkbox" bind:checked={subtitles} />Subtitles as well (.srt)</label>
+  <label class="check"><input type="checkbox" bind:checked={options.subtitles} />Subtitles as well (.srt)</label>
   {#if tracks.length > 1}
     <label class="field"><span>Audio track</span>
-      <select bind:value={track}>
+      <select bind:value={options.track}>
         {#each tracks as sound, i (sound.index)}<option value={i + 1}>{i + 1}: {sound.codec}, {sound.channels} ch</option>{/each}
       </select>
     </label>
   {/if}
-  <p class="hint">In English or Spanish, in <em>name</em>_transcript.md. A .json file goes with it, with the time of each word: it is what lets you follow and correct the text. All the work is done on this computer. An hour of speech takes several minutes.</p>
+  <p class="hint">In English or Spanish. All the work is done on this computer, and an hour of speech takes several minutes.</p>
   {#if download}
-    <p class="callout warn">Generate downloads what is missing first ({fileSize(download)}), from Hugging Face.</p>
+    <p class="callout warn">What is missing is downloaded first ({fileSize(download)}), from Hugging Face.</p>
   {/if}
 </section>
 
 <section>
   <h2>Files</h2>
-  <FileList bind:files sounds />
+  <FileList bind:files bind:more={options.more} sounds />
+  <label class="check"><input type="checkbox" bind:checked={options.overwrite} />
+    <span>Replace existing results<span class="hint">Never those that you corrected.</span></span></label>
+  <details open={Boolean(options.outputDir)}>
+    <summary>Where the results go</summary>
   <div class="row">
     <button type="button" onclick={pickFolder}><Icon name="folder" /> Another folder…</button>
-    {#if outputDir}<button type="button" class="quiet" onclick={() => (outputDir = null)}>Beside each file</button>{/if}
+    {#if options.outputDir}<button type="button" class="quiet" onclick={() => (options.outputDir = null)}>Beside each file</button>{/if}
   </div>
-  <p class="path">{outputDir ?? 'The results go beside each file.'}</p>
-  <label class="check"><input type="checkbox" bind:checked={overwrite} />
-    <span>Replace existing results<span class="hint">Never those that you corrected.</span></span></label>
+  <p class="path">{options.outputDir ?? 'Beside each file.'}</p>
+    <p class="hint">The text goes in <em>name</em>_transcript.md. The .json file that goes with it has the time of each word: it is what lets you follow and correct the text.</p>
+  </details>
+</section>
+
+<section>
+  <button type="button" class="link" onclick={pickTranscript}>Open another transcript…</button>
 </section>
 
 {#snippet status(which: SpeechModel)}

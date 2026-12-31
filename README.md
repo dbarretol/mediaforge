@@ -90,7 +90,13 @@ uv run mediaforge sheet talk.mkv
 
 ## In the browser
 
-Open a video, choose a tool, and press **Generate**.
+Open a video and say what to do with it. The list at the top of the panel changes to another tool, and
+**All tools** goes back to this page:
+
+![The page to choose a tool: Mux, Split, Sheet, Snapshots, Transcribe and Archive, each with a drawing of what it does](docs/images/choose.png)
+
+The button at the top right says what it is about to do, such as **Split into 4 parts**, and what is
+missing if it cannot yet. **Results**, beside it, shows how the work goes from any page.
 
 **Mux:** play the video with the new audio, and adjust the offset while you listen.
 

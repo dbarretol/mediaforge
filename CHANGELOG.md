@@ -4,6 +4,18 @@ What changes for the people who use mediaforge. Versions follow
 [Semantic Versioning](https://semver.org); before 1.0, a new minor version can change how something
 works.
 
+## Unreleased
+
+- After opening a video, a page asks **what to do with it**, and says what each tool is for. It also
+  says what you left half done, and whether there is already a transcript to read. The tabs, which
+  no longer fitted, are now a list at the top of the panel.
+- The main button **says what it does**, such as “Split into 4 parts”, instead of “Generate”. If it
+  cannot be pressed, the reason is beside it. `Ctrl+G` still works.
+- **Results** have their own button, on every page: it shows the progress, and what is ready.
+- The Back button of the browser goes to the page before, and reloading keeps the video open.
+- The files you add and the options of each tool stay while you look at another one.
+- Options that are seldom needed are folded, and the panel is a little wider.
+
 ## 0.2.0 - 2026-12-31
 
 The first release. Everything made before it says version 0.1.0.

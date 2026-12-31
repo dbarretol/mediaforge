@@ -1,0 +1,61 @@
+/** What the page can do with a file, in the order a person looks for it. */
+import type { Media, Tool } from '../api';
+
+export interface ToolInfo {
+  id: Tool;
+  name: string;
+  /** What it is for, without knowing the name. */
+  goal: string;
+}
+
+export const GROUPS: { title: string; tools: ToolInfo[] }[] = [
+  {
+    title: 'Change it',
+    tools: [
+      { id: 'mux', name: 'Mux', goal: 'Replace the audio or add a second track, in time with it.' },
+      { id: 'split', name: 'Split', goal: 'Cut it into parts, at the moments you mark.' },
+    ],
+  },
+  {
+    title: 'Take something from it',
+    tools: [
+      { id: 'sheet', name: 'Sheet', goal: 'See all of it in one picture.' },
+      { id: 'snapshots', name: 'Snapshots', goal: 'Save pictures at full size.' },
+      {
+        id: 'transcribe',
+        name: 'Transcribe',
+        goal: 'Turn what is said into text, and correct it.',
+      },
+    ],
+  },
+  {
+    title: 'Save space',
+    tools: [
+      {
+        id: 'archive',
+        name: 'Archive',
+        goal: 'Keep a summary of a video that takes too much space.',
+      },
+    ],
+  },
+];
+
+export const TOOLS = GROUPS.flatMap((group) => group.tools);
+
+/** A recording without picture can only be transcribed. */
+export const toolsFor = (media: Media | null): ToolInfo[] =>
+  TOOLS.filter(({ id }) => media?.picture || id === 'transcribe');
+
+/** The tool for a file just opened: the one asked for or, while working, the one in use. */
+export function toolAfterOpening(
+  media: Media,
+  asked: Tool | null | undefined,
+  inUse: Tool | null,
+): Tool | null {
+  if (!media.picture) return 'transcribe';
+  return asked === undefined ? inUse : asked;
+}
+
+/** “Transcribe 3 files”, or “Transcribe” when there is only one. */
+export const several = (verb: string, count: number, things: string) =>
+  count > 1 ? `${verb} ${count} ${things}` : verb;

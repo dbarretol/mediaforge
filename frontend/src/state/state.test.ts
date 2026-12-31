@@ -1,8 +1,9 @@
 import { expect, test } from 'vitest';
-import type { Word } from '../api';
+import type { Media, Word } from '../api';
 import { neighbour, withMark } from './marks';
 import { channels, median, piecesAt } from './sound';
 import { clock, parseClock } from './time';
+import { toolAfterOpening, toolsFor } from './tools';
 import {
   confirm,
   giveRest,
@@ -160,4 +161,28 @@ test('the length of the paragraphs can be changed, and is known afterwards', () 
   expect(lengthOf(splitAt([long], { p: 0, w: 2 }))).toBeNull();
   // Neither a pause nor a change of speaker is ever joined.
   expect(texts(regroup(talk, 60))).toEqual(texts(talk));
+});
+
+const media = (picture: Media['picture']): Media => ({
+  path: 'a.mkv',
+  name: 'a.mkv',
+  folder: '',
+  size: 1,
+  duration: 1,
+  picture,
+  sounds: [],
+});
+const film = media({ codec: 'h264', width: 1, height: 1, rate: 25 });
+
+test('a recording without picture can only be transcribed', () => {
+  expect(toolsFor(film)).toHaveLength(6);
+  expect(toolsFor(media(null)).map((t) => t.id)).toEqual(['transcribe']);
+  expect(toolAfterOpening(media(null), 'split', null)).toBe('transcribe');
+});
+
+test('another video goes on with the tool in use, unless one is asked for', () => {
+  expect(toolAfterOpening(film, undefined, null)).toBeNull();
+  expect(toolAfterOpening(film, undefined, 'split')).toBe('split');
+  expect(toolAfterOpening(film, null, 'split')).toBeNull();
+  expect(toolAfterOpening(film, 'mux', 'split')).toBe('mux');
 });
