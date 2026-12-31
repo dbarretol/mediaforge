@@ -150,8 +150,12 @@ recording: in **Transcribe**, press **Open the transcript**.
 - The word that is heard is lit up. Click on a word to go there.
 - **Correct** changes the text of a paragraph, and so does the `E` key with the one that is heard. A
   new line starts another paragraph. The times of the words that you do not touch stay.
-- Choose who says a paragraph from its list, or select some words and say whose they are. Names are
-  under **People**.
+- The list above each paragraph says who speaks. **Add a person…** asks for the name, and can give
+  them everything that has no speaker yet: with one person, that is the whole transcript.
+- **Paragraphs** makes them all shorter or longer, about 15 seconds at first. It divides everything
+  again, also what you split by hand, but never mixes two people.
+- Double-click a word, or select several, to split the paragraph there, to join it to the one above
+  or to say whose those words are.
 - Each change is saved by itself in the three files, and can be undone. What the model wrote is kept
   in the JSON file: **Go back to what the model wrote** brings it back.
 
