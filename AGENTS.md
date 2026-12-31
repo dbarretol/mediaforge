@@ -31,6 +31,7 @@
   still pictures and `files.py` finds the videos in a folder.
   `packets.py` reads what a file really holds, to compare a result with its original. `awake.py` keeps the computer awake:
   `cli.py` and `server/jobs.py` use it around every long job.
+- `downloads.py` fetches, checks and removes the models of any tool. Each tool lists its own.
 - Each tool has its own folder. In `mux/` and `split/`, `plan.py` decides everything without
   writing, and `run.py` writes and checks the result. `split/cuts.py` reads the YAML file.
 - `sheet/` makes contact sheets and snapshots; `moments.py` chooses what to show.
@@ -41,6 +42,10 @@
   `transcript.py` saves and corrects the result: its JSON file is the source, and the Markdown and the
   subtitles are made from it. What a person corrected is never replaced by transcribing again.
   An engine that cannot say something, such as its confidence, returns None and warns in `caution`.
+- `cutout/` removes the background of pictures. `birefnet.py` and `rmbg.py` are the only files that load
+  the models' libraries, and `picture.py` reads the picture and cleans its edge. `birefnet.py` compares
+  the graphics card with the processor before trusting it, because a card can be wrong without any
+  error; never take that out. It also turns off the telemetry of OpenVINO, before importing it.
 - `archive/` keeps the essence of a video. `fingerprint.py` turns it into votes and compares them,
   `catalog.py` reads, compares and checks the archives, `summary.py` makes the short video,
   `trash.py` is the only code that removes an original, and `run.py` puts it all together. It uses

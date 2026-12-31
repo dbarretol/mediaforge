@@ -9,6 +9,7 @@ Everything that `mediaforge` does from the command line, with all its options. T
 - [Many files at once](#many-files-at-once)
 - [What is checked](#what-is-checked): how you know that a result is right
 - [transcribe](#transcribe-speech-to-markdown): speech to Markdown and subtitles
+- [cutout](#cutout-remove-the-background-of-pictures): remove the background of pictures
 - [archive and lookup](#archive-and-lookup-keep-the-essence-of-a-heavy-video): keep the essence of
   a heavy video, and recognise it later
 - [ui](#ui-open-the-interface): open the interface in the browser
@@ -105,7 +106,7 @@ those places empty, and a warning says how many are missing.
 
 ## Many files at once
 
-`sheet`, `snapshots`, `transcribe`, `archive` and `lookup` take any number of files and folders:
+`sheet`, `snapshots`, `transcribe`, `cutout`, `archive` and `lookup` take any number of files and folders:
 
 ```bash
 uv run mediaforge sheet C:\Videos -r                 # with the folders inside it
@@ -136,6 +137,7 @@ Checked: all 219771 pictures, identical; all 171696 packets of sound, identical;
 | `mux` | The picture, the new audio, where it starts, and where the result ends |
 | `archive` | That the summary, the sheet and the fingerprint cover the picture from start to end |
 | `sheet`, `snapshots` | That the pictures cover the video from start to end, and that the first, the middle and the last one, read again, are of the moment that they say |
+| `cutout` | That it has the size of the picture, that the subject has its colours, and that something was found, but not everything |
 | `transcribe` | That the sound was read to its end, that there is no speech without text, and that every word reached the files |
 
 - If something does not match, a line starts with `Warning:`, the exit code is 1, and the result is
@@ -252,6 +254,7 @@ uv run mediaforge models                        # which ones are here, and the s
 uv run mediaforge models download               # now, instead of at the first transcript
 uv run mediaforge models download --speakers    # with the ones that tell speakers apart
 uv run mediaforge models download --model cohere
+uv run mediaforge models download --model birefnet   # or rmbg, for cutout
 uv run mediaforge models remove --model cohere  # deletes only that one, after asking
 uv run mediaforge models remove                 # deletes them all, after asking
 ```
@@ -262,6 +265,44 @@ uv run mediaforge models remove                 # deletes them all, after asking
   downloaded.
 - The next transcript downloads again what it needs. In Transcribe, the interface shows which ones
   are here, with a button to download or delete each one.
+
+## cutout: remove the background of pictures
+
+```bash
+uv run mediaforge cutout photo.jpg                  # writes photo_cutout.png, transparent
+uv run mediaforge cutout C:\Pictures -o C:\Cutouts   # every picture in the folder
+uv run mediaforge cutout photo.jpg --model rmbg     # faster on the processor
+```
+
+The result is a PNG of the same size. The subject keeps its colours, and its edge loses the colour of
+the old background, so that it can be put on another one. The pictures never leave your computer: the
+network is only used to download the model, the first time.
+
+- **Glass, smoke, fire and other transparent things often come out wrong.** When much of the subject
+  is half transparent, a warning says so. Not all of them are noticed: look at the result.
+- It reads JPEG, PNG, WebP, AVIF, BMP, GIF and TIFF. HEIC pictures have to be saved as JPEG first.
+- What was transparent already stays so. Of a file with several pictures, only the first is used.
+- The date, the camera and the place that a photo can have inside are not copied to the result.
+- In a folder, the files that end in `_cutout` are skipped, as they are results.
+- `--processor` does not use the graphics card.
+
+| | `--model birefnet`, the usual one | `--model rmbg` |
+|---|---|---|
+| Error at the edge, in 24 photos | 0.082 | 0.090 |
+| The same, in 4 of glass and fire | 0.25 | 0.28 |
+| Each picture, on an Intel i5-1135G7 | 3 s with its graphics card, 9 s without | 1.5 s |
+| Memory | Up to 7 GB | Up to 2 GB |
+| Model | [BiRefNet lite](https://huggingface.co/ZhengPeng7/BiRefNet_lite), 224 MB | [RMBG 1.4](https://huggingface.co/briaai/RMBG-1.4), by BRIA AI, 176 MB |
+| License | MIT | **Non-commercial use only** |
+
+The error goes from 0 to 1, and less is better. It compares the edge with one cut out by hand, in
+photos of [AIM-500](https://github.com/JizhiziLi/AIM). With so few, the two models are about even.
+
+BiRefNet runs on [OpenVINO](https://docs.openvino.ai), which uses the graphics card of Intel
+computers. A card can give a wrong result without any error, so the first picture is done on the
+processor too, and the card is only used if both agree. That first time takes about a minute, and
+almost all the memory of a computer with 16 GB: close what you do not need. It is done again when
+OpenVINO changes. What is prepared for the card takes 290 MB more, beside the model.
 
 ## archive and lookup: keep the essence of a heavy video
 

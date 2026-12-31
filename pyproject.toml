@@ -1,7 +1,7 @@
 [project]
 name = "mediaforge"
 version = "0.2.0"
-description = "Local tools for audio and video: mux, split, contact sheets, transcripts and archiving."
+description = "Local tools for audio, video and pictures: mux, split, contact sheets, transcripts, cutouts and archiving."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

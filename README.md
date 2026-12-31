@@ -1,6 +1,6 @@
 # mediaforge
 
-**Everyday work with audio and video, on your own computer:** replace the sound of a video, cut it
+**Everyday work with audio, video and pictures, on your own computer:** replace the sound of a video, cut it
 into parts, see it at a glance, turn speech into text, and keep the essence of the ones that take
 too much space. In the browser or from the command line, built on [FFmpeg](https://ffmpeg.org).
 
@@ -22,6 +22,7 @@ too much space. In the browser or from the command line, built on [FFmpeg](https
 | **Sheet** | See a whole video in one picture | `talk_sheet.jpg` |
 | **Snapshots** | Save single pictures at full size, loose or in a ZIP file | `talk_snapshots/` |
 | **Transcribe** | Turn speech in English or Spanish into text, say who speaks, and correct it beside the video | `talk_transcript.md` and `.json`, `talk.srt` |
+| **Cutout** | Remove the background of pictures. Only from the command line for now | `photo_cutout.png` |
 | **Archive** | Keep a summary, pictures and a fingerprint of a heavy video, and recognise it later | A folder, usually of 1 to 5 MB |
 
 What you can count on:
@@ -34,7 +35,7 @@ What you can count on:
   looks for speech left without text. `sheet` and `snapshots` check that they show the
   right moments. All of them say what they [found](docs/commands.md#what-is-checked).
 - **Private.** Everything runs on your computer, and your files are never uploaded. The network is
-  only used to download the speech models, the first time that you transcribe.
+  only used to download the models, the first time that you transcribe or cut out a picture.
 
 ## Get started
 
@@ -55,7 +56,7 @@ If the terminal does not find `mediaforge`, run `uv tool update-shell` and open 
 
 The [releases](https://github.com/dbarretol/mediaforge/releases) have the newest version, and the
 [changelog](CHANGELOG.md) what is new in it. To update, run the command that the new release gives.
-`uv tool uninstall mediaforge` removes it, but not the speech models: before that,
+`uv tool uninstall mediaforge` removes it, but not the models: before that,
 `mediaforge models remove` deletes them.
 
 The examples on the rest of this page are for a clone of the repository. If you installed it, leave
