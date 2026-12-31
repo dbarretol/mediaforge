@@ -30,8 +30,8 @@ What you can count on:
   original, if you ask for it, and it always asks for confirmation.
 - **No half-made files.** An unfinished result never gets the final name. If something fails or you
   stop it, nothing is left.
-- **Checked.** `mux`, `split` and `archive` compare each result with the original, and say what they
-  [found](docs/commands.md#what-is-checked).
+- **Checked.** `mux`, `split` and `archive` compare each result with the original, and `transcribe`
+  looks for speech left without text. They say what they [found](docs/commands.md#what-is-checked).
 - **Private.** Everything runs on your computer, and your files are never uploaded. The network is
   only used to download the speech models, the first time that you transcribe.
 

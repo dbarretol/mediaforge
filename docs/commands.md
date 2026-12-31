@@ -119,7 +119,7 @@ uv run mediaforge sheet C:\Videos -r -o C:\Sheets    # the same folders are made
 ## What is checked
 
 `mux`, `split` and `archive` read the result again and compare it with the original, packet by
-packet, without trusting what they had planned:
+packet, without trusting what they had planned. `transcribe` looks for speech again, and for its text:
 
 ```text
 Written: 3 parts in C:\Videos
@@ -131,16 +131,19 @@ Checked: all 219771 pictures, identical; all 171696 packets of sound, identical;
 | `split` | That the parts, together, have every picture and all the sound, and in step |
 | `mux` | The picture, the new audio, where it starts, and where the result ends |
 | `archive` | That the summary, the sheet and the fingerprint cover the picture from start to end |
+| `transcribe` | That the sound was read to its end, that there is no speech without text, and that every word reached the files |
 
 - If something does not match, a line starts with `Warning:`, the exit code is 1, and the result is
   kept for you to look at. Look at it before you delete an original.
 - "Stored in another way" means that there are as many packets, but that their content was not
   compared: some containers write them differently.
 - What is re-encoded (`--exact`, `--encode-audio`) is counted or measured, but not compared by eye.
-- An hour of video takes about 15 seconds more.
+- An hour of video takes about 15 seconds more, and `transcribe` about 30 on top of that.
+- `transcribe` warns of 3 seconds or more of speech without a word, and says when. It can also be
+  music or noise. It does not notice wrong words, nor a voice so faint that it is not taken for one.
 - Something unusual in the original, such as a picture that starts after the sound, is said too.
 
-Each run of these three is written down in `%LOCALAPPDATA%\mediaforge\history.jsonl`, on this
+Each run of these four is written down in `%LOCALAPPDATA%\mediaforge\history.jsonl`, on this
 computer only: the date, the version, the names of the files without their folders, the options, what
 was checked, and any warning or error. If you notice a problem later, it says what happened. It does
 not grow without limit, and you can delete it at any time.
