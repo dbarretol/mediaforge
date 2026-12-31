@@ -11,8 +11,10 @@ import numpy as np
 from mediaforge.errors import Cancelled, MediaError
 from mediaforge.media.ffmpeg import run_ffmpeg
 from mediaforge.media.output import check_output, finished_file
+from mediaforge.media.packets import Checked, try_to_check
 from mediaforge.media.probe import Media, Stream, probe
 from mediaforge.times import format_time
+from mediaforge.transcribe.check import check_transcript
 from mediaforge.transcribe.speakers import assign
 from mediaforge.transcribe.transcript import (
     check_not_corrected,
@@ -20,7 +22,7 @@ from mediaforge.transcribe.transcript import (
     from_words,
     write_transcript,
 )
-from mediaforge.transcribe.words import RATE, Engine, Sound, SpeakerFinder, Word
+from mediaforge.transcribe.words import RATE, Engine, Sound, SpeakerFinder, SpeechFinder, Word
 
 Stage = Callable[[str, float], None]
 """Called with what is being done, and the part of it done, from 0 to 1."""
@@ -30,6 +32,8 @@ Stage = Callable[[str, float], None]
 class Tools:
     engine: Engine
     speakers: SpeakerFinder | None = None
+    voice: SpeechFinder | None = None
+    """Looks for speech again, to notice what the engine left out."""
 
 
 @dataclass(frozen=True)
@@ -38,6 +42,13 @@ class Options:
     subtitles: bool = False
     data: bool = True
     """Whether to write the times of the words too, to correct the transcript later."""
+
+
+@dataclass(frozen=True)
+class Transcribed:
+    files: list[Path]
+    """The Markdown is the first."""
+    checked: Checked
 
 
 def outputs(path: Path, folder: Path, options: Options) -> list[Path]:
@@ -59,8 +70,8 @@ def transcribe(
     overwrite: bool = False,
     on_stage: Stage | None = None,
     cancel: Event | None = None,
-) -> list[Path]:
-    """Write the transcript, which is the first path returned, and what ``options`` asks for.
+) -> Transcribed:
+    """Write the transcript and what else ``options`` asks for, and check it.
 
     ``load`` is called once all is checked."""
     report = on_stage or (lambda stage, done: None)
@@ -83,6 +94,11 @@ def transcribe(
         words.append(word)
         report("Transcribing", min(1.0, word.end / length))
     if not words:
+        if tools.voice is not None and any(True for _ in tools.voice.speech(sound)):
+            raise MediaError(
+                f"There seems to be speech in {path.name}, but the model wrote nothing. "
+                "Listen to it, and try the other model."
+            )
         raise MediaError(f"No speech was found in {path.name}.")
     if tools.speakers is not None:
         report("Finding speakers", 0)
@@ -101,9 +117,15 @@ def transcribe(
     if not options.data:
         with finished_file(outs[0], overwrite=overwrite) as work:
             work.write_text(made.markdown(), encoding="utf-8", newline="\n")
-        return outs
-    check_not_corrected(files)  # it can take an hour, and someone may have corrected it meanwhile
-    return write_transcript(files, made, overwrite=overwrite)
+    else:
+        check_not_corrected(files)  # it can take an hour, and someone may have corrected it
+        outs = write_transcript(files, made, overwrite=overwrite)
+    report("Checking", 0)
+    speech = None if tools.voice is None else tools.voice.speech(sound)
+    return Transcribed(
+        outs,
+        try_to_check(lambda: check_transcript(media, stream, length, words, speech, outs, cancel)),
+    )
 
 
 def read_sound(media: Media, stream: Stream, report: Stage, cancel: Event | None = None) -> Sound:
