@@ -72,6 +72,16 @@ def test_offset_moves_the_sound(media: Path, tmp_path: Path, name: str, offset: 
     assert samples.pictures(out) == samples.pictures(media / "talk.mp4")
 
 
+@pytest.mark.parametrize("name", ["o.mp4", "o.mkv"])
+def test_leaves_out_the_start_of_the_sound_of_another_video(
+    media: Path, tmp_path: Path, name: str
+) -> None:
+    # Its only keyframe near is at 5 s, and the sound before 6 s must not be kept.
+    out = mux(media, tmp_path / name, MuxOptions(offset=-6), audio="long.mkv")
+    assert samples.picture_start(out) == pytest.approx(0, abs=0.05)
+    assert samples.beep_start(out) == pytest.approx(samples.BEEP_AT + 10 - 6, abs=SYNC)
+
+
 def test_add_keeps_the_first_audio(media: Path, tmp_path: Path) -> None:
     out = mux(media, tmp_path / "o.mp4", MuxOptions(mode=Mode.ADD))
     assert samples.copied(out, "a:0") == samples.copied(media / "talk.mp4", "a:0")
