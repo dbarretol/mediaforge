@@ -16,6 +16,7 @@ dependencies = [
     "pyyaml>=6.0.5",
     "rich>=15.0.0",
     "sherpa-onnx>=2.0.4",
+    "transcribe-cpp>=0.6.0",
     "typer>=0.29.5",
     "uvicorn>=0.58.0",
 ]
