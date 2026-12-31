@@ -261,12 +261,14 @@ class SnapshotsIn(BaseModel):
     zipped: bool = False
     overwrite: bool = False
 
-    def choose(self, duration: float) -> list[float]:
+    def choose(self, start: float, end: float) -> list[float]:
         if self.at is not None:
             if not self.at:
                 raise MediaError("Mark at least one moment.")
-            return chosen(duration, self.at)
-        return every(duration, self.every) if self.every else spread(duration, self.count or 10)
+            return chosen(end, self.at, start)
+        if self.every:
+            return every(end, self.every, start)
+        return spread(end, self.count or 10, start)
 
 
 class TranscribeIn(BaseModel):
@@ -540,15 +542,17 @@ def create_app(workspace: Workspace) -> FastAPI:
             out = video.with_name(f"{video.stem}_sheet.jpg")
 
             def work(report: Report, cancel: Event) -> Outcome:
-                notes = make_sheet(
-                    video,
-                    out,
-                    options,
-                    overwrite=body.overwrite,
-                    on_progress=lambda done: report(done / (body.columns * body.rows)),
-                    cancel=cancel,
-                )
-                return Outcome([out], notes)
+                with recorded("sheet", video, **asdict(options)) as diary:
+                    checked = make_sheet(
+                        video,
+                        out,
+                        options,
+                        overwrite=body.overwrite,
+                        on_progress=lambda done: report(done / (body.columns * body.rows)),
+                        cancel=cancel,
+                    )
+                    diary.append(checked)
+                return Outcome([out], checked=checked)
 
             return jobs.add("sheet", video.name, work, video)
 
@@ -557,23 +561,28 @@ def create_app(workspace: Workspace) -> FastAPI:
     @app.post("/api/snapshots")
     def snapshots(body: SnapshotsIn) -> list[dict[str, Any]]:
         def job(video: Path) -> Job:
-            def work(report: Report, cancel: Event) -> list[Path]:
+            def work(report: Report, cancel: Event) -> Outcome:
                 total = 1.0
 
                 def count(pictures: float) -> None:
                     nonlocal total
                     total = pictures
 
-                return make_snapshots(
-                    video,
-                    video.with_name(f"{video.stem}_snapshots"),
-                    body.choose,
-                    zipped=body.zipped,
-                    overwrite=body.overwrite,
-                    on_total=count,
-                    on_progress=lambda done: report(done / total),
-                    cancel=cancel,
-                )
+                asked = body.model_dump(include={"count", "every", "at", "zipped"})
+                with recorded("snapshots", video, **asked) as diary:
+                    made = make_snapshots(
+                        video,
+                        video.with_name(f"{video.stem}_snapshots"),
+                        body.choose,
+                        zipped=body.zipped,
+                        whole=body.at is None,
+                        overwrite=body.overwrite,
+                        on_total=count,
+                        on_progress=lambda done: report(done / total),
+                        cancel=cancel,
+                    )
+                    diary.append(made.checked)
+                return Outcome(made.files, checked=made.checked)
 
             return jobs.add("snapshots", video.name, work, video)
 

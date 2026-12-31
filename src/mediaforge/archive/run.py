@@ -159,7 +159,7 @@ def _write(
         cancel=cancel,
     )
     pictures = _SHEET.columns * _SHEET.rows
-    notes = make_sheet(
+    sheet = make_sheet(
         media.path,
         work / catalog.SHEET,
         _SHEET,
@@ -169,7 +169,9 @@ def _write(
     make_thumbnail(media, work / catalog.THUMBNAIL, cancel=cancel)
     report("Checking", 0)
     checked = check_cover(media, clips, work / catalog.SUMMARY, len(picture), cancel)
-    return [f"In its sheet, {note}" for note in notes] + checked.warnings, checked
+    facts = [f"in the sheet, {fact}" for fact in sheet.facts]
+    notes = [f"In its sheet: {warning}" for warning in sheet.warnings] + checked.warnings
+    return notes, Checked(checked.facts + facts, notes)
 
 
 def _votes(media: Media, report: Stage, cancel: Event | None) -> tuple[Votes, Votes | None]:

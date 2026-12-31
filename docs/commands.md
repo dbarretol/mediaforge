@@ -92,7 +92,8 @@ uv run mediaforge snapshots talk.mkv --every 5:00 --zip  # talk_snapshots.zip, o
 
 In a sheet, each picture is the keyframe just before its moment, which is much faster to read, and
 its label says the time it really shows. Where the keyframes are too far apart, it is the exact one.
-Snapshots are always exact.
+Snapshots are always exact. If the picture starts after the sound, `--count` and `--every` begin with
+it.
 
 With `--zip`, each video gives one ZIP file and no loose pictures. Inside, they are in a folder with
 the name of the video. It is easier to move or share, but not smaller: JPEG files do not compress.
@@ -119,7 +120,8 @@ uv run mediaforge sheet C:\Videos -r -o C:\Sheets    # the same folders are made
 ## What is checked
 
 `mux`, `split` and `archive` read the result again and compare it with the original, packet by
-packet, without trusting what they had planned. `transcribe` looks for speech again, and for its text:
+packet, without trusting what they had planned. `transcribe` looks for speech again, and for its text, and `sheet` and
+`snapshots` compare a few pictures with the video:
 
 ```text
 Written: 3 parts in C:\Videos
@@ -131,6 +133,7 @@ Checked: all 219771 pictures, identical; all 171696 packets of sound, identical;
 | `split` | That the parts, together, have every picture and all the sound, and in step |
 | `mux` | The picture, the new audio, where it starts, and where the result ends |
 | `archive` | That the summary, the sheet and the fingerprint cover the picture from start to end |
+| `sheet`, `snapshots` | That the pictures cover the video from start to end, and that the first, the middle and the last one, read again, are of the moment that they say |
 | `transcribe` | That the sound was read to its end, that there is no speech without text, and that every word reached the files |
 
 - If something does not match, a line starts with `Warning:`, the exit code is 1, and the result is
@@ -138,12 +141,13 @@ Checked: all 219771 pictures, identical; all 171696 packets of sound, identical;
 - "Stored in another way" means that there are as many packets, but that their content was not
   compared: some containers write them differently.
 - What is re-encoded (`--exact`, `--encode-audio`) is counted or measured, but not compared by eye.
-- An hour of video takes about 15 seconds more, and `transcribe` about 30 on top of that.
+- An hour of video takes about 15 seconds more, and `transcribe` about 30 on top of that. `sheet` and
+  `snapshots` take a few seconds more for each video.
 - `transcribe` warns of 3 seconds or more of speech without a word, and says when. It can also be
   music or noise. It does not notice wrong words, nor a voice so faint that it is not taken for one.
 - Something unusual in the original, such as a picture that starts after the sound, is said too.
 
-Each run of these four is written down in `%LOCALAPPDATA%\mediaforge\history.jsonl`, on this
+Each run of these commands is written down in `%LOCALAPPDATA%\mediaforge\history.jsonl`, on this
 computer only: the date, the version, the names of the files without their folders, the options, what
 was checked, and any warning or error. If you notice a problem later, it says what happened. It does
 not grow without limit, and you can delete it at any time.
