@@ -347,6 +347,7 @@ def test_models_are_downloaded_and_removed(
     before = client.get("/api/defaults").json()["models"]
     assert before["cohere"] == {"to_download": 5, "to_download_speakers": 5, "size": 0}
     job = client.post("/api/models/download", json={}).json()
+    assert job["title"] == "Parakeet"
     refused = client.post("/api/models/remove", json={})
     assert refused.status_code == 400 and "Wait" in refused.json()["detail"]
     ready.set()

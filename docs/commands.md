@@ -189,8 +189,10 @@ uv run mediaforge models remove                 # deletes them all, after asking
 
 - `remove` does not use the Recycle Bin, so the space is free at once. `--yes` (`-y`) does not ask.
 - It only deletes the files of the models, not others that may be in that folder.
-- The next transcript downloads again what it needs. The interface has the same buttons, in
-  Transcribe.
+- They can be deleted at any time, except while something is being transcribed, archived or
+  downloaded.
+- The next transcript downloads again what it needs. In Transcribe, the interface shows which ones
+  are here, with a button to download or delete each one.
 
 ## archive and lookup: keep the essence of a heavy video
 

@@ -47,6 +47,9 @@ _ON_SCREEN = {
     "--exact": "“Exact cuts”",
 }
 
+# As on the page, which finds the download of each model by this name.
+_MODEL_NAMES: dict[models.Choice, str] = {"parakeet": "Parakeet", "cohere": "Cohere 2"}
+
 
 def on_screen(text: str) -> str:
     for option, label in _ON_SCREEN.items():
@@ -516,7 +519,7 @@ def create_app(workspace: Workspace) -> FastAPI:
             SpeechTools(body.model, tell_apart=body.speakers).download(staged(report), cancel)
             return Outcome([], ["The speech models are ready."])
 
-        return show(jobs.add("models", "Speech models", work))
+        return show(jobs.add("models", _MODEL_NAMES[body.model], work))
 
     @app.post("/api/models/remove")
     def remove_models(body: RemoveIn) -> dict[str, int]:

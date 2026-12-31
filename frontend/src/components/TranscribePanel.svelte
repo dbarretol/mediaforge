@@ -3,12 +3,11 @@ import { api, type Defaults, type SpeechModel } from '../api';
 import { app } from '../state/app.svelte';
 import { fileSize } from '../state/time';
 import FileList from './FileList.svelte';
-import Icon from './Icon.svelte';
 import Modal from './Modal.svelte';
+import ModelStatus from './ModelStatus.svelte';
 import Tip from './Tip.svelte';
 
 const NAMES: Record<SpeechModel, string> = { parakeet: 'Parakeet', cohere: 'Cohere 2' };
-const MODELS = Object.keys(NAMES) as SpeechModel[];
 
 let files = $state.raw<string[]>([]);
 let model = $state<SpeechModel>('parakeet');
@@ -18,8 +17,7 @@ let subtitles = $state(false);
 let track = $state(1);
 let overwrite = $state(false);
 let defaults = $state.raw<Defaults | null>(null);
-let removing = $state(false);
-let which = $state<SpeechModel | 'all'>('all');
+let removing = $state<SpeechModel | 'all' | null>(null);
 
 const tracks = $derived(files.length === 1 ? (app.video?.sounds ?? []) : []);
 const silent = $derived(files.length === 1 && !app.video?.sounds.length);
@@ -41,19 +39,20 @@ $effect(() => {
 async function look() {
   defaults = await api.defaults();
 }
-const downloading = $derived(
-  app.jobs.some((j) => j.tool === 'models' && ['waiting', 'working'].includes(j.state)),
-);
+const active = $derived(app.jobs.filter((j) => ['waiting', 'working'].includes(j.state)));
+const busy = $derived(active.some((j) => ['models', 'transcribe', 'archive'].includes(j.tool)));
 
-async function getModels() {
+async function getModel(which: SpeechModel) {
   await app.attempt(async () => {
-    await api.downloadModels(model, speakers !== 'none');
+    await api.downloadModels(which, speakers !== 'none');
     await app.refresh();
   });
 }
 
 async function removeModels() {
-  removing = false;
+  const which = removing;
+  removing = null;
+  if (!which) return;
   await app.attempt(async () => {
     const { size, freed } = await api.removeModels(which === 'all' ? null : which);
     const rest = freed < size ? ` Another copy still uses ${fileSize(size - freed)}.` : '';
@@ -95,6 +94,7 @@ $effect(() => {
           <li>In a talk in Spanish, now and then a sentence comes out in English.</li>
           <li>Takes 660 MB, and does not need a graphics card.</li>
         </ul></Tip></div>
+    {@render status('parakeet')}
     <div class="choice"><label class="check"><input type="radio" value="cohere" bind:group={model} />
       <span>Cohere 2<span class="hint">For recordings in one language, above all in English.</span></span></label>
       <Tip about="Cohere 2"><strong>Cohere 2</strong>
@@ -105,6 +105,10 @@ $effect(() => {
           <li>Takes 1.4 GB. You can delete it when you finish.</li>
           <li>Uses the graphics card. Without a suitable one, it takes about twice as long.</li>
         </ul></Tip></div>
+    {@render status('cohere')}
+    {#if defaults?.models_size}
+      <button type="button" class="link all" onclick={() => (removing = 'all')} disabled={busy}>Delete all the speech models ({fileSize(defaults.models_size)})…</button>
+    {/if}
   </fieldset>
   <fieldset>
     <legend>Say who speaks</legend>
@@ -124,13 +128,7 @@ $effect(() => {
   {/if}
   <p class="hint">In English or Spanish, in <em>name</em>_transcript.md beside each file. All the work is done on this computer. An hour of speech takes several minutes.</p>
   {#if download}
-    <p class="callout warn">The first time, this downloads the speech models ({fileSize(download)}) from Hugging Face.</p>
-  {/if}
-  {#if defaults && (download || defaults.models_size)}
-    <div class="row">
-      {#if download}<button type="button" onclick={getModels} disabled={downloading}>Download them now</button>{/if}
-      {#if defaults.models_size}<button type="button" class="danger" onclick={() => { which = 'all'; removing = true; }} disabled={downloading}><Icon name="trash" size={16} /> Delete speech models ({fileSize(defaults.models_size)})…</button>{/if}
-    </div>
+    <p class="callout warn">Generate downloads what is missing first ({fileSize(download)}), from Hugging Face.</p>
   {/if}
 </section>
 
@@ -140,16 +138,18 @@ $effect(() => {
   <label class="check"><input type="checkbox" bind:checked={overwrite} />Replace existing results</label>
 </section>
 
+{#snippet status(which: SpeechModel)}
+  {#if defaults}
+    <ModelStatus name={NAMES[which]} state={defaults.models[which]} speakers={speakers !== 'none'} {busy}
+      job={active.find((j) => j.tool === 'models' && j.title === NAMES[which])}
+      onDownload={() => getModel(which)} onRemove={() => (removing = which)} />
+  {/if}
+{/snippet}
+
 {#if removing && defaults}
-  <Modal title="Delete speech models?" onClose={() => (removing = false)} onSubmit={removeModels}>
-    <fieldset>
-      <legend>Which ones</legend>
-      {#each MODELS.filter((one) => defaults?.models[one].size) as one (one)}
-        <label class="check"><input type="radio" value={one} bind:group={which} />Only {NAMES[one]} ({fileSize(defaults.models[one].size)})</label>
-      {/each}
-      <label class="check"><input type="radio" value="all" bind:group={which} />All of them ({fileSize(defaults.models_size)})</label>
-    </fieldset>
-    <p class="hint">Your transcripts stay. What you delete is downloaded again when you need it.</p>
+  <Modal title={removing === 'all' ? 'Delete all the speech models?' : `Delete ${NAMES[removing]}?`} onClose={() => (removing = null)} onSubmit={removeModels}>
+    <p>This frees {fileSize(removing === 'all' ? defaults.models_size : defaults.models[removing].size)}. Your transcripts stay.</p>
+    <p class="hint">What you delete is downloaded again when you need it.</p>
     {#snippet buttons()}<button type="submit" class="danger solid">Delete</button>{/snippet}
   </Modal>
 {/if}
@@ -157,4 +157,5 @@ $effect(() => {
 <style>
   input[type="number"] { width: 4.5rem; }
   .choice { display: flex; align-items: start; justify-content: space-between; gap: var(--space-2); }
+  .all, .all:hover:not(:disabled) { justify-self: start; font-size: var(--text-xs); color: var(--muted); }
 </style>
