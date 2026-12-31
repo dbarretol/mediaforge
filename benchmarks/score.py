@@ -24,8 +24,8 @@ from num2words import num2words
 DATA = Path(__file__).resolve().parent / "data"
 FIRST = "parakeet"
 HESITATIONS = {
-    "en": set("uh um hmm hm mm mmm mhm uhhuh ah eh er oh".split()),
-    "es": set("e eh em m mm mmm ah".split()),
+    "en": {"uh", "um", "hmm", "hm", "mm", "mmm", "mhm", "uhhuh", "ah", "eh", "er", "oh"},
+    "es": {"e", "eh", "em", "m", "mm", "mmm", "ah"},
 }
 STRETCH = 40
 """Words that are drawn together to estimate the range: errors come in groups."""
@@ -92,7 +92,6 @@ def main() -> None:
     for path in sorted((DATA / "samples").glob("*.json")):
         reference = json.loads(path.read_text(encoding="utf-8"))
         errors: dict[str, list[int]] = {}
-        print(f"\n{path.stem}")
         for engine in engines:
             file = DATA / "results" / engine / path.name
             if not file.is_file():
@@ -100,6 +99,8 @@ def main() -> None:
             result = json.loads(file.read_text(encoding="utf-8"))
             errors[engine], line = compare(reference, result["words"])
             memory = result["memory"] / 1e9
+            if len(errors) == 1:
+                print(f"\n{path.stem}")
             print(f"  {engine:12} {line}  {result['speed']:4.1f}x  {memory:.1f} GB")
         for engine in list(errors)[1:]:
             low, high = difference(errors[engine], errors[(first := next(iter(errors)))])

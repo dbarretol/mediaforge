@@ -44,7 +44,7 @@ def open_engine(name: str) -> Engine:
 def read(path: Path) -> Sound:
     with wave.open(str(path), "rb") as file:
         data = np.frombuffer(file.readframes(file.getnframes()), np.int16)
-    return data.astype(np.float32) / 32768
+    return data.astype(np.float32) / np.float32(32768)
 
 
 def peak_memory() -> int:
