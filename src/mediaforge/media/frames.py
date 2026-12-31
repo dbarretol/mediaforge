@@ -116,7 +116,9 @@ def grab_all_near(
 ) -> list[Shot | None]:
     """Like grab_all, for evenly spaced moments, each picture close to its moment."""
     # Half the space between them, so that no picture can appear twice.
-    reach = moments[0] / 2 if len(moments) == 1 else (moments[1] - moments[0]) / 2
+    first = media.of_kind("video")[0].start
+    space = moments[0] - first if len(moments) == 1 else moments[1] - moments[0]
+    reach = space / 2
     shots = list(
         _each(lambda moment: grab_near(media, moment, width, reach), moments, on_progress, cancel)
     )

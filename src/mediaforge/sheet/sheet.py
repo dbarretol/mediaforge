@@ -48,7 +48,9 @@ def make_sheet(
     pictures = media.of_kind("video")
     if not pictures:
         raise MediaError(f"{video.name} has no video.")
-    moments = spread(pictures[0].duration, options.columns * options.rows)
+    picture = pictures[0]
+    spaced = spread(picture.length, options.columns * options.rows)
+    moments = [picture.start + moment for moment in spaced]
     shots = grab_all_near(
         media, moments, width=options.width, on_progress=on_progress, cancel=cancel
     )
