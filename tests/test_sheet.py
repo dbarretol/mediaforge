@@ -172,3 +172,18 @@ def test_sheet_of_a_cut_video_says_what_is_missing(tmp_path: Path) -> None:
     with Image.open(tmp_path / "cut_sheet.jpg") as sheet:
         corner = sheet.getpixel((sheet.width - 160, sheet.height - 120))
     assert isinstance(corner, tuple) and max(corner) < 60
+
+
+@pytest.mark.parametrize("suffix", [".mp4", ".mkv"])
+def test_sheet_of_a_picture_that_starts_after_the_sound(
+    colours: Path, tmp_path: Path, suffix: str
+) -> None:
+    sound, late = tmp_path / "sound.mp4", tmp_path / f"late{suffix}"
+    samples.ffmpeg("-i", colours, "-f", "lavfi", "-i", "sine=d=9", "-c:v", "copy", sound)
+    samples.make_late(sound, late, 6)
+    out = tmp_path / "s.jpg"
+    make_sheet(late, out, SheetOptions(columns=2, rows=1, width=100))
+    # The picture goes from 6 s to 15 s: at 9 s it is green, and at 12 s blue.
+    with Image.open(out) as sheet:
+        assert strongest(sheet, (50, sheet.height - 50)) == 1
+        assert strongest(sheet, (150, sheet.height - 50)) == 2

@@ -6,7 +6,7 @@ from threading import Event
 from PIL import Image, ImageStat
 
 from mediaforge.errors import MediaError
-from mediaforge.media.ffmpeg import Progress, run_ffmpeg
+from mediaforge.media.ffmpeg import LOOK_FURTHER, Progress, run_ffmpeg
 from mediaforge.media.frames import grab_all
 from mediaforge.media.probe import Media, probe
 
@@ -30,15 +30,16 @@ def make_summary(
 ) -> None:
     """``on_progress`` receives the part done, from 0 to 1."""
     picture, sounds = media.of_kind("video")[0], media.of_kind("audio")
-    starts = clip_starts(picture.duration)
-    length = CLIP_SECONDS if len(starts) > 1 else picture.duration
+    # Only where there is picture: it can start after the sound.
+    starts = [picture.start + start for start in clip_starts(picture.length)]
+    length = CLIP_SECONDS if len(starts) > 1 else picture.length
     rate = min(30.0, picture.frame_rate or 30.0)
     args: list[str] = []
     graph: list[str] = []
     for n, start in enumerate(starts):
         # Few threads for each clip: with many, all of them together need gigabytes.
         args += ["-threads", "2", "-ss", f"{start:.3f}", "-t", f"{length:.3f}"]
-        args += ["-i", str(media.path)]
+        args += [*LOOK_FURTHER, "-i", str(media.path)]
         graph.append(
             f"[{n}:{picture.index}]scale=trunc(iw*sar/2)*2:ih,setsar=1,"
             f"scale='min({SIDE},iw)':'min({SIDE},ih)':force_original_aspect_ratio=decrease"
@@ -72,8 +73,9 @@ def make_summary(
 
 def make_thumbnail(media: Media, out: Path, *, cancel: Event | None = None) -> None:
     """Of a few moments, the one with most contrast, to avoid black and plain pictures."""
-    duration = media.of_kind("video")[0].duration
-    moments = [duration * (n + 0.5) / _CANDIDATES for n in range(_CANDIDATES)]
+    picture = media.of_kind("video")[0]
+    step = picture.length / _CANDIDATES
+    moments = [picture.start + step * (n + 0.5) for n in range(_CANDIDATES)]
     frames = grab_all(media, moments, width=SIDE, cancel=cancel)
 
     def contrast(frame: Image.Image) -> float:

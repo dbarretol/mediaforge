@@ -49,7 +49,7 @@ def test_sound_stays_in_time(media: Path, tmp_path: Path, name: str, exact: bool
 
 
 @pytest.mark.parametrize("suffix", [".mp4", ".mkv"])
-@pytest.mark.parametrize("delay", [0.15, 3])
+@pytest.mark.parametrize("delay", [0.15, 3, 8])
 @pytest.mark.parametrize("exact", [False, True])
 def test_picture_that_starts_after_the_sound(
     media: Path, tmp_path: Path, exact: bool, delay: float, suffix: str

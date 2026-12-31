@@ -44,6 +44,6 @@ def make_preview(media: Media, out: Path, report: Report, cancel: Event) -> list
     args += ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-pix_fmt", "yuv420p"]
     # Many keyframes, so that jumping to any moment is quick.
     args += ["-g", "30", "-fps_mode", "passthrough", "-movflags", "+faststart", str(out)]
-    total = picture.duration or 1.0
+    total = picture.end or 1.0
     run_ffmpeg(args, on_progress=lambda done: report(done / total), cancel=cancel)
     return [out]

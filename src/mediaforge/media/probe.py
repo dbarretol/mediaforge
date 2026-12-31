@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from mediaforge.errors import MediaError
-from mediaforge.media.ffmpeg import NO_WINDOW, find_tool
+from mediaforge.media.ffmpeg import LOOK_FURTHER, NO_WINDOW, find_tool
 from mediaforge.times import parse_time
 
 
@@ -34,6 +34,11 @@ class Stream:
     def end(self) -> float:
         """When it ends, counting from the start of the file."""
         return self.duration if self.from_zero else self.start + self.duration
+
+    @property
+    def length(self) -> float:
+        """From its start to its end."""
+        return self.end - self.start
 
 
 @dataclass(frozen=True)
@@ -75,7 +80,7 @@ def raw_facts(path: Path) -> dict[str, Any]:
 def _ask(path: Path, *what: str) -> dict[str, Any]:
     if not path.is_file():
         raise MediaError(f"There is no file at {path}")
-    command = [find_tool("ffprobe"), "-v", "error", "-of", "json"]
+    command = [find_tool("ffprobe"), "-v", "error", *LOOK_FURTHER, "-of", "json"]
     command += [*what, str(path)]
     done = subprocess.run(
         command,

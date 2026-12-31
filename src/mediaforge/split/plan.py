@@ -6,6 +6,7 @@ from itertools import pairwise
 from pathlib import Path
 
 from mediaforge.errors import MediaError
+from mediaforge.media.ffmpeg import LOOK_FURTHER
 from mediaforge.media.probe import Media, Stream
 from mediaforge.times import format_time
 
@@ -95,7 +96,7 @@ def plan_split(video: Media, breakpoints: list[float], keyframes: list[float] | 
     ]
 
     notes: list[str] = []
-    args = ["-i", str(video.path)]
+    args = [*LOOK_FURTHER, "-i", str(video.path)]
     kinds = {"video", "audio", "subtitle"} | ({"attachment"} if suffix == ".mkv" else set())
     for stream in video.streams:
         if stream.kind in kinds and not stream.cover:

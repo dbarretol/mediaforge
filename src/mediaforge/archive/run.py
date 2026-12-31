@@ -165,7 +165,7 @@ def _votes(media: Media, report: Stage, cancel: Event | None) -> tuple[Votes, Vo
         on_progress=lambda done: report("Watching it", min(1.0, done / length)),
         cancel=cancel,
     )
-    expected = media.of_kind("video")[0].duration
+    expected = media.of_kind("video")[0].end
     if len(picture) * PICTURE_STEP < expected * 0.9 - PICTURE_STEP:
         raise MediaError(f"Only a part of {media.path.name} can be read: it may be damaged.")
     if not picture.any() and (sound is None or not sound.any()):
