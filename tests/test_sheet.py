@@ -1,6 +1,7 @@
 """Contact sheets and snapshots."""
 
 import zipfile
+from dataclasses import replace
 from pathlib import Path
 from threading import Event
 
@@ -13,6 +14,7 @@ from mediaforge.cli import app
 from mediaforge.errors import Cancelled, MediaError
 from mediaforge.media.frames import grab, grab_near
 from mediaforge.media.probe import probe
+from mediaforge.sheet.check import check_pictures
 from mediaforge.sheet.moments import chosen, every, spread
 from mediaforge.sheet.sheet import SheetOptions, make_sheet
 from mediaforge.sheet.snapshots import make_snapshots
@@ -133,7 +135,7 @@ def test_a_cancelled_zip_leaves_nothing(colours: Path, tmp_path: Path) -> None:
         make_snapshots(
             colours,
             tmp_path / "x_snapshots",
-            lambda _: [1, 4, 7],
+            lambda *_: [1, 4, 7],
             zipped=True,
             on_progress=stop,
             cancel=cancel,
@@ -156,6 +158,53 @@ def test_a_near_picture_is_a_keyframe_unless_it_is_too_far(media: Path) -> None:
     assert near is not None and near[1] == pytest.approx(5, abs=0.01)
     assert exact is not None and exact[1] == 6
     assert near[0].tobytes() != exact[0].tobytes()
+
+
+def test_a_near_picture_is_the_one_of_its_moment(tmp_path: Path) -> None:
+    """FFmpeg used to give the next keyframe, with the time of the one before."""
+    video = tmp_path / "v.mkv"
+    source = ["-f", "lavfi", "-i", "testsrc2=s=320x240:r=10:d=8"]
+    samples.ffmpeg(*source, "-c:v", "libx264", "-preset", "ultrafast", "-g", "10", video)
+    found = probe(video)
+    for moment in (2.3, 4.7, 5.9):
+        near = grab_near(found, moment, 320, reach=1)
+        assert near is not None and near[1] == pytest.approx(int(moment), abs=0.01)
+        exact = grab(found, int(moment), 320)
+        assert exact is not None and near[0].tobytes() == exact.tobytes()
+
+
+@pytest.mark.parametrize("suffix", [".mp4", ".mkv"])
+def test_snapshots_start_with_the_picture(media: Path, tmp_path: Path, suffix: str) -> None:
+    late = samples.make_late(media / "long.mp4", tmp_path / f"v{suffix}", 8)
+
+    def names(*options: str) -> list[str]:
+        base = ["snapshots", str(late), "-o", str(tmp_path / "out"), "--overwrite", "--zip"]
+        result = run(app, [*base, *options])
+        assert result.exit_code == 0, result.output
+        assert "of a video that goes from 00:00:08.0 to 00:00:28.0" in result.output
+        with zipfile.ZipFile(tmp_path / "out" / "v_snapshots.zip") as pack:
+            return [Path(name).stem.partition("_")[2] for name in pack.namelist()]
+
+    assert names("--count", "3") == ["00-00-13.0", "00-00-18.0", "00-00-23.0"]
+    assert names("--every", "8") == ["00-00-08.0", "00-00-16.0", "00-00-24.0"]
+    assert names("--at", "9") == ["00-00-09.0"]
+    early = run(app, ["snapshots", str(late), "-o", str(tmp_path), "--at", "4"])
+    assert early.exit_code == 1 and "it starts at 00:00:08.0" in early.output
+
+
+def test_pictures_that_are_not_what_they_say(media: Path) -> None:
+    video = probe(media / "long.mp4")
+    images = [(moment, grab(video, moment)) for moment in (4, 10, 16)]
+    good = [(moment, image) for moment, image in images if image is not None]
+    assert check_pictures(video, [4, 10, 16], good, whole=True).warnings == []
+    swapped = [(4, good[1][1]), *good[1:]]
+    warnings = check_pictures(video, [4, 10, 16], swapped, whole=True).warnings
+    assert warnings == ["The video does not show the same picture at 00:00:04.0."]
+    assert "but the video has them" in check_pictures(video, [4, 25], [], whole=True).warnings[0]
+
+    short = replace(video, streams=tuple(replace(s, duration=12) for s in video.streams))
+    assert "a part can be missing" in check_pictures(short, [4], [], whole=True).warnings[0]
+    assert check_pictures(short, [4], [], whole=False).warnings == []
 
 
 def test_sheet_of_a_cut_video_says_what_is_missing(tmp_path: Path) -> None:

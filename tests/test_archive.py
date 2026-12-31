@@ -248,11 +248,12 @@ def test_archive_says_when_its_sheet_lacks_pictures(
 ) -> None:
     real = archiving.make_sheet
 
-    def lacking(*args: Any, **options: Any) -> list[str]:
-        return [*real(*args, **options), "2 of 20 pictures are missing"]
+    def lacking(*args: Any, **options: Any) -> Checked:
+        real(*args, **options)
+        return Checked(warnings=["2 of 20 pictures are missing"])
 
     monkeypatch.setattr(archiving, "make_sheet", lacking)
     result = run(cli.app, ["archive", str(media / "talk.mp4"), "--archive-dir", str(tmp_path)])
     assert result.exit_code == 1
     assert "Archived" in result.output
-    assert "Warning: In its sheet, 2 of 20" in result.output
+    assert "Warning: In its sheet: 2 of 20" in result.output

@@ -152,6 +152,7 @@ def test_pictures_of_several_videos(client: TestClient, media: Path, tmp_path: P
     asked = client.post("/api/sheet", json={"videos": videos, "columns": 2, "rows": 1}).json()
     jobs = [finish(client, job["id"]) for job in asked]
     assert [job["state"] for job in jobs] == ["done", "done", "failed"]
+    assert "2 pictures" in jobs[1]["checked"] and jobs[1]["warnings"] == []
     picture = client.get(f"/api/jobs/{jobs[0]['id']}/picture")
     assert picture.headers["content-type"] == "image/jpeg"
 
@@ -357,7 +358,7 @@ def test_folders_inside_and_what_a_sheet_lacks(client: TestClient, tmp_path: Pat
     [job] = client.post("/api/sheet", json={"videos": found}).json()
     done = finish(client, job["id"])
     assert done["state"] == "done"
-    assert "pictures are missing" in done["notes"][0]
+    assert "pictures are missing" in done["warnings"][0]
 
 
 def test_models_are_downloaded_and_removed(
