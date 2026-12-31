@@ -21,7 +21,7 @@ too much space. In the browser or from the command line, built on [FFmpeg](https
 | **Split** | Cut a long video into parts, without losing quality | `talk_part01.mp4`, `talk_part02.mp4`… |
 | **Sheet** | See a whole video in one picture | `talk_sheet.jpg` |
 | **Snapshots** | Save single pictures at full size, loose or in a ZIP file | `talk_snapshots/` |
-| **Transcribe** | Turn speech in English or Spanish into text, say who speaks, and correct it beside the video | `talk_transcript.md`, `talk.srt` |
+| **Transcribe** | Turn speech in English or Spanish into text, say who speaks, and correct it beside the video | `talk_transcript.md` and `.json`, `talk.srt` |
 | **Archive** | Keep a summary, pictures and a fingerprint of a heavy video, and recognise it later | A folder, usually of 1 to 5 MB |
 
 What you can count on:
@@ -79,10 +79,11 @@ snapshots, of the moments you mark. This is a sheet of 4 by 3 pictures:
 
 ![A contact sheet: twelve pictures of a video, each with its time](docs/images/sheet.jpg)
 
-**Transcribe:** videos or audio files, with or without speakers. Then
-read the result beside the recording: each word lights up as it is heard, and a click on it goes
-there. Correct the text, name who speaks, and the files are updated by themselves. There are two models to choose from, and the page
-says [when each one is better](docs/commands.md#which-model-to-choose).
+**Transcribe:** videos or audio files, with or without speakers. Then read the result beside the
+recording: each word lights up as it is heard, and a click on it goes there. Correct the text, name
+who speaks, make the paragraphs shorter or longer, and the files are updated by themselves. There
+are two models to choose from, and the page says
+[when each one is better](docs/commands.md#which-model-to-choose).
 
 ![A transcript beside its video: the word that is heard is lit up, and a doubtful one is marked](docs/images/transcribe.png)
 
