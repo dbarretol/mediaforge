@@ -113,7 +113,7 @@ uv run mediaforge sheet C:\Videos -r -o C:\Sheets    # the same folders are made
 ## transcribe: speech to Markdown
 
 ```bash
-uv run mediaforge transcribe talk.mp4                       # writes talk_transcript.md
+uv run mediaforge transcribe talk.mp4                       # writes talk_transcript.md and .json
 uv run mediaforge transcribe talk.mp4 --srt                 # and the subtitles, talk.srt
 uv run mediaforge transcribe meeting.m4a --speakers 4       # says who speaks
 uv run mediaforge transcribe meeting.m4a --speakers auto    # guesses how many people there are
@@ -129,7 +129,7 @@ flowchart LR
     sound --> speech["Find the speech<br/>Silero VAD"]
     speech --> words["Turn it into words<br/>Parakeet or Cohere 2"]
     words --> ask{"--speakers?"}
-    ask -- no --> text["_transcript.md<br/>.srt with --srt"]
+    ask -- no --> text["_transcript.md and .json<br/>.srt with --srt"]
     ask -- yes --> who["Tell the voices apart<br/>pyannote + TitaNet"]
     who --> text
 ```
@@ -141,6 +141,27 @@ flowchart LR
 - With Parakeet, in talks in Spanish, now and then a sentence can come out in English. Most are detected and done
   again, not all.
 - `--track` chooses the audio track when there are several.
+
+### Read and correct a transcript
+
+`talk_transcript.json` has the time of each word. With it, the page shows the transcript beside the
+recording: in **Transcribe**, press **Open the transcript**.
+
+- The word that is heard is lit up. Click on a word to go there.
+- **Correct** changes the text of a paragraph, and so does the `E` key with the one that is heard. A
+  new line starts another paragraph. The times of the words that you do not touch stay.
+- Choose who says a paragraph from its list, or select some words and say whose they are. Names are
+  under **People**.
+- Each change is saved by itself in the three files, and can be undone. What the model wrote is kept
+  in the JSON file: **Go back to what the model wrote** brings it back.
+
+Keep the JSON file beside the Markdown, and correct the text in the page. If you edit the Markdown
+or the subtitles with another program, the page says so, and asks before it replaces them.
+
+`--overwrite` never replaces a transcript that was corrected. Move or delete its JSON file first.
+
+Transcripts from earlier versions have no JSON file. They can be opened and corrected too, but only
+the paragraph is followed, and the corrections do not reach the subtitles.
 
 ### Which model to choose
 
