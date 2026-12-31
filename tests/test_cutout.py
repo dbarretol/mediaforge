@@ -18,7 +18,7 @@ from mediaforge import cli
 from mediaforge.cutout import birefnet, models
 from mediaforge.cutout.birefnet import Birefnet
 from mediaforge.cutout.check import check_cutout
-from mediaforge.cutout.engine import SIDE, Alpha
+from mediaforge.cutout.engine import SIDE, Alpha, Stage
 from mediaforge.cutout.picture import read_picture, without_background
 from mediaforge.cutout.run import Cutout, cut_out
 from mediaforge.cutout.tools import CutoutTools
@@ -47,7 +47,8 @@ class Pretend:
         self.given = given
         self.seen: Image.Image | None = None
 
-    def mask(self, picture: Image.Image) -> Alpha:
+    def mask(self, picture: Image.Image, report: Stage) -> Alpha:
+        report("Finding the subject", 0)
         self.seen = picture
         if self.given is not None:
             return self.given
@@ -195,13 +196,14 @@ def test_the_command_says_the_licence_only_before_the_download(
     monkeypatch.setattr(CutoutTools, "_open", lambda *_: Pretend())
     original = draw(tmp_path / "box.png")
     run = CliRunner().invoke
-    first = run(cli.app, ["cutout", str(original), "--model", "rmbg"])
+    first = run(cli.app, ["cutout", str(original)])
     assert first.exit_code == 0, first.output
     assert "non-commercial" in first.output
     assert "Checked: 300x200" in first.output
-    assert "non-commercial" not in run(cli.app, ["cutout", str(original), "--overwrite"]).output
+    other = run(cli.app, ["cutout", str(original), "--model", "birefnet", "--overwrite"])
+    assert "non-commercial" not in other.output
     monkeypatch.setattr(CutoutTools, "to_download", lambda _: 0)
-    again = run(cli.app, ["cutout", str(original), "--model", "rmbg", "--overwrite"])
+    again = run(cli.app, ["cutout", str(original), "--overwrite"])
     assert "non-commercial" not in again.output
 
 
@@ -227,6 +229,8 @@ class PretendCore:
         return "A card"
 
     def compile_model(self, model: Path, device: str, options: dict[str, Any]) -> Any:
+        if "CACHE_DIR" in options:
+            Path(options["CACHE_DIR"], "1.blob").write_bytes(b"prepared")
         votes = np.full((1, 1, SIDE, SIDE), -20.0, np.float32)
         votes[..., : SIDE // 2] = 20
 
@@ -259,15 +263,20 @@ def test_the_graphics_card_is_only_used_while_it_agrees(
     core = PretendCore(card)
     monkeypatch.setattr(birefnet, "ov", SimpleNamespace(Core=lambda: core, __version__="1"))
     picture = Image.new("RGB", (50, 50))
+    said: list[str] = []
 
     def use(engine: Birefnet) -> list[str]:
         core.used.clear()
-        mask = engine.mask(picture)
+        said.clear()
+        mask = engine.mask(picture, lambda text, _: said.append(text))
         assert (mask[0, 0], mask[0, -1]) == (pytest.approx(1), pytest.approx(0, abs=1e-6))
         return list(core.used)
 
     engine = Birefnet(tmp_path)
-    assert (use(engine), use(engine)) == (first, later)
+    assert use(engine) == first
+    assert "only this time" in said[0]  # it takes about a minute
+    assert use(engine) == later
+    assert not any("only this time" in text for text in said)
     assert bool(engine.notes) == (card != "right")
     assert use(Birefnet(tmp_path)) == next_time
     assert use(Birefnet(tmp_path, graphics=False)) == ["CPU"]

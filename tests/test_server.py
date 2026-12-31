@@ -421,7 +421,7 @@ def test_a_picture_is_shown_and_cut_out(
         def __init__(self) -> None:
             self.notes = ["Said once."]
 
-        def mask(self, picture: Image.Image) -> Any:
+        def mask(self, picture: Image.Image, report: Any) -> Any:
             return (np.asarray(picture.resize((SIDE, SIDE)))[..., 0] > 110).astype(np.float32)
 
     engine = Pretend()
@@ -448,7 +448,9 @@ def test_a_picture_is_shown_and_cut_out(
     done = finish(client, job["id"])
     assert (done["state"], done["notes"], asked) == ("done", ["Said once."], [False])
     assert done["outputs"] == [str(tmp_path / "photo_cutout.png")]
+    assert done["model"] == "rmbg"
     result = client.get(f"/api/jobs/{job['id']}/cutout")
+    assert "photo_cutout.png" in result.headers["content-disposition"]
     assert Image.open(io.BytesIO(result.content)).mode == "RGBA"
 
     [again] = client.post("/api/cutout", json=body).json()
