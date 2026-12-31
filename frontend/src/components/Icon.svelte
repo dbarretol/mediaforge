@@ -1,7 +1,9 @@
 <script lang="ts" module>
 /** Line icons on a 24 px grid, drawn for this app (stroke = currentColor). */
 const PATHS = {
+  check: 'm5.5 12.5 4.500 4.500 8.500-10',
   close: 'm6.5 6.5 11 11m0-11-11 11',
+  down: 'M12 5v14M6 13l6 6 6-6',
   folder:
     'M3 7.5V18a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 18v-8.5A1.5 1.5 0 0 0 19.5 8H12l-2-2.5H4.500A1.5 1.5 0 0 0 3 7Z',
   info: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17ZM12 11v5.5M12 7.750v.01',
