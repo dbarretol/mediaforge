@@ -48,6 +48,21 @@ def test_sound_stays_in_time(media: Path, tmp_path: Path, name: str, exact: bool
     assert samples.beep_start(parts[1]) - picture == pytest.approx(samples.BEEP_AT, abs=0.03)
 
 
+@pytest.mark.parametrize("exact", [False, True])
+def test_picture_that_starts_after_the_sound(media: Path, tmp_path: Path, exact: bool) -> None:
+    late = tmp_path / "late.mp4"
+    long = media / "long.mp4"
+    samples.ffmpeg(
+        *("-itsoffset", "0.15", "-i", long, "-i", long),
+        *("-map", "0:v", "-map", "1:a", "-c", "copy", late),
+    )
+    assert samples.picture_start(late) == pytest.approx(0.15, abs=0.01)
+    # In exact mode, the picture shown at each point is the first of its part.
+    parts = write(prepare(late, [5.15, 10.15], exact=exact), tmp_path / "parts")
+    assert [len(samples.pictures_in(p)) for p in parts] == [100, 100, 200]
+    assert together(parts, samples.packets_in) == samples.packets_in(late)
+
+
 def test_finds_keyframes(media: Path) -> None:
     for name in ("long.mp4", "long.mkv"):
         video = probe(media / name)
