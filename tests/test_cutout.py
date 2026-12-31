@@ -292,3 +292,13 @@ def test_openvino_tells_nobody_that_it_is_used() -> None:
     }
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=clean)
     assert (done.returncode, done.stdout) == (0, ""), done.stderr
+
+
+def test_what_was_prepared_is_removed_though_it_is_read_only(tmp_path: Path) -> None:
+    prepared = models.prepared_folder(tmp_path)
+    prepared.mkdir(parents=True)
+    (prepared / "1.blob").write_bytes(b"12345")
+    (prepared / "1.blob").chmod(0o400)  # as OpenVINO leaves it
+    removed = models.remove((models.BIREFNET,), tmp_path)
+    assert (removed.size, removed.freed) == (5, 5)
+    assert not prepared.exists()
