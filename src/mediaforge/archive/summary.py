@@ -27,8 +27,10 @@ def clip_starts(duration: float) -> list[float]:
 
 def make_summary(
     media: Media, out: Path, *, on_progress: Progress | None = None, cancel: Event | None = None
-) -> None:
-    """``on_progress`` receives the part done, from 0 to 1."""
+) -> list[tuple[float, float]]:
+    """Returns the start and end of each clip.
+
+    ``on_progress`` receives the part done, from 0 to 1."""
     picture, sounds = media.of_kind("video")[0], media.of_kind("audio")
     # Only where there is picture: it can start after the sound.
     starts = [picture.start + start for start in clip_starts(picture.length)]
@@ -69,6 +71,7 @@ def make_summary(
     made = probe(out).of_kind("video")
     if not made or made[0].duration < total * 0.9 - 0.5:
         raise MediaError(f"Parts of {media.path.name} could not be read for the summary.")
+    return [(start, start + length) for start in starts]
 
 
 def make_thumbnail(media: Media, out: Path, *, cancel: Event | None = None) -> None:

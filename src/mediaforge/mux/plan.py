@@ -5,6 +5,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from mediaforge.errors import MediaError
+from mediaforge.media.packets import oddities
 from mediaforge.media.probe import Media, Stream
 from mediaforge.times import format_time
 
@@ -74,7 +75,7 @@ def plan_mux(video: Media, audio: Media, out: Path, options: MuxOptions) -> MuxP
     if -options.offset >= track.end:
         raise MediaError("The offset leaves out the whole audio.")
 
-    notes: list[str] = []
+    notes = oddities(video)
     if len(new) > 1:
         notes.append(f"{audio.path.name} has {len(new)} audio tracks: only the first is used.")
     kept = video.of_kind("audio") if options.mode is Mode.ADD else []
@@ -100,6 +101,9 @@ def plan_mux(video: Media, audio: Media, out: Path, options: MuxOptions) -> MuxP
         args += ["-map", f"0:{stream.index}"]
     args += ["-map", f"1:{track.index}"]
     args += ["-c", "copy"]
+    if options.offset < 0:
+        # From a video, FFmpeg starts at a keyframe before that point, and Matroska would keep it.
+        args += [f"-copypriorss:a:{len(kept)}", "0"]
     args += _extras(video, container, notes)
     args += _audio_codec(track, len(kept), container, options, notes)
     if kept:

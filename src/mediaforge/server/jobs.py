@@ -11,6 +11,7 @@ from typing import Any, Literal, Protocol
 
 from mediaforge.awake import awake
 from mediaforge.errors import Cancelled, MediaError
+from mediaforge.media.packets import Checked
 
 State = Literal["waiting", "working", "done", "failed", "cancelled"]
 
@@ -26,6 +27,7 @@ class Outcome:
 
     outputs: list[Path]
     notes: list[str] = field(default_factory=list)
+    checked: Checked = field(default_factory=Checked)
     kept: Any = None
     """For the server: what it needs if the person asks for more about this result."""
 
@@ -47,6 +49,7 @@ class Job:
     error: str = ""
     outputs: list[Path] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    checked: Checked = field(default_factory=Checked)
     kept: Any = None
     cancel: Event = field(default_factory=Event)
 
@@ -121,7 +124,7 @@ class Jobs:
                 made = work(report, job.cancel)
             outcome = made if isinstance(made, Outcome) else Outcome(made)
             job.outputs, job.notes, job.kept = outcome.outputs, outcome.notes, outcome.kept
-            job.progress = 1.0
+            job.checked, job.progress = outcome.checked, 1.0
             job.state = "done"
         except Cancelled:
             job.state = "cancelled"
