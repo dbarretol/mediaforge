@@ -22,7 +22,7 @@ too much space. In the browser or from the command line, built on [FFmpeg](https
 | **Sheet** | See a whole video in one picture | `talk_sheet.jpg` |
 | **Snapshots** | Save single pictures at full size, loose or in a ZIP file | `talk_snapshots/` |
 | **Transcribe** | Turn speech in English or Spanish into text, say who speaks, and correct it beside the video | `talk_transcript.md` and `.json`, `talk.srt` |
-| **Cutout** | Remove the background of pictures. Only from the command line for now | `photo_cutout.png` |
+| **Cutout** | Remove the background of pictures | `photo_cutout.png` |
 | **Archive** | Keep a summary, pictures and a fingerprint of a heavy video, and recognise it later | A folder, usually of 1 to 5 MB |
 
 What you can count on:
@@ -91,7 +91,7 @@ uv run mediaforge sheet talk.mkv
 
 ## In the browser
 
-Open a video and say what to do with it. The list at the top of the panel changes to another tool, and
+Open a video, a recording or a picture, and say what to do with it. The list at the top of the panel changes to another tool, and
 **All tools** goes back to this page:
 
 ![The page to choose a tool: Mux, Split, Sheet, Snapshots, Transcribe and Archive, each with a drawing of what it does](docs/images/choose.png)
@@ -118,6 +118,10 @@ are two models to choose from, and the page says
 [when each one is better](docs/commands.md#which-model-to-choose).
 
 ![A transcript beside its video: the word that is heard is lit up, and a doubtful one is marked](docs/images/transcribe.png)
+
+**Cutout:** open a picture, or several, and see each one beside its cutout, on white, on dark or on any
+colour. The page says which of the [two models](docs/commands.md#cutout-remove-the-background-of-pictures)
+are on your computer, with a button to download or delete each one.
 
 **Archive:** keep the essence of a video, watch its summary, find out whether you had it already, and
 then, if you want, send the original to the Recycle Bin.

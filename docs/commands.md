@@ -261,10 +261,10 @@ uv run mediaforge models remove                 # deletes them all, after asking
 
 - `remove` does not use the Recycle Bin, so the space is free at once. `--yes` (`-y`) does not ask.
 - It only deletes the files of the models, not others that may be in that folder.
-- They can be deleted at any time, except while something is being transcribed, archived or
-  downloaded.
-- The next transcript downloads again what it needs. In Transcribe, the interface shows which ones
-  are here, with a button to download or delete each one.
+- They can be deleted at any time, except while something is being transcribed, archived, cut out
+  or downloaded.
+- The next transcript downloads again what it needs. In Transcribe and in Cutout, the interface shows
+  which ones are here, with a button to download or delete each one.
 
 ## cutout: remove the background of pictures
 
@@ -357,7 +357,7 @@ flowchart TD
 
 ```bash
 uv run mediaforge ui                 # opens the browser
-uv run mediaforge ui talk.mkv        # with a video open
+uv run mediaforge ui talk.mkv        # with a video, a recording or a picture open
 ```
 
 `--port` changes the port of the local server, which is 8060, and `--no-browser` does not open the
