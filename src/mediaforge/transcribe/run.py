@@ -10,11 +10,16 @@ import numpy as np
 
 from mediaforge.errors import Cancelled, MediaError
 from mediaforge.media.ffmpeg import run_ffmpeg
-from mediaforge.media.output import check_output, finished_files
+from mediaforge.media.output import check_output, finished_file
 from mediaforge.media.probe import Media, Stream, probe
 from mediaforge.times import format_time
 from mediaforge.transcribe.speakers import assign
-from mediaforge.transcribe.text import markdown, srt
+from mediaforge.transcribe.transcript import (
+    check_not_corrected,
+    files_of,
+    from_words,
+    write_transcript,
+)
 from mediaforge.transcribe.words import RATE, Engine, Sound, SpeakerFinder, Word
 
 Stage = Callable[[str, float], None]
@@ -31,12 +36,17 @@ class Tools:
 class Options:
     track: int = 1
     subtitles: bool = False
+    data: bool = True
+    """Whether to write the times of the words too, to correct the transcript later."""
 
 
 def outputs(path: Path, folder: Path, options: Options) -> list[Path]:
-    outs = [folder / f"{path.stem}_transcript.md"]
+    files = files_of(path, folder)
+    outs = [files.markdown]
     if options.subtitles:  # players find it by themselves when it is named like the video
-        outs.append(folder / f"{path.stem}.srt")
+        outs.append(files.subtitles)
+    if options.data:
+        outs.append(files.data)
     return outs
 
 
@@ -50,11 +60,15 @@ def transcribe(
     on_stage: Stage | None = None,
     cancel: Event | None = None,
 ) -> list[Path]:
-    """Write the transcript, and the subtitles if asked. ``load`` is called once all is checked."""
+    """Write the transcript, which is the first path returned, and what ``options`` asks for.
+
+    ``load`` is called once all is checked."""
     report = on_stage or (lambda stage, done: None)
     outs = outputs(path, folder, options)
     for out in outs:
         check_output(out, [path], overwrite=overwrite)
+    files = files_of(path, folder)
+    check_not_corrected(files)
     media = probe(path)
     stream = _track(media, options.track)
     tools = load()
@@ -83,13 +97,13 @@ def transcribe(
     if people := {word.speaker for word in words if word.speaker}:
         facts.append(("Speakers", f"{len(people)}, told apart by voice: there can be mistakes"))
     facts.append(("Made with", tools.engine.name))
-    with finished_files(outs, overwrite=overwrite) as work:
-        (work / outs[0].name).write_text(
-            markdown(path.stem, facts, words, tools.engine.caution), encoding="utf-8", newline="\n"
-        )
-        if options.subtitles:
-            (work / outs[1].name).write_text(srt(words), encoding="utf-8", newline="\n")
-    return outs
+    made = from_words(path.stem, facts, words, tools.engine.caution, subtitles=options.subtitles)
+    if not options.data:
+        with finished_file(outs[0], overwrite=overwrite) as work:
+            work.write_text(made.markdown(), encoding="utf-8", newline="\n")
+        return outs
+    check_not_corrected(files)  # it can take an hour, and someone may have corrected it meanwhile
+    return write_transcript(files, made, overwrite=overwrite)
 
 
 def read_sound(media: Media, stream: Stream, report: Stage, cancel: Event | None = None) -> Sound:

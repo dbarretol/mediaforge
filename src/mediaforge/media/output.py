@@ -46,22 +46,27 @@ def finished_files(outs: list[Path], *, overwrite: bool) -> Iterator[Path]:
     The block must leave there one file with the name of each result."""
     work = outs[0].with_name(f"{uuid.uuid4().hex[:8]}.part")
     work.mkdir()
-    new: list[Path] = []
+    old = work / "old"
+    done: list[Path] = []
     try:
         yield work
         for out in outs:
-            existed = out.exists()
-            if existed and not overwrite:
+            if out.exists() and not overwrite:
                 raise MediaError(f"{out} already exists. Use --overwrite to replace it.")
             try:
+                if out.exists():
+                    old.mkdir(exist_ok=True)
+                    os.replace(out, old / out.name)
+                done.append(out)
                 os.replace(work / out.name, out)
             except PermissionError as error:
                 raise MediaError(f"{out} is in use by another program.") from error
-            if not existed:
-                new.append(out)
     except BaseException:
-        for out in new:
-            out.unlink(missing_ok=True)
+        for out in done:
+            if (old / out.name).exists():
+                os.replace(old / out.name, out)
+            else:
+                out.unlink(missing_ok=True)
         raise
     finally:
         shutil.rmtree(work, ignore_errors=True)

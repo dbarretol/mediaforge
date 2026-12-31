@@ -35,6 +35,16 @@ from mediaforge.split.plan import output_folder
 from mediaforge.transcribe import models
 from mediaforge.transcribe.run import Options, transcribe
 from mediaforge.transcribe.tools import SpeechTools
+from mediaforge.transcribe.transcript import (
+    Files,
+    Names,
+    Opened,
+    Paragraphs,
+    chosen_files,
+    correct,
+    files_of,
+    open_transcript,
+)
 
 APP_ID = "mediaforge"
 DIST = Path(__file__).parent / "dist"
@@ -65,6 +75,7 @@ class Workspace:
         self.jobs = Jobs()
         self._media: dict[Path, Media] = {}
         self._previews: dict[Path, Job] = {}
+        self._transcripts: dict[Path, Files] = {}
         self._folder = tempfile.TemporaryDirectory(prefix="mediaforge-", ignore_cleanup_errors=True)
         self._lock = Lock()
 
@@ -104,6 +115,29 @@ class Workspace:
                 self._previews[media.path] = job
         return job
 
+    def transcript(self, media: Media, chosen: str | None) -> dict[str, Any] | None:
+        """The one chosen, or the one beside the recording if there is one."""
+        files = files_of(media.path, media.path.parent)
+        if chosen is not None:
+            files = chosen_files(Path(chosen).resolve())
+        found = open_transcript(files)
+        if found is None:
+            if chosen is not None:
+                raise MediaError(f"{files.markdown.name} is no longer there.")
+            return None
+        self._transcripts[files.data] = files
+        return {"path": str(files.data), "file": str(files.markdown), **show_transcript(found)}
+
+    def correct(self, body: "CorrectIn") -> dict[str, Any]:
+        files = self._transcripts.get(Path(body.path))
+        if files is None:
+            raise HTTPException(404, "That transcript is not open.")
+        with self._lock:
+            saved = correct(
+                files, body.version, body.paragraphs, body.names, overwrite=body.overwrite
+            )
+        return {"version": saved.version}
+
     def let_go(self, job_id: int) -> None:
         """Send to the Recycle Bin the original of an archive that was just made."""
         job = self.jobs.get(job_id)
@@ -126,7 +160,7 @@ class Workspace:
 
 
 class PickIn(BaseModel):
-    kind: Literal["video", "videos", "recordings", "sound", "cuts", "folder"]
+    kind: Literal["video", "videos", "recordings", "sound", "cuts", "transcript", "folder"]
 
 
 class DroppedIn(BaseModel):
@@ -153,6 +187,18 @@ class PathIn(BaseModel):
 class OpenIn(PathIn):
     aside: bool = False
     """Opened to go with a video, so it does not belong in the recent ones."""
+
+
+class TranscriptIn(PathIn):
+    transcript: str | None = None
+    """Another one than that beside the recording."""
+
+
+class CorrectIn(PathIn):
+    version: str
+    names: Names
+    paragraphs: Paragraphs
+    overwrite: bool = False
 
 
 class PathsIn(BaseModel):
@@ -224,6 +270,7 @@ class TranscribeIn(BaseModel):
     speakers: Literal["auto"] | Annotated[int, Field(ge=1, le=20)] | None = None
     subtitles: bool = False
     track: Annotated[int, Field(ge=1)] = 1
+    output_dir: Path | None = None
     overwrite: bool = False
 
 
@@ -281,6 +328,19 @@ def describe(media: Media) -> dict[str, Any]:
     }
 
 
+def show_transcript(found: Opened) -> dict[str, Any]:
+    transcript = found.transcript
+    return {
+        "version": found.version,
+        "changed": found.changed,
+        "exact": transcript.exact,
+        "subtitles": transcript.subtitles,
+        "names": transcript.names,
+        "paragraphs": transcript.paragraphs,
+        "original": transcript.original or transcript.paragraphs,
+    }
+
+
 def staged(report: Report) -> Stage:
     return lambda stage, done: report(done, stage)
 
@@ -291,6 +351,7 @@ def show(job: Job) -> dict[str, Any]:
         "id": job.id,
         "tool": job.tool,
         "title": job.title,
+        "source": str(job.sources[0]) if job.sources else None,
         "state": job.state,
         "stage": job.stage,
         "progress": job.progress,
@@ -534,13 +595,16 @@ def create_app(workspace: Workspace) -> FastAPI:
         people = body.speakers if isinstance(body.speakers, int) else None
         tools = SpeechTools(body.model, tell_apart=body.speakers is not None, people=people)
         options = Options(track=body.track, subtitles=body.subtitles)
+        folder = body.output_dir
+        if folder is not None and len({path.stem for path in body.videos}) < len(body.videos):
+            raise MediaError("Two of these files have the same name: do them separately.")
 
         def job(path: Path) -> Job:
             def work(report: Report, cancel: Event) -> list[Path]:
                 stage = staged(report)
                 return transcribe(
                     path,
-                    path.parent,
+                    folder or path.parent,
                     options,
                     lambda: tools.load(stage, cancel),
                     overwrite=body.overwrite,
@@ -552,6 +616,14 @@ def create_app(workspace: Workspace) -> FastAPI:
 
         return [show(job(path)) for path in body.videos]
 
+    @app.post("/api/transcript/open")
+    def open_transcripts(body: TranscriptIn) -> dict[str, Any] | None:
+        return workspace.transcript(workspace.opened(body.path), body.transcript)
+
+    @app.post("/api/transcript/save")
+    def save_transcript(body: CorrectIn) -> dict[str, Any]:
+        return workspace.correct(body)
+
     @app.post("/api/archive")
     def archives(body: ArchiveIn) -> list[dict[str, Any]]:
         root, tools = body.root(), SpeechTools()
@@ -562,7 +634,7 @@ def create_app(workspace: Workspace) -> FastAPI:
                     return transcribe(
                         video,
                         folder,
-                        Options(),
+                        Options(data=False),
                         lambda: tools.load(stage, cancel),
                         on_stage=stage,
                         cancel=cancel,
@@ -615,10 +687,6 @@ def create_app(workspace: Workspace) -> FastAPI:
     def summary(job_id: int) -> FileResponse:
         return result(job_id, ".mp4", catalog.SUMMARY)
 
-    @app.get("/api/jobs/{job_id}/text")
-    def text(job_id: int) -> FileResponse:
-        return result(job_id, ".md", catalog.TRANSCRIPT)
-
     def result(job_id: int, suffix: str, archived: str) -> FileResponse:
         """The first file that a job wrote, or one of those in the archive it made or found."""
         for job in jobs.all():
@@ -626,9 +694,7 @@ def create_app(workspace: Workspace) -> FastAPI:
                 archives = job.tool in {"archive", "lookup"}
                 file = job.outputs[0] / archived if archives else job.outputs[0]
                 if file.suffix == suffix and file.is_file():
-                    kind = "text/plain; charset=utf-8" if suffix == ".md" else None
-                    headers = {"Cache-Control": "no-cache"}
-                    return FileResponse(file, media_type=kind, headers=headers)
+                    return FileResponse(file, headers={"Cache-Control": "no-cache"})
         raise HTTPException(404, "There is no such result.")
 
     @app.get("/api/jobs")

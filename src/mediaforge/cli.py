@@ -421,7 +421,8 @@ def archive_command(
     tools = SpeechTools()
 
     def write_transcript(video: Path, folder: Path, report: Stage) -> Path:
-        return transcribe(video, folder, Options(), lambda: tools.load(report), on_stage=report)[0]
+        options = Options(data=False)
+        return transcribe(video, folder, options, lambda: tools.load(report), on_stage=report)[0]
 
     done: list[Done] = []
 
