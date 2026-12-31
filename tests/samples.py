@@ -89,6 +89,15 @@ def picture_start(path: Path) -> float:
 
 
 def ffprobe(path: Path, stream: str, *args: str) -> str:
-    command = ["ffprobe", "-v", "error", "-select_streams", stream, *args]
+    command = [
+        "ffprobe",
+        "-v",
+        "error",
+        "-analyzeduration",
+        "60M",
+        "-select_streams",
+        stream,
+        *args,
+    ]
     command += ["-of", "default=nw=1:nk=1", str(path)]
     return subprocess.run(command, check=True, capture_output=True, text=True).stdout

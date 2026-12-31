@@ -14,8 +14,9 @@ from mediaforge.archive import run as archiving
 from mediaforge.archive.catalog import Likeness, check_archive, compare, read_catalog
 from mediaforge.archive.fingerprint import best_match, picture_votes, sound_votes
 from mediaforge.archive.run import archive, let_go, look_up
-from mediaforge.archive.summary import CLIP_SECONDS, CLIPS, clip_starts
+from mediaforge.archive.summary import CLIP_SECONDS, CLIPS, clip_starts, make_summary
 from mediaforge.errors import MediaError
+from mediaforge.media.frames import grab
 from mediaforge.media.probe import probe
 
 run = CliRunner().invoke
@@ -127,6 +128,34 @@ def test_summary_when_the_sound_ends_early(films: Path, tmp_path: Path) -> None:
     summary = probe(archive(short, tmp_path / "a").archived.folder / catalog.SUMMARY)
     for kind in ("video", "audio"):
         assert summary.of_kind(kind)[0].duration == pytest.approx(CLIPS * CLIP_SECONDS, abs=0.5)
+
+
+@pytest.mark.parametrize("suffix", [".mp4", ".mkv"])
+def test_summary_of_a_picture_that_starts_after_the_sound(tmp_path: Path, suffix: str) -> None:
+    video, late, out = tmp_path / "v.mp4", tmp_path / f"late{suffix}", tmp_path / "out.mp4"
+    parts = [f"color={c}:s=160x120:r=10:d=30[{c}]" for c in ("red", "lime", "blue")]
+    graph = ";".join([*parts, "[red][lime][blue]concat=n=3[v]"])
+    samples.ffmpeg(
+        *("-f", "lavfi", "-i", "sine=d=90", "-filter_complex", graph, "-map", "[v]"),
+        *("-map", "0:a", "-pix_fmt", "yuv420p", video),
+    )
+    make_summary(probe(samples.make_late(video, late, 30)), out)
+    # All of the picture is there, and nothing from before it.
+    for moment, colour in ((1, 0), (18, 0), (30, 1), (42, 2), (58, 2)):
+        frame = grab(probe(out), moment)
+        assert frame is not None
+        pixel = frame.getpixel((80, 60))
+        assert isinstance(pixel, tuple)
+        assert pixel.index(max(pixel)) == colour
+
+
+@pytest.mark.parametrize("suffix", [".mp4", ".mkv"])
+def test_short_summary_keeps_the_sound_in_time(media: Path, tmp_path: Path, suffix: str) -> None:
+    late, out = tmp_path / f"late{suffix}", tmp_path / "out.mp4"
+    make_summary(probe(samples.make_late(media / "long.mp4", late, 3)), out)
+    assert probe(out).duration == pytest.approx(20, abs=0.2)
+    # The beep comes 3 s sooner, as the picture does: the sound before it is left out.
+    assert samples.beep_start(out) == pytest.approx(samples.BEEP_AT + 10 - 3, abs=0.05)
 
 
 def test_nothing_is_left_when_it_fails(tmp_path: Path) -> None:
