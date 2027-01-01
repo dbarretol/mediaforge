@@ -1254,22 +1254,6 @@ def create_app(workspace: Workspace) -> FastAPI:
     def speech_sound(job_id: int) -> FileResponse:
         return result(job_id, {".wav", ".m4a"}, "")
 
-    def stems_of(job_id: int) -> Job:
-        made = next((j for j in jobs.all() if j.id == job_id and j.tool == "stems"), None)
-        if made is None or not made.outputs:
-            raise HTTPException(404, "There is no such result.")
-        if not all(file.is_file() for file in made.outputs):
-            raise HTTPException(404, "Some of the parts are no longer there.")
-        return made
-
-    @app.get("/api/jobs/{job_id}/stem/{number}")
-    def stem_sound(job_id: int, number: int) -> FileResponse:
-        """One of the parts of a song, in the order of the results."""
-        made = stems_of(job_id)
-        if not 0 <= number < len(made.outputs):
-            raise HTTPException(404, "There is no such result.")
-        return FileResponse(made.outputs[number], headers={"Cache-Control": "no-cache"})
-
     @app.post("/api/jobs/{job_id}/m4a")
     def smaller(job_id: int) -> dict[str, Any]:
         """A smaller copy of a speech that was made as WAV, without making it again."""

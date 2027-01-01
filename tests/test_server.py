@@ -562,7 +562,6 @@ def test_a_song_is_separated_by_instrument(
         f"talk_{part}"
         for part in ("vocals", "instrumental", "drums", "bass", "guitar", "piano", "other")
     ]
-    assert client.get(f"/api/jobs/{job['id']}/stem/6").status_code == 200
     # The voice and the music are shared, so the other way needs an answer too.
     [found] = client.post("/api/stems/found", json={**body, "parts": "voice"}).json()
     assert found["number"] == 2 and [one["parts"] for one in found["results"]] == ["instruments"]
@@ -582,10 +581,6 @@ def test_a_song_is_separated_and_heard(
     names = ["talk_vocals.flac", "talk_instrumental.flac"]
     assert done["outputs"] == [str(tmp_path / name) for name in names]
     assert "together they make the song" in done["checked"] and not done["warnings"]
-    for number, name in enumerate(names):
-        heard = client.get(f"/api/jobs/{job['id']}/stem/{number}")
-        assert heard.content == (tmp_path / name).read_bytes()
-    assert client.get(f"/api/jobs/{job['id']}/stem/2").status_code == 404
 
     client.post("/api/open", json={"path": str(talk)})
     [found] = client.post("/api/stems/found", json=body).json()

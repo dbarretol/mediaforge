@@ -259,8 +259,6 @@ export const previewUrl = (path: string) => `/api/preview?path=${encodeURICompon
 export const stillUrl = (path: string) => `/api/still?path=${encodeURIComponent(path)}`;
 export const cutoutUrl = (job: number) => `/api/jobs/${job}/cutout`;
 export const speechUrl = (job: number) => `/api/jobs/${job}/speech`;
-/** One of the parts of a song: the voice is the first. */
-export const stemUrl = (job: number, part: number) => `/api/jobs/${job}/stem/${part}`;
 export const pictureUrl = (job: number) => `/api/jobs/${job}/picture`;
 export const summaryUrl = (job: number) => `/api/jobs/${job}/summary`;
 export const folderOf = (path: string) => path.replace(/[\\/][^\\/]*$/, '');
