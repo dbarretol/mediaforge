@@ -392,10 +392,16 @@ both stay.
 - **For more than 2 minutes**, some 370 words, it asks first and says how long it may take. `--yes`
   (`-y`) does not ask. Nothing is ever cut. The voices were listened to with texts of up to a minute
   and a half: listen to the longer ones.
-- An empty line separates two paragraphs, and is heard as a pause. The marks of Markdown are not read.
+- An empty line separates two paragraphs, and is heard as a pause. So is each point of a list. The marks
+  of Markdown are not read, and its tables are read row by row.
 - **Figures are said in words:** dates, times, percentages, prices and numbers, with `1.250` and
-  `1,250` as the same number. `$` is read as “dólares”: for another currency, write its name. The
-  figures of a name, such as F10, are left for the voice.
+  `1,250` as the same number. Also fractions, ordinals such as `3.er`, ranges such as `10-15`, versions,
+  and telephones, figure by figure if they are written in groups, as in `55 1234 5678`. The figures of a
+  name, such as F10, are left for the voice.
+- **`$` alone is read as “dólares”**, and it says so. For pesos, write `MX$500`, `$500 MXN` or `$500 pesos`.
+  For soles, `S/ 50`, `S/. 50` or `50 PEN`, with the `s` in capitals or not.
+- **Decimals of a price are cents,** in every currency: `S/ 12.50` is “doce soles con cincuenta céntimos”, and
+  `S/ 0.50` “cincuenta céntimos”.
 - **Words that it says wrong** can be written as they sound, with `--say` or, for always, in
   `%LOCALAPPDATA%\mediaforge\pronunciations.txt`, one in each line:
 

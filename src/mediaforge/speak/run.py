@@ -18,6 +18,7 @@ from mediaforge.media.packets import Checked, try_to_check
 from mediaforge.speak.check import check_copy, check_speech, not_heard
 from mediaforge.speak.engine import Engine, Sound
 from mediaforge.speak.models import WORK, Choice, Voice
+from mediaforge.speak.numbers import has_bare_dollars
 from mediaforge.speak.text import paragraphs, read_text, to_say, words
 from mediaforge.speak.tools import Stage
 from mediaforge.times import format_time
@@ -216,8 +217,8 @@ def write_speech(
         checked = try_to_check(lambda: check_speech(out, text, work))
 
     notes: list[str] = []
-    if "$" in text.replace("US$", ""):
-        notes.append("“$” is read as “dólares”. For another currency, write its name.")
+    if has_bare_dollars(text):
+        notes.append("“$” is read as “dólares”. For pesos, write MX$500, $500 MXN or 500 pesos.")
     if listen is not None:
         lost = not_heard(text, listen(out))
         if lost:

@@ -4,6 +4,21 @@ What changes for the people who use mediaforge. Versions follow
 [Semantic Versioning](https://semver.org); before 1.0, a new minor version can change how something
 works.
 
+## 0.3.1 - 2026-12-31
+
+`speak` and `dialogue` read these better:
+
+- **Pesos:** `MX$500`, `$500 MXN` and `$500 pesos`. The last two were read as dollars. A `$` alone still is.
+- **Soles:** `S/ 50`, `s/50`, `S/. 50`, `50 PEN` and `PEN 50`.
+- **Cents,** in every currency: `S/ 12.50` is “doce soles con cincuenta céntimos”, `S/ 0.50`
+  “cincuenta céntimos”, and `S/ 1.00` “un sol”.
+- **Telephones**, figure by figure, and versions and addresses such as `1.2.3` and `192.168.1.10`.
+- **Fractions and ordinals:** `1/2 taza`, `3.er lugar`, `2da`.
+- **Ranges,** such as `10-15 minutos`, and `200 mil personas`, which is “doscientas mil”.
+- **Numbered lists,** with a pause after each point, and the tables of Markdown, row by row.
+
+New installations no longer take versions of Piper that were not tried with mediaforge.
+
 ## 0.3.0 - 2026-12-31
 
 Texts and conversations read aloud, and pictures without their background.

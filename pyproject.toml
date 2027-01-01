@@ -1,6 +1,6 @@
 [project]
 name = "mediaforge"
-version = "0.3.0"
+version = "0.3.1"
 description = "Local tools for audio, video and pictures: mux, split, contact sheets, transcripts, speech, cutouts and archiving."
 readme = "README.md"
 license = "MIT"
@@ -28,7 +28,8 @@ mediaforge = "mediaforge.cli:app"
 [project.optional-dependencies]
 speak = [
     "num2words>=0.5.14",
-    "piper-tts>=1.9.3",
+    # kokoro.py uses a part of it that is not public, so try each new version before allowing it.
+    "piper-tts>=1.9.3,<1.10",
 ]
 
 [build-system]
@@ -63,7 +64,7 @@ dev = [
     "httpx2>=2.18.1",
     "jiwer>=4.0.0",
     "num2words>=0.5.14",
-    "piper-tts>=1.9.3",
+    "piper-tts>=1.9.3,<1.10",
     "psutil>=7.2.2",
     "pyright>=1.1.414",
     "pytest>=9.2.0",
