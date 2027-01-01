@@ -1,9 +1,11 @@
 """Kokoro 82M, on the processor: about 30 seconds of work for each minute of sound."""
 
+import copy
 import json
 import re
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Self
 
 import numpy as np
 import onnxruntime
@@ -11,6 +13,7 @@ from piper_tts.phonemize_espeak import EspeakPhonemizer
 
 from mediaforge.speak.engine import ACCENT, Sound
 from mediaforge.speak.models import KOKORO, Voice
+from mediaforge.speak.sound import trimmed
 
 _FILE: dict[Voice, str] = {"man": "em_alex.bin", "woman": "if_sara.bin"}
 """The voice of the woman was made for Italian. In the tests it was the best one in Spanish, and
@@ -19,9 +22,6 @@ MOST = 500
 """Symbols at once. The model takes 510."""
 _PAUSE = 0.25
 """Seconds between two pieces, since the silence around each one is removed."""
-_SILENT = 0.003
-"""Part of the loudest sample below which there is only silence."""
-_MARGIN = 0.03
 _JOIN = "ʲ"
 """Espeak-ng writes it between two vowels here. The model was not heard with it."""
 
@@ -31,15 +31,24 @@ class Kokoro:
     rate = 24_000
 
     def __init__(self, root: Path, voice: Voice = "man") -> None:
-        folder = root / KOKORO.folder
+        folder = self._folder = root / KOKORO.folder
         symbols = (folder / "tokenizer.json").read_text(encoding="utf-8")
         self._symbols: dict[str, int] = json.loads(symbols)["model"]["vocab"]
-        # One style for each length of text.
-        self._styles = np.fromfile(folder / _FILE[voice], np.float32).reshape(-1, 256)
+        self._styles = self._read(voice)
         self._session = onnxruntime.InferenceSession(
             str(folder / "model.onnx"), providers=["CPUExecutionProvider"]
         )
         self._phonemizer = EspeakPhonemizer()
+
+    def _read(self, voice: Voice) -> Sound:
+        """One style for each length of text."""
+        return np.fromfile(self._folder / _FILE[voice], np.float32).reshape(-1, 256)
+
+    def other(self, voice: Voice) -> Self:
+        """The same model with another voice, without loading it again."""
+        twin = copy.copy(self)
+        twin._styles = self._read(voice)
+        return twin
 
     def say(self, paragraph: str) -> Iterator[tuple[Sound, float]]:
         sentences = self._phonemizer.phonemize(ACCENT, paragraph)
@@ -99,13 +108,3 @@ def _cut(sentence: str, most: int) -> Iterator[str]:
         sentence = sentence[end:].strip()
     if sentence:
         yield sentence
-
-
-def trimmed(sound: Sound, rate: int) -> Sound:
-    """Without the silence around it, which can be of two seconds."""
-    loud = np.abs(sound)
-    heard = np.flatnonzero(loud > _SILENT * loud.max(initial=0))
-    if not len(heard):
-        return sound[:0]
-    margin = int(_MARGIN * rate)
-    return sound[max(0, heard[0] - margin) : heard[-1] + margin]

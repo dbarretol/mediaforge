@@ -46,6 +46,8 @@ class Prepared:
     written: list[str]
     said: list[str]
     """The same paragraphs, as the model gets them."""
+    pause: float = _PAUSE
+    """Seconds between them."""
 
     @property
     def count(self) -> int:
@@ -53,7 +55,7 @@ class Prepared:
 
     @property
     def seconds(self) -> float:
-        return expected_length(self.said) if self.said else 0.0
+        return expected_length(self.said, self.pause) if self.said else 0.0
 
     @property
     def long(self) -> bool:
@@ -94,9 +96,9 @@ def _free(folder: Path, name: str, model: Choice, voice: Voice, kind: Format) ->
     return next(path for path in paths if not path.exists())
 
 
-def expected_length(said: list[str]) -> float:
+def expected_length(said: list[str], pause: float) -> float:
     """Seconds that the paragraphs will take, more or less."""
-    return sum(len(words(one)) for one in said) / _SPEED + _PAUSE * (len(said) - 1)
+    return sum(len(words(one)) for one in said) / _SPEED + pause * (len(said) - 1)
 
 
 def speak(
@@ -122,40 +124,78 @@ def speak(
     text that is not read from a file.
     With ``numbered``, a result that is already there stays, and the new one gets a number."""
 
+    stage = stages(on_stage, cancel)
+    name = source.stem if isinstance(source, Path) else name
+    first = folder / output_name(name, model, voice, kind)
+    out = _free(folder, name, model, voice, kind) if numbered and not overwrite else first
+    files = [source] if isinstance(source, Path) else []
+    text = read_text(source) if isinstance(source, Path) else source
+    prepared = prepare(text, pronunciations or {})
+    check_text(prepared)
+
+    def start() -> tuple[int, Iterator[Sound]]:
+        engine = load()
+        return engine.rate, _sounds(engine, prepared.said, stage)
+
+    return write_speech(
+        out,
+        files,
+        prepared,
+        start,
+        kind=kind,
+        listen=listen,
+        overwrite=overwrite,
+        stage=stage,
+        cancel=cancel,
+    )
+
+
+def stages(on_stage: Stage | None, cancel: Event | None) -> Stage:
+    """Says what is being done, and stops there if the person asked for it."""
+
     def stage(text: str, done: float) -> None:
         if cancel is not None and cancel.is_set():
             raise Cancelled
         if on_stage is not None:
             on_stage(text, done)
 
-    name = source.stem if isinstance(source, Path) else name
-    first = folder / output_name(name, model, voice, kind)
-    out = _free(folder, name, model, voice, kind) if numbered and not overwrite else first
-    check_output(out, [source] if isinstance(source, Path) else [], overwrite=overwrite)
-    text = read_text(source) if isinstance(source, Path) else source
-    prepared = prepare(text, pronunciations or {})
-    check_text(prepared)
-    written, said = prepared.written, prepared.said
-    stage("Loading the voice", 0)
-    engine = load()
+    return stage
 
+
+def write_speech(
+    out: Path,
+    sources: list[Path],
+    prepared: Prepared,
+    start: Callable[[], tuple[int, Iterator[Sound]]],
+    *,
+    kind: Format,
+    listen: Callable[[Path], str] | None,
+    overwrite: bool,
+    stage: Stage,
+    cancel: Event | None,
+) -> Spoken:
+    """Write what ``start`` gives, which is the samples per second and the sound, and check it."""
+    check_output(out, sources, overwrite=overwrite)
+    text = "\n\n".join(prepared.written)
+    stage("Loading the voice", 0)
+    rate, sounds = start()
     with tempfile.TemporaryDirectory(prefix="mediaforge-") as temporary:
         work = Path(temporary)
         with finished_file(out, overwrite=overwrite) as part:
             whole = part if kind == "wav" else work / "speech.wav"
-            _write(whole, engine.rate, _sounds(engine, said, stage))
+            _write(whole, rate, sounds)
             if kind == "m4a":
                 stage("Writing", 0.9)
                 args = ["-i", str(whole), "-c:a", "aac", "-b:a", "128k", str(part)]
                 run_ffmpeg(args, cancel=cancel)
         stage("Checking", 0.95)
-        checked = try_to_check(lambda: check_speech(out, "\n\n".join(written), work))
+        checked = try_to_check(lambda: check_speech(out, text, work))
 
     notes: list[str] = []
     if "$" in text.replace("US$", ""):
         notes.append("“$” is read as “dólares”. For another currency, write its name.")
     if listen is not None:
-        lost = not_heard("\n\n".join(written), listen(out))
+        lost = not_heard(text, listen(out))
         if lost:
             # The warning is kept in the history, which must not have any of the text.
             checked.warnings.append(

@@ -32,8 +32,9 @@ from mediaforge.sheet.moments import chosen, every, spread
 from mediaforge.sheet.sheet import SheetOptions, file_size, make_sheet
 from mediaforge.sheet.snapshots import make_snapshots
 from mediaforge.speak import models as voice_models
+from mediaforge.speak.dialogue import MOST_PAUSE, PAUSE, Dialogue, prepare_dialogue, speak_dialogue
 from mediaforge.speak.run import Format as SoundFormat
-from mediaforge.speak.run import Spoken, clock, prepare, speak
+from mediaforge.speak.run import Prepared, Spoken, clock, prepare, speak
 from mediaforge.speak.text import (
     pronunciation,
     pronunciations_file,
@@ -451,6 +452,23 @@ VoiceOption = Annotated[
     voice_models.Voice, typer.Option(help="The voice of a man or of a woman, with both models.")
 ]
 
+SayOption = Annotated[
+    list[str] | None,
+    typer.Option(metavar="WORD=SOUND", help="How to say a word, such as “PDF=pe de efe”."),
+]
+SoundOption = Annotated[
+    SoundFormat, typer.Option("--format", help="m4a takes several times less space.")
+]
+ListenOption = Annotated[
+    bool,
+    typer.Option(
+        "--listen",
+        help="Transcribe the result to find missing words. Slower, and the model "
+        "of transcribe is downloaded.",
+    ),
+]
+YesOption = Annotated[bool, typer.Option("--yes", "-y", help="Do not ask about long texts.")]
+
 
 @app.command("speak")
 def speak_command(
@@ -463,21 +481,9 @@ def speak_command(
     ] = None,
     model: Annotated[voice_models.Choice, typer.Option(help=_VOICE_HELP)] = "piper",
     voice: VoiceOption = "man",
-    say: Annotated[
-        list[str] | None,
-        typer.Option(metavar="WORD=SOUND", help="How to say a word, such as “PDF=pe de efe”."),
-    ] = None,
-    kind: Annotated[
-        SoundFormat, typer.Option("--format", help="m4a takes several times less space.")
-    ] = "wav",
-    listen: Annotated[
-        bool,
-        typer.Option(
-            "--listen",
-            help="Transcribe the result to find missing words. Slower, and the model "
-            "of transcribe is downloaded.",
-        ),
-    ] = False,
+    say: SayOption = None,
+    kind: SoundOption = "wav",
+    listen: ListenOption = False,
     recursive: Recursive = False,
     output_dir: Annotated[
         Path | None,
@@ -488,7 +494,7 @@ def speak_command(
         ),
     ] = None,
     overwrite: Overwrite = False,
-    yes: Annotated[bool, typer.Option("--yes", "-y", help="Do not ask about long texts.")] = False,
+    yes: YesOption = False,
 ) -> None:
     """Read texts in Spanish aloud: <name>_speech_<model>.wav.
 
@@ -496,15 +502,14 @@ def speak_command(
     is done on this computer. The first time, the model is downloaded."""
     if bool(texts) == (text is not None):
         raise typer.BadParameter("Give some texts, or one with --text.")
-    try:
-        ways = dict(map(pronunciation, say or []))
-    except ValueError as error:
-        raise typer.BadParameter(str(error)) from error
+    ways = _ways(say)
     with _errors():
-        check_installed()
-        ways = {**read_pronunciations(pronunciations_file()), **ways}
         sources = find_texts(texts or [], deep=recursive) if text is None else [text]
-    if not yes and not _agreed(sources, ways, model):
+
+    def ready(source: Path | str) -> Prepared:
+        return prepare(read_text(source) if isinstance(source, Path) else source, ways)
+
+    if not yes and not _agreed(sources, ready, model):
         typer.echo("Nothing was written.")
         return
     tools, ears = VoiceTools(model, voice), SpeechTools()
@@ -556,14 +561,95 @@ def speak_command(
         typer.echo("If the voice does not convince you, try --model kokoro: slower, more natural.")
 
 
-def _agreed(
-    sources: Sequence[Path | str], ways: dict[str, str], model: voice_models.Choice
+@app.command("dialogue")
+def dialogue_command(
+    scripts: Annotated[
+        list[Path],
+        typer.Argument(exists=True, help="Scripts (.txt or .md), or folders with them inside."),
+    ],
+    model: Annotated[voice_models.Choice, typer.Option(help=_VOICE_HELP)] = "piper",
+    woman: Annotated[
+        str | None,
+        typer.Option(
+            metavar="NAME", help="Who has the voice of the woman. By default, 2 or the second one."
+        ),
+    ] = None,
+    pause: Annotated[
+        float,
+        typer.Option(min=0, max=MOST_PAUSE, help="Seconds between one turn and the next."),
+    ] = PAUSE,
+    say: SayOption = None,
+    kind: SoundOption = "wav",
+    listen: ListenOption = False,
+    recursive: Recursive = False,
+    output_dir: Annotated[
+        Path | None,
+        typer.Option("--output-dir", "-o", help="Folder for the results. By default, each one's."),
+    ] = None,
+    overwrite: Overwrite = False,
+    yes: YesOption = False,
+) -> None:
+    """Read a conversation in Spanish with two voices: <name>_dialogue_<model>.wav.
+
+    Each turn begins with 1: for the man or 2: for the woman, or with a name, such as “Ana: Hola.”
+    For more than 2 minutes it asks first. All the work is done on this computer."""
+    ways = _ways(say)
+
+    def ready(source: Path) -> Dialogue:
+        return prepare_dialogue(read_text(source), ways, woman=woman, pause=pause)
+
+    with _errors():
+        sources = find_texts(scripts, deep=recursive)
+    if not yes and not _agreed(sources, ready, model):
+        typer.echo("Nothing was written.")
+        return
+    tools, ears = VoiceTools(model), SpeechTools()
+
+    def make(path: Path, folder: Path, progress: Progress) -> tuple[Path, Checked]:
+        show = _stages(path, progress)
+        # Apart from the history, as what is wrong in a script can name part of it.
+        dialogue = ready(path)
+        with recorded(
+            "dialogue", path, model=model, pause=pause, format=kind, listen=listen
+        ) as diary:
+            done = speak_dialogue(
+                path,
+                folder,
+                dialogue,
+                lambda: tools.load_both(show),
+                model=model,
+                kind=kind,
+                listen=(lambda file: hear(file, lambda: ears.load(show), show)) if listen else None,
+                overwrite=overwrite,
+                on_stage=show,
+            )
+            diary.append(done.checked)
+        for note in done.notes:
+            progress.console.print(f"- {note}", markup=False, highlight=False)
+        return done.file, done.checked
+
+    _for_each(scripts, output_dir, make, deep=recursive, find=find_texts)
+
+
+def _ways(say: list[str] | None) -> dict[str, str]:
+    """How to say some words: the person's own list, and what this run adds."""
+    try:
+        ways = dict(map(pronunciation, say or []))
+    except ValueError as error:
+        raise typer.BadParameter(str(error)) from error
+    with _errors():
+        check_installed()
+        return {**read_pronunciations(pronunciations_file()), **ways}
+
+
+def _agreed[Source: Path | str](
+    sources: Sequence[Source], ready: Callable[[Source], Prepared], model: voice_models.Choice
 ) -> bool:
     """Ask once about all the long texts. What cannot be read is said later, by each one."""
     seconds = work = 0.0
     for source in sources:
         try:
-            text = prepare(read_text(source) if isinstance(source, Path) else source, ways)
+            text = ready(source)
         except (MediaError, OSError):
             continue
         if text.long:
