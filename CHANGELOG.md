@@ -4,6 +4,13 @@ What changes for the people who use mediaforge. Versions follow
 [Semantic Versioning](https://semver.org); before 1.0, a new minor version can change how something
 works.
 
+## Unreleased
+
+- **A mixer for the songs that are separated.** On the page, **All at once, as a mixer** plays the voice and the
+  instruments together: change the volume of each one, mute it or hear it alone while it sounds, and save the
+  result as `song_mix.wav`, in FLAC or in M4A. From the command line, it is
+  [`remix`](docs/commands.md#remix-join-the-parts-of-a-song-again): `mediaforge remix song.m4a --without guitar`.
+
 ## 0.4.0 - 2027-01-01
 
 - **`stems` separates the voice of a song from its music**, in the browser, where it is called Separate, and from
