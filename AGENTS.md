@@ -54,8 +54,7 @@
   `sheet/`; `cli.py` and `server/` hand it the transcripts. The folders are the catalogue: there is no database.
 - `cli.py` holds the commands, with no logic of its own.
 - `server/` is the local API of the interface, also without logic of the tools: `app.py` has the
-  routes, `jobs.py` the long work and `preview.py` what the browser cannot play
-  or show.
+  routes, `jobs.py` the long work and `preview.py` what the browser cannot play or show.
 - `frontend/` is the interface (Svelte, TypeScript, Vite). `state/sound.ts` keeps a separate sound
   in step with the picture. `state/tools.ts` lists the tools, for the page that asks what to do and for
   the panel; each panel gives the main button its text and its reason with `app.offer`.
