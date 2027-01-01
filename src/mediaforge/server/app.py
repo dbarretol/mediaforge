@@ -2,6 +2,7 @@
 
 Files are given as paths and read where they are: nothing is uploaded or copied."""
 
+import re
 import tempfile
 from dataclasses import asdict
 from pathlib import Path
@@ -37,12 +38,28 @@ from mediaforge.server.security import LocalOnly
 from mediaforge.sheet.moments import chosen, every, spread
 from mediaforge.sheet.sheet import SheetOptions, make_sheet
 from mediaforge.sheet.snapshots import make_snapshots
+from mediaforge.speak import models as voice_models
+from mediaforge.speak.run import Format as SoundFormat
+from mediaforge.speak.run import (
+    check_text,
+    prepare,
+    speak,
+    speech_folder,
+)
+from mediaforge.speak.text import (
+    own_list,
+    pronunciations_file,
+    read_pronunciations,
+    read_text,
+    save_list,
+)
+from mediaforge.speak.tools import VoiceTools, check_installed, is_installed
 from mediaforge.split import run as splitting
 from mediaforge.split.check import check_parts
 from mediaforge.split.cuts import CutList, read_cuts, write_cuts
 from mediaforge.split.plan import output_folder
 from mediaforge.transcribe import models
-from mediaforge.transcribe.run import Options, transcribe
+from mediaforge.transcribe.run import Options, hear, transcribe
 from mediaforge.transcribe.tools import SpeechTools
 from mediaforge.transcribe.transcript import (
     Files,
@@ -67,11 +84,14 @@ _ON_SCREEN = {
 }
 
 # As on the page, which finds the download of each model by this name.
-_MODEL_NAMES: dict[models.Choice | cutout_models.Choice, str] = {
+AnyModel = models.Choice | cutout_models.Choice | voice_models.Choice
+_MODEL_NAMES: dict[AnyModel, str] = {
     "parakeet": "Parakeet",
     "cohere": "Cohere 2",
     "birefnet": "BiRefNet lite",
     "rmbg": "RMBG 1.4",
+    "piper": "Piper",
+    "kokoro": "Kokoro",
 }
 
 _FIND = {"videos": find_videos, "recordings": find_recordings, "pictures": find_pictures}
@@ -188,7 +208,7 @@ class Workspace:
 
 class PickIn(BaseModel):
     kind: Literal[
-        "any", "videos", "recordings", "pictures", "sound", "cuts", "transcript", "folder"
+        "any", "videos", "recordings", "pictures", "sound", "text", "cuts", "transcript", "folder"
     ]
 
 
@@ -199,13 +219,13 @@ class DroppedIn(BaseModel):
 
 
 class ModelsIn(BaseModel):
-    model: models.Choice | cutout_models.Choice = "parakeet"
+    model: AnyModel = "parakeet"
     speakers: bool = False
     """Whether to get the ones that tell speakers apart as well."""
 
 
 class RemoveIn(BaseModel):
-    model: models.Choice | cutout_models.Choice | None = None
+    model: AnyModel | None = None
     """Only this one, or all the speech models."""
 
 
@@ -321,6 +341,32 @@ class CutoutIn(BaseModel):
     overwrite: bool = False
 
 
+Text = Annotated[str, Field(max_length=100_000)]
+
+
+class TextIn(BaseModel):
+    text: Text
+
+
+class SpeakIn(TextIn):
+    file: Path | None = None
+    """Where the text comes from, for the name. What is read aloud is ``text``."""
+    model: voice_models.Choice = "piper"
+    format: SoundFormat = "wav"
+    listen: bool = False
+    output_dir: Path | None = None
+    overwrite: bool = False
+
+    def folder(self) -> Path:
+        if self.output_dir:
+            return self.output_dir
+        if self.file:
+            return self.file.parent
+        folder = speech_folder()
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder
+
+
 class LookupIn(BaseModel):
     videos: Annotated[list[Path], Field(min_length=1)]
     archive_dir: Path | None = None
@@ -411,6 +457,7 @@ def staged(report: Report) -> Stage:
 def show(job: Job) -> dict[str, Any]:
     original = job.kept if isinstance(job.kept, Done) else None
     cutout = job.kept if isinstance(job.kept, CutoutIn) else None
+    speech = job.kept if isinstance(job.kept, SpeakIn) else None
     return {
         "id": job.id,
         "tool": job.tool,
@@ -425,6 +472,7 @@ def show(job: Job) -> dict[str, Any]:
         "original": original and {"path": str(original.source), "size": original.stamp[0]},
         "error": on_screen(job.error),
         "cutout": cutout and {"model": cutout.model, "drawn": bool(cutout.outlines)},
+        "voice": speech and speech.model,
         "outputs": [str(path) for path in job.outputs],
     }
 
@@ -674,6 +722,15 @@ def create_app(workspace: Workspace) -> FastAPI:
                 }
                 for choice, model in cutout_models.FOR_CUTOUT.items()
             },
+            "voices": {
+                choice: {
+                    "to_download": VoiceTools(choice).to_download(),
+                    "size": downloads.on_disk((model,), root),
+                }
+                for choice, model in voice_models.FOR_SPEECH.items()
+            },
+            "can_speak": is_installed(),
+            "speech_dir": str(speech_folder()),
         }
 
     @app.post("/api/models/download")
@@ -683,6 +740,9 @@ def create_app(workspace: Workspace) -> FastAPI:
         def work(report: Report, cancel: Event) -> Outcome:
             if choice == "birefnet" or choice == "rmbg":
                 CutoutTools(choice).download(staged(report), cancel)
+                return Outcome([], [f"{name} is ready."])
+            if choice == "piper" or choice == "kokoro":
+                VoiceTools(choice).download(staged(report), cancel)
                 return Outcome([], [f"{name} is ready."])
             SpeechTools(choice, tell_apart=body.speakers).download(staged(report), cancel)
             return Outcome([], ["The speech models are ready."])
@@ -697,7 +757,13 @@ def create_app(workspace: Workspace) -> FastAPI:
             one = (cutout_models.FOR_CUTOUT[body.model],)
             gone = cutout_models.remove(one, downloads.models_folder())
             return {"size": gone.size, "freed": gone.freed}
-        if jobs.busy({"models", "transcribe", "archive"}):
+        if body.model == "piper" or body.model == "kokoro":
+            if jobs.busy({"models", "speak"}):
+                raise MediaError("A job may need this voice. Wait until it ends, or stop it.")
+            voice = (voice_models.FOR_SPEECH[body.model],)
+            gone = downloads.remove(voice, downloads.models_folder())
+            return {"size": gone.size, "freed": gone.freed}
+        if jobs.busy({"models", "transcribe", "archive", "speak"}):
             raise MediaError("A job may need the speech models. Wait until it ends, or stop it.")
         chosen = (models.FOR_TEXT[body.model],) if body.model else models.every()
         removed = downloads.remove(chosen, downloads.models_folder())
@@ -788,6 +854,75 @@ def create_app(workspace: Workspace) -> FastAPI:
 
         return [show(job(path)) for path in body.pictures]
 
+    @app.post("/api/text/open")
+    def open_text(body: PathIn) -> dict[str, str]:
+        path = Path(body.path.strip().strip('"'))
+        if not path.is_absolute():
+            raise MediaError("Give the whole path, such as C:\\Texts\\notes.txt.")
+        if not path.is_file():
+            raise MediaError(f"{path} does not exist.")
+        text = re.sub(r"\n(?:[ \t]*\n){2,}", "\n\n", read_text(path)).strip()
+        workspace.recent.add(path)
+        return {"path": str(path), "name": path.name, "folder": str(path.parent), "text": text}
+
+    @app.get("/api/pronunciations")
+    def pronunciations() -> dict[str, str]:
+        return {"text": own_list(pronunciations_file())}
+
+    @app.post("/api/pronunciations")
+    def save_pronunciations(body: TextIn) -> None:
+        save_list(body.text, pronunciations_file())
+
+    @app.post("/api/speak/plan")
+    def speak_plan(body: TextIn) -> dict[str, Any]:
+        check_installed()
+        text = prepare(body.text, read_pronunciations(pronunciations_file()))
+        return {
+            "words": text.count,
+            "seconds": text.seconds,
+            "long": text.long,
+            "work": {choice: text.work(choice) for choice in voice_models.FOR_SPEECH},
+            "said": text.said,
+        }
+
+    @app.post("/api/speak")
+    def speech(body: SpeakIn) -> dict[str, Any]:
+        check_installed()
+        ways = read_pronunciations(pronunciations_file())
+        check_text(prepare(body.text, ways))
+        folder = body.folder()
+        tools, ears = VoiceTools(body.model), SpeechTools()
+        files = [body.file] if body.file else []
+
+        def work(report: Report, cancel: Event) -> Outcome:
+            stage = staged(report)
+
+            def listen(path: Path) -> str:
+                return hear(path, lambda: ears.load(stage, cancel), stage, cancel)
+
+            asked = body.model_dump(include={"model", "format", "listen"})
+            with recorded("speak", *files, **asked) as diary:
+                done = speak(
+                    body.text,
+                    folder,
+                    lambda: tools.load(stage, cancel),
+                    model=body.model,
+                    kind=body.format,
+                    pronunciations=ways,
+                    listen=listen if body.listen else None,
+                    name=body.file.stem if body.file else "",
+                    numbered=True,
+                    overwrite=body.overwrite,
+                    on_stage=stage,
+                    cancel=cancel,
+                )
+                diary.append(done.checked)
+            # Its text is not kept: it is no longer needed.
+            kept = body.model_copy(update={"text": ""})
+            return Outcome([done.file], done.notes, done.checked, kept)
+
+        return show(jobs.add("speak", body.file.name if body.file else "Text", work, *files))
+
     @app.post("/api/archive")
     def archives(body: ArchiveIn) -> list[dict[str, Any]]:
         root, tools = body.root(), SpeechTools()
@@ -857,6 +992,10 @@ def create_app(workspace: Workspace) -> FastAPI:
         # Its own name, to save it or drag it from the page.
         found.headers["Content-Disposition"] = _named(Path(found.path).name)
         return found
+
+    @app.get("/api/jobs/{job_id}/speech")
+    def speech_sound(job_id: int) -> FileResponse:
+        return result(job_id, {".wav", ".m4a"}, "")
 
     @app.get("/api/jobs/{job_id}/summary")
     def summary(job_id: int) -> FileResponse:

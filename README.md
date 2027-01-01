@@ -7,8 +7,7 @@ or from the command line, built on [FFmpeg](https://ffmpeg.org).
 
 ![The Split tool: a video, three marks on its timeline, and the list of the parts that they make](docs/images/split.png)
 
-> **Status:** early development. Every tool works, in the browser and from the command line,
-> except `speak`, which is only in the command line for now.
+> **Status:** early development. Every tool works, in the browser and from the command line.
 > It is made and tested on Windows 11; other systems are untested.
 
 [What it does](#what-it-does) · [Get started](#get-started) · [In the browser](#in-the-browser) ·
@@ -25,7 +24,7 @@ or from the command line, built on [FFmpeg](https://ffmpeg.org).
 | **Snapshots** | Save single pictures at full size, loose or in a ZIP file | `talk_snapshots/` |
 | **Transcribe** | Turn speech in English or Spanish into text, say who speaks, and correct it beside the video | `talk_transcript.md` and `.json`, `talk.srt` |
 | **Cutout** | Remove the background of pictures | `photo_cutout_rmbg.png`, or `.webp` |
-| **Speak** | Read a text in Spanish aloud, for up to 2 minutes. Only from the command line for now | `notes_speech_piper.wav`, or `.m4a` |
+| **Speak** | Read a text in Spanish aloud | `notes_speech_piper.wav`, or `.m4a` |
 | **Archive** | Keep a summary, pictures and a fingerprint of a heavy video, and recognise it later | A folder, usually of 1 to 5 MB |
 
 What you can count on:
@@ -109,9 +108,9 @@ If you installed mediaforge, repeat the command of [Install it](#install-it) wit
 
 ## In the browser
 
-Open a video and say what to do with it. A recording goes straight to Transcribe, and a picture to
-Cutout. The list at the top of the panel changes to another tool, and **All tools** goes back to this
-page:
+Open a video and say what to do with it. A recording goes straight to Transcribe, a picture to
+Cutout, and a text to Speak. The list at the top of the panel changes to another tool, and **All
+tools** goes back to this page:
 
 ![The page to choose a tool: Mux, Split, Sheet, Snapshots, Transcribe and Archive, each with a drawing of what it does](docs/images/choose.png)
 
@@ -143,6 +142,12 @@ white, on dark or on any colour. If the background is full of things, and some o
 around what you want to keep: the model looks again only there, and the rest goes. The page says which
 of the [two models](docs/commands.md#cutout-remove-the-background-of-pictures) are on your computer,
 with a button to download or delete each one.
+
+**Speak:** open a text, or press **Write or paste a text**. The page says how long it will take while
+you write, and then you listen to it there. If the voice does not convince you, try the other one and
+compare them. The words that it says wrong can be corrected, for that text and for the next ones.
+
+![The Speak tool: a text, how long it takes, and the same text read by two voices](docs/images/speak.png)
 
 **Archive:** keep the essence of a video, watch its summary, find out whether you had it already, and
 then, if you want, send the original to the Recycle Bin.

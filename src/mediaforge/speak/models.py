@@ -13,6 +13,9 @@ KOKORO = model("kokoro-82m")
 
 FOR_SPEECH: dict[Choice, Model] = {"piper": PIPER, "kokoro": KOKORO}
 
+WORK: dict[Choice, float] = {"piper": 0.05, "kokoro": 0.5}
+"""Seconds of work for each second of speech, measured on an Intel i5-1135G7."""
+
 
 def every() -> tuple[Model, ...]:
     return tuple(FOR_SPEECH.values())

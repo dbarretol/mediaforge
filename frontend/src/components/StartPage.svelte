@@ -8,12 +8,16 @@ const folder = (path: string) => path.slice(0, -baseName(path).length - 1);
 </script>
 
 <main>
-  <h1>Open a video, a recording or a picture</h1>
+  <h1>Open a video, a recording, a picture or a text</h1>
   <p class="muted">Choose it, or drop it anywhere on this page. It is read where it is, and never changed.</p>
-  <p class="muted">Next, you say what to do with it: change its audio, split it, take pictures, transcribe it or archive it. A picture can lose its background.</p>
+  <p class="muted">Next, you say what to do with it: change its audio, split it, take pictures, transcribe it or archive it. A picture can lose its background, and a text can be read aloud.</p>
   <button type="button" class="primary" onclick={() => app.attempt(() => app.pickFile())} disabled={app.busy}>
     <Icon name="folder" /> Open… <kbd>Ctrl+O</kbd>
   </button>
+  <div class="text">
+    <button type="button" onclick={() => app.attempt(() => app.write())} disabled={app.busy}><Icon name="pencil" /> Write or paste a text</button>
+    <span class="muted">To hear it read aloud, in Spanish.</span>
+  </div>
   <PathBox label="Or paste its path" onPath={(path) => app.attempt(() => app.open(path))} />
   {#if app.recent.length}
     <section>
@@ -32,6 +36,7 @@ const folder = (path: string) => path.slice(0, -baseName(path).length - 1);
 <style>
   main { display: grid; align-content: start; justify-items: start; gap: var(--space-4); width: min(40rem, 100% - 2rem); margin: 4rem auto; }
   main > :global(form), section { width: 100%; }
+  .text { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
   h1 { font-size: var(--text-lg); }
   h2 { display: flex; justify-content: space-between; align-items: baseline; font-size: var(--text-md); margin-bottom: var(--space-2); }
   ul { margin: 0; padding: 0; list-style: none; }

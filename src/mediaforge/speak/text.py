@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from mediaforge.errors import MediaError
+from mediaforge.media.output import finished_file
 from mediaforge.speak.numbers import say_numbers
 
 # Only what espeak-ng says wrong. It spells by itself most acronyms, such as OMS or USB.
@@ -38,16 +39,31 @@ def pronunciations_file() -> Path:
 
 def read_pronunciations(file: Path) -> dict[str, str]:
     """The person's own list, of lines such as ``PDF = pe de efe``. There may be none."""
-    if not file.is_file():
-        return {}
+    return _pronunciations(_read(file), file) if file.is_file() else {}
+
+
+def own_list(file: Path) -> str:
+    """The same list as it was written, to change it."""
+    return _read(file) if file.is_file() else ""
+
+
+def save_list(text: str, file: Path) -> None:
+    """A list with a mistake is not saved: it would stop every speech after it."""
+    _pronunciations(text, file)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    with finished_file(file, overwrite=True) as part:
+        part.write_text(text, encoding="utf-8", newline="\n")
+
+
+def _pronunciations(text: str, file: Path) -> dict[str, str]:
     own: dict[str, str] = {}
-    for number, line in enumerate(_read(file).splitlines(), 1):
+    for number, line in enumerate(text.splitlines(), 1):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         try:
             word, said = pronunciation(line)
         except ValueError as error:
-            raise MediaError(f"Line {number} of {file} is not right. {error}") from error
+            raise MediaError(f"Line {number} of {file.name} is not right. {error}") from error
         own[word] = said
     return own
 

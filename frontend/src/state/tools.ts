@@ -61,6 +61,9 @@ export function toolAfterOpening(
   return tool === 'cutout' ? null : tool;
 }
 
+/** A text has a page of its own, as there is nothing to play yet. */
+export const isText = (path: string) => /\.(txt|md|markdown)["\s]*$/i.test(path);
+
 /** “Transcribe 3 files”, or “Transcribe” when there is only one. */
 export const several = (verb: string, count: number, things: string) =>
   count > 1 ? `${verb} ${count} ${things}` : verb;
