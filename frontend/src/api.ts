@@ -43,7 +43,7 @@ export interface Job {
   /** How a cutout was made: `drawn` if only what a person drew around was looked at. */
   cutout: { model: CutoutModel; drawn: boolean } | null;
   /** What read a text aloud. */
-  voice: Voice | null;
+  speech: { model: SpeakModel; voice: Voice } | null;
   /** The archived video, while it can still be deleted. */
   original: { path: string; size: number } | null;
 }
@@ -55,7 +55,8 @@ export type SpeechModel = 'parakeet' | 'cohere';
 export type CutoutModel = 'birefnet' | 'rmbg';
 
 /** What reads a text aloud. */
-export type Voice = 'piper' | 'kokoro';
+export type SpeakModel = 'piper' | 'kokoro';
+export type Voice = 'man' | 'woman';
 
 export interface Defaults {
   archive_dir: string;
@@ -65,7 +66,7 @@ export interface Defaults {
   models_size: number;
   /** `licence` is what to know before downloading it, or empty. */
   cutout_models: Record<CutoutModel, { to_download: number; size: number; licence: string }>;
-  voices: Record<Voice, { to_download: number; size: number }>;
+  voices: Record<SpeakModel, Record<Voice, { to_download: number; size: number }>>;
   /** Whether the part that speaks, which is apart, is installed. */
   can_speak: boolean;
   /** Where the speech of a text without a file goes. */
@@ -84,8 +85,8 @@ export interface SpeakPlan {
   seconds: number;
   /** Whether it is so long that the person is asked first. */
   long: boolean;
-  /** Seconds that each voice may take to make it. */
-  work: Record<Voice, number>;
+  /** Seconds that each model may take to make it. */
+  work: Record<SpeakModel, number>;
   /** The paragraphs as the voice gets them. */
   said: string[];
 }
@@ -178,10 +179,14 @@ export const api = {
   savePronunciations: (text: string) => call<null>('POST', 'pronunciations', { text }),
   run: (tool: Tool | 'speak' | 'lookup', body: object) => call<Job | Job[]>('POST', tool, body),
   defaults: () => call<Defaults>('GET', 'defaults'),
-  downloadModels: (model: SpeechModel | CutoutModel | Voice, speakers = false) =>
+  downloadModels: (model: SpeechModel | CutoutModel, speakers = false) =>
     call<Job>('POST', 'models/download', { model, speakers }),
+  downloadVoice: (model: SpeakModel, voice: Voice) =>
+    call<Job>('POST', 'models/download', { model, voice }),
+  removeVoice: (model: SpeakModel, voice: Voice) =>
+    call<{ size: number; freed: number }>('POST', 'models/remove', { model, voice }),
   /** Only one, or all the speech models. */
-  removeModels: (model: SpeechModel | CutoutModel | Voice | null) =>
+  removeModels: (model: SpeechModel | CutoutModel | null) =>
     call<{ size: number; freed: number }>('POST', 'models/remove', { model }),
   letGo: (id: number) => call<null>('POST', `jobs/${id}/let-go`),
   /** The one chosen or, without it, the one beside the recording: null if there is none. */
