@@ -103,6 +103,20 @@ def do(
         ("s/10-15 y S/10-S/15", "diez soles a quince y diez soles a quince soles"),
         ("S/ 2 millones, S/50 soles", "dos millones de soles, cincuenta soles"),
         ("En PEN o USD 20. Un PENdiente s/n", "En soles o veinte dólares. Un PENdiente s/n"),
+        ("0.5 PEN, S/ 0.50, s/. 0,5, 0.50 soles", ", ".join(["cincuenta céntimos"] * 4)),
+        ("S/ 0.10, S/. 0.05 y S/ 0.01", "diez céntimos, cinco céntimos y un céntimo"),
+        ("S/ 0.21, $0.99, 0,20 €", "veintiún céntimos, noventa y nueve centavos, veinte céntimos"),
+        (
+            "$1,250 y MX$1.250,50",
+            "mil doscientos cincuenta dólares y mil doscientos cincuenta coma cincuenta pesos",
+        ),
+        ("$1,250 pesos, 1,250 €", "mil doscientos cincuenta pesos, mil doscientos cincuenta euros"),
+        ("S/ 1.00, 1.0 PEN, S/ 50.00", "un sol, un sol, cincuenta soles"),
+        ("S/ 1,250.00 y S/ 0.00", "mil doscientos cincuenta soles y cero soles"),
+        (
+            "£0.50, £1.00, S/ 0.5 millones",
+            "cincuenta peniques, una libra, cero punto cinco millones de soles",
+        ),
         ("555-123-4567", "cinco cinco cinco, uno dos tres, cuatro cinco seis siete"),
         ("(55) 1234 5678", "cinco cinco, uno dos tres cuatro, cinco seis siete ocho"),
         (

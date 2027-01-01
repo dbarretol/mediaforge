@@ -20,12 +20,12 @@ _MONTHS = [
     "diciembre",
 ]
 _MONEY = {
-    "MX$": ("peso", "pesos"),
-    "US$": ("dólar", "dólares"),
-    "S/": ("sol", "soles"),
-    "$": ("dólar", "dólares"),
-    "€": ("euro", "euros"),
-    "£": ("libra", "libras"),
+    "MX$": ("peso", "pesos", "centavo"),
+    "US$": ("dólar", "dólares", "centavo"),
+    "S/": ("sol", "soles", "céntimo"),
+    "$": ("dólar", "dólares", "centavo"),
+    "€": ("euro", "euros", "céntimo"),
+    "£": ("libra", "libras", "penique"),
 }
 _CODES = {
     "USD": "US$",
@@ -72,8 +72,12 @@ _PRICE = re.compile(
     rf"(?:\s?(?P<code>{_NAMED})(?!\w))?"
     rf"|{_ALONE}(?P<b>{_NUMBER})(?P<big_b>\s(?:{_BIG})\b)?\s?(?P<after>[€£]|(?:{_NAMED})(?!\w))"
 )
+_WORDED = re.compile(
+    rf"{_ALONE}(?P<n>{_NUMBER}) (?P<word>{'|'.join(w for m in _MONEY.values() for w in m[:2])})\b"
+)
+_CENTS = re.compile(r"0+[.,](\d{1,2})")
 _SAID = re.compile(
-    rf"(?<!\w)(?:{_COINS})\s?(?={_NUMBER}(?:\s(?:{_BIG}))?(?:\sde)?"
+    rf"(?<!\w)(?:{_COINS})\s?(?=(?:{_NUMBER})(?:\s(?:{_BIG}))?(?:\sde)?"
     r"\s(?:pesos?|dólar(?:es)?|euros?|libras?|sol(?:es)?|quetzal(?:es)?|colon(?:es)?|lempiras?)\b)"
 )
 """A sign before an amount that already says its currency: $500 pesos."""
@@ -138,6 +142,7 @@ def say_numbers(text: str) -> str:
     text = _CLOCK.sub(lambda m: _clock(int(m[1]), int(m[2])), text)
     text = _SAID.sub("", text)
     text = re.sub(r"\bPEN\b", "soles", _PRICE.sub(_price, text))
+    text = _WORDED.sub(_worded, text)
     text = _ORDINAL.sub(_ordinal, text)
     text = _SHORT_ORDINAL.sub(_short_ordinal, text.replace("ᵉʳ", "er"))
     text = _PERCENT.sub(" por ciento", text)
@@ -213,16 +218,31 @@ def has_bare_dollars(text: str) -> bool:
 
 def _price(found: re.Match[str]) -> str:
     sign = found["code"] or found["before"] or found["after"]
-    one, many = _MONEY[_CODES.get(sign, sign)]
+    money = _MONEY[_CODES.get(sign, sign)]
     number = found["a"] or found["b"]
-    big = found["big_a"] or found["big_b"] or ""
-    women = many == "libras"
-    said = _agree(_say(number), women=women)
-    if big:
-        return f"{said}{big}{'' if big.strip() == 'mil' else ' de'} {many}"
+    big = found["big_a"] or found["big_b"]
+    if not big:
+        return _amount(number, money)
+    said = _agree(_say(number), women=money[1] == "libras")
+    return f"{said}{big}{'' if big.strip() == 'mil' else ' de'} {money[1]}"
+
+
+def _amount(number: str, money: tuple[str, str, str]) -> str:
+    """0.50 is fifty cents, 0.5 too, and 1.00 is one."""
+    one, many, cent = money
+    if (cents := _CENTS.fullmatch(number)) and (count := int(cents[1].ljust(2, "0"))):
+        return f"{_agree(_whole(count), women=False)} {cent}{'' if count == 1 else 's'}"
+    said = _agree(_say(re.sub(r"[.,]00?$", "", number)), women=many == "libras")
     if said.endswith(("millón", "millones")):
         said += " de"
     return f"{said} {one if said in ('un', 'una') else many}"
+
+
+def _worded(found: re.Match[str]) -> str:
+    """With the currency in words: 0.50 soles."""
+    if not re.search(r"^0+[.,]\d{1,2}$|[.,]00?$", found["n"]):
+        return found[0]
+    return _amount(found["n"], next(one for one in _MONEY.values() if found["word"] in one))
 
 
 def _ordinal(found: re.Match[str]) -> str:
