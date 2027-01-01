@@ -304,11 +304,19 @@ class TranscribeIn(BaseModel):
     overwrite: bool = False
 
 
+Part = Annotated[float, Field(ge=0, le=1)]
+
+
 class CutoutIn(BaseModel):
     pictures: Annotated[list[Path], Field(min_length=1)]
     model: cutout_models.Choice = "rmbg"
     processor: bool = False
     format: Format = "png"
+    outlines: Annotated[
+        list[Annotated[list[tuple[Part, Part]], Field(min_length=3, max_length=5000)]],
+        Field(max_length=20),
+    ] = []
+    """What a person drew around in the only picture, to keep nothing else."""
     output_dir: Path | None = None
     overwrite: bool = False
 
@@ -402,6 +410,7 @@ def staged(report: Report) -> Stage:
 
 def show(job: Job) -> dict[str, Any]:
     original = job.kept if isinstance(job.kept, Done) else None
+    cutout = job.kept if isinstance(job.kept, CutoutIn) else None
     return {
         "id": job.id,
         "tool": job.tool,
@@ -415,7 +424,7 @@ def show(job: Job) -> dict[str, Any]:
         "warnings": job.checked.warnings,
         "original": original and {"path": str(original.source), "size": original.stamp[0]},
         "error": on_screen(job.error),
-        "model": job.kept if job.tool == "cutout" else None,
+        "cutout": cutout and {"model": cutout.model, "drawn": bool(cutout.outlines)},
         "outputs": [str(path) for path in job.outputs],
     }
 
@@ -740,6 +749,8 @@ def create_app(workspace: Workspace) -> FastAPI:
     @app.post("/api/cutout")
     def cutouts(body: CutoutIn) -> list[dict[str, Any]]:
         tools = CutoutTools(body.model, graphics=not body.processor)
+        if body.outlines and len(body.pictures) > 1:
+            raise MediaError("What you drew is for one picture: do the others separately.")
         names = [(p, output_name(p, body.model, body.format).lower()) for p in body.pictures]
         results = {(body.output_dir or path.parent) / name for path, name in names}
         if body.overwrite and len(results) < len(body.pictures):
@@ -757,6 +768,7 @@ def create_app(workspace: Workspace) -> FastAPI:
                     model=body.model,
                     processor=body.processor,
                     format=body.format,
+                    outlines=len(body.outlines),
                 ) as diary:
                     done = cut_out(
                         path,
@@ -764,12 +776,13 @@ def create_app(workspace: Workspace) -> FastAPI:
                         lambda: tools.load(stage, cancel),
                         model=body.model,
                         kind=body.format,
+                        outlines=body.outlines,
                         overwrite=body.overwrite,
                         on_stage=stage,
                         cancel=cancel,
                     )
                     diary.append(done.checked)
-                return Outcome([done.file], done.notes, done.checked, kept=body.model)
+                return Outcome([done.file], done.notes, done.checked, kept=body)
 
             return jobs.add("cutout", path.name, work, path)
 

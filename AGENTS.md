@@ -46,6 +46,8 @@
   the models' libraries, and `picture.py` reads the picture and cleans its edge. `birefnet.py` compares
   the graphics card with the processor before trusting it, because a card can be wrong without any
   error; never take that out. It also turns off the telemetry of OpenVINO, before importing it.
+  `outline.py` is for what a person draws around: it cuts the zone from the original, and never paints
+  over the rest, which was much worse.
 - `archive/` keeps the essence of a video. `fingerprint.py` turns it into votes and compares them,
   `catalog.py` reads, compares and checks the archives, `summary.py` makes the short video,
   `trash.py` is the only code that removes an original, and `run.py` puts it all together. It uses

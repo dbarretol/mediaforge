@@ -10,6 +10,8 @@ works.
   transparent PNG or, much smaller, a WebP. The page compares it with the original, and downloads and deletes its models.
   It has [two models](docs/commands.md#cutout-remove-the-background-of-pictures): RMBG 1.4, the
   usual one, light but for non-commercial use only, and BiRefNet lite, a little more precise. Glass and smoke often come out wrong.
+- On the page, **you can draw around what to keep** in a picture. The model looks at it again only there, and
+  the rest goes. It is for backgrounds full of things, which the model can take for the subject.
 - `mediaforge models` also lists, downloads and removes those two. `models remove` without `--model`
   deletes them too.
 - After opening a video, a page asks **what to do with it**, and says what each tool is for. It also

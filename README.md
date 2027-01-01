@@ -121,7 +121,9 @@ are two models to choose from, and the page says
 
 **Cutout:** open a picture, or several, and see each one beside its cutout, or slide
 a line over it to compare them, on white, on dark or on any colour. The page says which of the [two models](docs/commands.md#cutout-remove-the-background-of-pictures)
-are on your computer, with a button to download or delete each one.
+are on your computer, with a button to download or delete each one. If
+the background is full of things, and some of them stay, draw around what you want to keep: the model looks
+again only there, and the rest goes.
 
 **Archive:** keep the essence of a video, watch its summary, find out whether you had it already, and
 then, if you want, send the original to the Recycle Bin.

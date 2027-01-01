@@ -1,6 +1,7 @@
 /** What is chosen in the tools that work on several files. It lasts while the video is open, so
  * that a look at another tool loses nothing. */
 import type { CutoutModel, SpeechModel } from '../api';
+import type { Outline } from './outline';
 
 export const freshOptions = () => ({
   sheet: { more: [] as string[], columns: 5, rows: 4, width: 320, overwrite: false },
@@ -27,6 +28,9 @@ export const freshOptions = () => ({
     model: 'rmbg' as CutoutModel,
     processor: false,
     format: 'png' as 'png' | 'webp',
+    /** While what to keep is being drawn. The outlines stay, to change them and try again. */
+    drawing: false,
+    outlines: [] as Outline[],
     outputDir: null as string | null,
     overwrite: false,
   },

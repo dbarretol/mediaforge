@@ -284,6 +284,10 @@ network is only used to download the model, the first time.
 - A PNG loses nothing, so it takes more than the JPEG that it comes from: about twice, in 14 photos. A
   WebP took a third of that JPEG. It is of quality 90, so it loses a little of the colours, but nothing
   of the transparency. Some older programs do not open it, and it cannot pass 16,383 pixels on a side.
+- **When things of the background stay**, open the picture on the page and draw around what you want to keep,
+  with a little room around it. The model looks at the original again, but only there, and the rest goes. It
+  is not for every picture: in simple ones, it made some better and some worse. It does not bring back
+  what the model leaves out inside. The command line cannot do it.
 - It reads JPEG, PNG, WebP, AVIF, BMP, GIF and TIFF. HEIC pictures have to be saved as JPEG first.
 - What was transparent already stays so. Of a file with several pictures, only the first is used.
 - The date, the camera and the place that a photo can have inside are not copied to the result.
