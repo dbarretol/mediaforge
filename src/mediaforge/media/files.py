@@ -34,9 +34,8 @@ REST_ENDING = "_rest"
 """In the names of the parts of a song, before the number that later ones have."""
 MIX_ENDING = "_mix"
 """In the name of a mix of those parts."""
-_STEM = re.compile(
-    rf"(?P<song>.+)(?P<part>{'|'.join((*INSTRUMENT_ENDINGS, REST_ENDING, MIX_ENDING))})(?P<number>_\d+)?"
-)
+_ENDINGS = "|".join((*INSTRUMENT_ENDINGS, REST_ENDING, MIX_ENDING))
+_STEM = re.compile(rf"(?P<song>.+)(?P<part>{_ENDINGS})(?P<number>_\d+)?")
 
 # A folder with both holds the archive of a video, and its summary is not one more video.
 ARCHIVE_MARKS = frozenset({"archive.json", "fingerprint.npz"})

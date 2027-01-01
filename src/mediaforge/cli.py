@@ -559,8 +559,8 @@ def remix_command(
     """Join the parts of a song again, each as loud as you want: <name>_mix.wav.
 
     The parts are vocals and instrumental or, after stems --parts instruments, also drums, bass,
-    guitar, piano and other, or rest after no-voice. Those that you do not name stay as in the song: 100 is as it was, and
-    200 the most. The last parts made are used. Later mixes get a number."""
+    guitar, piano and other, or rest after no-voice. Those that you do not name stay as in the
+    song: 100 is as it was, and 200 the most. The last parts made are used. Later mixes get a number."""
     volumes = _volumes(without or [], volume or [])
 
     def make(path: Path, folder: Path, progress: Progress) -> tuple[Path, Checked]:
