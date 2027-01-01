@@ -197,6 +197,34 @@ def test_long_texts_are_asked_about_once(tmp_path: Path, monkeypatch: pytest.Mon
     assert len(list(tmp_path.glob("*.wav"))) == 3
 
 
+def test_names_with_a_mexican_x_are_said_well() -> None:
+    written = "Ximena, oaxaqueña, fue de OAXACA a Texas y Taxco, en México, en taxi."
+    said = "Jimena, huajaqueña, fue de Huajaca a Tejas y Tasco, en México, en taxi."
+    assert to_say(written, {}) == said
+    assert to_say("Oaxaca", {"oaxaca": "Uajaca"}) == "Uajaca"
+
+
+def test_each_voice_has_its_model_and_its_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = []
+
+    def load(self: VoiceTools, *_: object) -> Pretend:
+        asked.append((self.choice, self.voice))
+        return Pretend()
+
+    monkeypatch.setattr(VoiceTools, "load", load)
+    for voice in ("man", "woman"):
+        options = ["--text", "Hola a todos.", "--voice", voice, "-o", str(tmp_path)]
+        assert CliRunner().invoke(cli.app, ["speak", *options]).exit_code == 0
+    assert asked == [("piper", "man"), ("piper", "woman")]
+    names = sorted(path.name for path in tmp_path.iterdir())
+    assert names == ["speech_piper.wav", "speech_piper_woman.wav"]
+    sizes = [VoiceTools("piper", voice).to_download() for voice in ("man", "woman")]
+    assert sizes == [63_228_159, 76_760_001]
+    assert VoiceTools("kokoro").to_download() == VoiceTools("kokoro", "woman").to_download()
+
+
 def test_stopping_leaves_nothing(tmp_path: Path) -> None:
     cancel = Event()
 
@@ -305,10 +333,10 @@ def test_the_silence_around_a_piece_goes() -> None:
 
 
 def test_the_voices_are_listed_and_removed(monkeypatch: pytest.MonkeyPatch) -> None:
-    real = models.FOR_SPEECH["kokoro"]
+    real = models.KOKORO
     files = tuple(downloads.ModelFile(one.path, 3, "") for one in real.files)
     small = downloads.Model(real.folder, "", files)
-    monkeypatch.setitem(models.FOR_SPEECH, "kokoro", small)
+    monkeypatch.setitem(models.FOR_SPEECH, "kokoro", {"man": small, "woman": small})
     folder = downloads.models_folder() / "kokoro-82m"
     folder.mkdir(parents=True)
     for one in files:
