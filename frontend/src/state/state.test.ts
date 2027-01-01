@@ -17,7 +17,13 @@ import {
   splitAt,
 } from './transcript';
 import { addAfter, asScript, isBlank, isSwapped, move, swap, turnOf } from './turns';
-import { shape } from './waves';
+import { partName, shape } from './waves';
+
+test('a part is known by the name of its file', () => {
+  expect(partName('C:\\a\\my_other song_vocals.wav')).toBe('Voice');
+  expect(partName('song_piano_2.flac')).toBe('Piano');
+  expect(partName('song_remix.flac')).toBe('Part');
+});
 
 test('a wave fills its height with the loudest value, and silence is still a line', () => {
   expect(shape([0.5, 0], 0.5)).toBe('M0 0.000H1L1 0.990H2L2 1.010H1L1 2.000H0Z');

@@ -383,23 +383,23 @@ class AppState {
     if (job.source && this.video?.path !== job.source) await this.open(job.source);
   }
 
-  // --- The voice and the music of the song on the screen ---
+  // --- The parts of the song on the screen ---
 
   /** What there is beside the song or in the folder chosen, the last one first. */
   foundStems = $state.raw<Stems[]>([]);
-  /** The ones on the screen, by the file of the voice. Empty for the last ones. */
+  /** The ones on the screen, by their last file. Empty for the last ones made. */
   chosenStems = $state('');
   stems = $derived(
     this.tool === 'stems' && this.video
-      ? (this.foundStems.find((one) => one.files[0] === this.chosenStems) ?? this.foundStems[0])
+      ? (this.foundStems.find((one) => one.files.at(-1) === this.chosenStems) ?? this.foundStems[0])
       : undefined,
   );
 
   async findStems(): Promise<void> {
     const song = this.video?.path;
     if (!song) return;
-    const { format, outputDir } = this.options.stems;
-    const [{ results }] = await api.foundStems([song], format, outputDir);
+    const { parts, format, outputDir } = this.options.stems;
+    const [{ results }] = await api.foundStems([song], parts, format, outputDir);
     if (this.video?.path !== song) return;
     // Something new is what the person wants to see.
     if (results[0]?.modified !== this.foundStems[0]?.modified) this.chosenStems = '';
@@ -415,7 +415,7 @@ class AppState {
     const folder = folderOf(job.outputs[0]);
     this.options.stems.outputDir = folder === folderOf(job.source) ? null : folder;
     await this.findStems();
-    this.chosenStems = job.outputs[0];
+    this.chosenStems = job.outputs.at(-1) ?? '';
   }
 
   async run(tool: Tool | 'speak' | 'dialogue' | 'lookup', body: object): Promise<void> {

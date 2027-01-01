@@ -46,7 +46,7 @@ const track = $derived(app.tool === 'mux' ? app.audio?.sounds[0] : undefined);
 let part = $state(0);
 let waves = $state.raw<Waves | null>(null);
 /** Changes too if the same files are made again. */
-const stemsKey = $derived(app.stems && `${app.stems.files[0]} ${app.stems.modified}`);
+const stemsKey = $derived(app.stems && `${app.stems.files.at(-1)} ${app.stems.modified}`);
 $effect(() => {
   const key = stemsKey;
   const song = app.video?.path;
@@ -66,7 +66,11 @@ $effect(() => {
 const stem = $derived.by(() => {
   if (!app.video || !app.stems || !waves) return null;
   const { path, duration, sounds } = app.video;
-  if (part) return { path: app.stems.files[part - 1], stream: 0, duration, offset: 0 };
+  if (part) {
+    // Another result can have fewer parts, for a moment before going back to the song.
+    const file = app.stems.files[part - 1];
+    return file ? { path: file, stream: 0, duration, offset: 0 } : null;
+  }
   return waves.stream === sounds[0]?.index
     ? null
     : { path, stream: waves.stream, duration, offset: 0 };
@@ -195,7 +199,7 @@ function drop(e: DragEvent) {
 </script>
 
 {#snippet drawn(playing: boolean)}
-  <StemsView {waves} {playing} length={app.video?.duration ?? 1} bind:heard={part} />
+  <StemsView files={app.stems?.files ?? []} {waves} {playing} length={app.video?.duration ?? 1} bind:heard={part} />
 {/snippet}
 
 <svelte:window
