@@ -11,11 +11,11 @@ works.
   [two models](docs/commands.md#speak-read-a-text-aloud): Piper, the
   usual one, which takes about 3 seconds for each minute of sound, and Kokoro, slower and more
   natural. Figures, dates and prices are said in words, and you can teach it how to say a name. The page
-  says how long a text takes while you write it, and lets you compare the voices. For more than 2 minutes, it asks
+  says how long a text takes while you write it, and lets you compare the voices, and makes a smaller M4A of a WAV. For more than 2 minutes, it asks
   first. It is
   installed apart: see [Get started](README.md#to-read-texts-aloud).
 - **`dialogue` reads a conversation** with both voices, a man and a woman, in the browser and from the
-  command line. On the page you say who has each turn, move them, and hear one by itself. Changing a turn makes only that one again. The script
+  command line. On the page you say who has each turn, move them, hear one by itself, or write it all as a text. Changing a turn makes only that one again. The script
   says [who speaks](docs/commands.md#dialogue-a-conversation-with-two-voices) above each turn, such as
   `=== Ana ===`.
 - **`cutout` removes the background of pictures**, in the browser and from the command line, and

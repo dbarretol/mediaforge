@@ -470,8 +470,12 @@ Open a text, or press **Write or paste a text**, and choose **Conversation**.
 - **The button with the voice** of each turn changes it. The arrows move the turn, and **Listen** plays
   only that one, without writing anything.
 - `Enter` adds the next turn, with the other voice, and `Shift+Enter` starts a new line.
-- **Paste a script** takes the same scripts as the command, and the text of a file that is one becomes
-  turns by itself. If the voices are the wrong way round, press **Swap the voices**.
+- **Write or paste as text** shows the whole conversation as a script, the same that the command takes, to
+  write it or paste one. **Show the turns** goes back. Both are the same conversation: what you change in one is in the
+  other. The text of a file that is a script becomes turns by itself.
+- If the voices are the wrong way round, press **Swap the voices**.
+- **Save also as M4A**, beside a result in WAV, makes a smaller copy without making the speech again. It is there for a
+  single voice too.
 - The last turns made are kept in memory until you close mediaforge, so changing one makes only that one again.
 - The turns are kept in your browser, apart from the text for one voice, until you press **Forget them**.
 
