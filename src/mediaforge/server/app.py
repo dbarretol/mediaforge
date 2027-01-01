@@ -2,6 +2,7 @@
 
 Files are given as paths and read where they are: nothing is uploaded or copied."""
 
+import io
 import re
 import tempfile
 from dataclasses import asdict
@@ -39,12 +40,24 @@ from mediaforge.sheet.moments import chosen, every, spread
 from mediaforge.sheet.sheet import SheetOptions, make_sheet
 from mediaforge.sheet.snapshots import make_snapshots
 from mediaforge.speak import models as voice_models
+from mediaforge.speak.dialogue import (
+    MOST_PAUSE,
+    PAUSE,
+    Dialogue,
+    Kept,
+    from_turns,
+    prepare_dialogue,
+    say_turn,
+    speak_dialogue,
+)
 from mediaforge.speak.run import Format as SoundFormat
 from mediaforge.speak.run import (
+    Prepared,
     check_text,
     prepare,
     speak,
     speech_folder,
+    write_wav,
 )
 from mediaforge.speak.text import (
     own_list,
@@ -115,6 +128,9 @@ class Workspace:
         self._transcripts: dict[Path, Files] = {}
         self._folder = tempfile.TemporaryDirectory(prefix="mediaforge-", ignore_cleanup_errors=True)
         self._lock = Lock()
+        self.mouth = Lock()
+        """Held while a voice speaks: espeak-ng, which both models use, takes one text at a time."""
+        self.turns = Kept()
 
     def __enter__(self) -> Self:
         return self
@@ -351,11 +367,10 @@ class TextIn(BaseModel):
     text: Text
 
 
-class SpeakIn(TextIn):
+class AloudIn(BaseModel):
     file: Path | None = None
-    """Where the text comes from, for the name. What is read aloud is ``text``."""
+    """Where the text comes from, for the name. What is read aloud comes apart."""
     model: voice_models.Choice = "piper"
-    voice: voice_models.Voice = "man"
     format: SoundFormat = "wav"
     listen: bool = False
     output_dir: Path | None = None
@@ -369,6 +384,31 @@ class SpeakIn(TextIn):
         folder = speech_folder()
         folder.mkdir(parents=True, exist_ok=True)
         return folder
+
+
+class SpeakIn(TextIn, AloudIn):
+    voice: voice_models.Voice = "man"
+
+
+class TurnIn(TextIn):
+    voice: voice_models.Voice
+
+
+class OneTurnIn(TurnIn):
+    model: voice_models.Choice = "piper"
+
+
+class TurnsIn(BaseModel):
+    turns: list[TurnIn]
+    pause: Annotated[float, Field(ge=0, le=MOST_PAUSE)] = PAUSE
+
+    def dialogue(self) -> Dialogue:
+        turns: list[tuple[voice_models.Voice, str]] = [(one.voice, one.text) for one in self.turns]
+        return from_turns(turns, read_pronunciations(pronunciations_file()), self.pause)
+
+
+class DialogueIn(TurnsIn, AloudIn):
+    pass
 
 
 class LookupIn(BaseModel):
@@ -461,7 +501,8 @@ def staged(report: Report) -> Stage:
 def show(job: Job) -> dict[str, Any]:
     original = job.kept if isinstance(job.kept, Done) else None
     cutout = job.kept if isinstance(job.kept, CutoutIn) else None
-    speech = job.kept if isinstance(job.kept, SpeakIn) else None
+    speech = job.kept if isinstance(job.kept, AloudIn) else None
+    voice = speech.voice if isinstance(speech, SpeakIn) else None
     return {
         "id": job.id,
         "tool": job.tool,
@@ -476,7 +517,7 @@ def show(job: Job) -> dict[str, Any]:
         "original": original and {"path": str(original.source), "size": original.stamp[0]},
         "error": on_screen(job.error),
         "cutout": cutout and {"model": cutout.model, "drawn": bool(cutout.outlines)},
-        "speech": speech and {"model": speech.model, "voice": speech.voice},
+        "speech": speech and {"model": speech.model, "voice": voice},
         "outputs": [str(path) for path in job.outputs],
     }
 
@@ -765,12 +806,12 @@ def create_app(workspace: Workspace) -> FastAPI:
             gone = cutout_models.remove(one, downloads.models_folder())
             return {"size": gone.size, "freed": gone.freed}
         if body.model == "piper" or body.model == "kokoro":
-            if jobs.busy({"models", "speak"}):
+            if jobs.busy({"models", "speak", "dialogue"}):
                 raise MediaError("A job may need this voice. Wait until it ends, or stop it.")
             voice = (voice_models.FOR_SPEECH[body.model][body.voice],)
             gone = downloads.remove(voice, downloads.models_folder())
             return {"size": gone.size, "freed": gone.freed}
-        if jobs.busy({"models", "transcribe", "archive", "speak"}):
+        if jobs.busy({"models", "transcribe", "archive", "speak", "dialogue"}):
             raise MediaError("A job may need the speech models. Wait until it ends, or stop it.")
         chosen = (models.FOR_TEXT[body.model],) if body.model else models.every()
         removed = downloads.remove(chosen, downloads.models_folder())
@@ -883,7 +924,9 @@ def create_app(workspace: Workspace) -> FastAPI:
     @app.post("/api/speak/plan")
     def speak_plan(body: TextIn) -> dict[str, Any]:
         check_installed()
-        text = prepare(body.text, read_pronunciations(pronunciations_file()))
+        return plan_of(prepare(body.text, read_pronunciations(pronunciations_file())))
+
+    def plan_of(text: Prepared) -> dict[str, Any]:
         return {
             "words": text.count,
             "seconds": text.seconds,
@@ -908,7 +951,7 @@ def create_app(workspace: Workspace) -> FastAPI:
                 return hear(path, lambda: ears.load(stage, cancel), stage, cancel)
 
             asked = body.model_dump(include={"model", "voice", "format", "listen"})
-            with recorded("speak", *files, **asked) as diary:
+            with recorded("speak", *files, **asked) as diary, workspace.mouth:
                 done = speak(
                     body.text,
                     folder,
@@ -930,6 +973,82 @@ def create_app(workspace: Workspace) -> FastAPI:
             return Outcome([done.file], done.notes, done.checked, kept)
 
         return show(jobs.add("speak", body.file.name if body.file else "Text", work, *files))
+
+    @app.post("/api/dialogue/script")
+    def script(body: TextIn) -> dict[str, Any]:
+        """The turns of a script that was pasted, and who has each voice."""
+        found = prepare_dialogue(body.text, {})
+        turns = zip(found.voices, found.written, strict=True)
+        return {
+            "turns": [{"voice": voice, "text": text} for voice, text in turns],
+            "speakers": found.speakers if found.guessed else {},
+        }
+
+    @app.post("/api/dialogue/plan")
+    def dialogue_plan(body: TurnsIn) -> dict[str, Any]:
+        check_installed()
+        return plan_of(body.dialogue())
+
+    @app.post("/api/dialogue/turn")
+    def turn(body: OneTurnIn) -> Response:
+        """One turn by itself, to hear it at once. Nothing is written."""
+        check_installed()
+        one = TurnsIn(turns=[body]).dialogue()
+        check_text(one)
+        model, voice, said = body.model, body.voice, one.said[0]
+        found = workspace.turns.get(model, voice, said)
+        if not found:
+            tools = VoiceTools(model, voice)
+            if tools.to_download():
+                raise MediaError(f"{_MODEL_NAMES[model]} is not here yet. Download it first.")
+            if jobs.busy({"models", "speak", "dialogue"}):
+                raise MediaError("The voices are busy. Wait until the job ends, or stop it.")
+            with workspace.mouth:
+                engine = tools.load(lambda *_: None)
+                found = engine.rate, say_turn(engine, said)
+            workspace.turns.put(model, voice, said, *found)
+        file = io.BytesIO()
+        write_wav(file, found[0], iter([found[1]]))
+        return Response(file.getvalue(), media_type="audio/wav")
+
+    @app.post("/api/dialogue")
+    def conversation(body: DialogueIn) -> dict[str, Any]:
+        check_installed()
+        dialogue = body.dialogue()
+        check_text(dialogue)
+        folder = body.folder()
+        tools, ears = VoiceTools(body.model), SpeechTools()
+        files = [body.file] if body.file else []
+
+        def work(report: Report, cancel: Event) -> Outcome:
+            stage = staged(report)
+
+            def listen(path: Path) -> str:
+                return hear(path, lambda: ears.load(stage, cancel), stage, cancel)
+
+            asked = body.model_dump(include={"model", "pause", "format", "listen"})
+            with recorded("dialogue", *files, **asked) as diary, workspace.mouth:
+                done = speak_dialogue(
+                    body.file,
+                    folder,
+                    dialogue,
+                    lambda: tools.load_both(stage, cancel),
+                    model=body.model,
+                    kind=body.format,
+                    listen=listen if body.listen else None,
+                    kept=workspace.turns,
+                    numbered=True,
+                    overwrite=body.overwrite,
+                    on_stage=stage,
+                    cancel=cancel,
+                )
+                diary.append(done.checked)
+            # What they say is not kept with the job: it is no longer needed.
+            kept = body.model_copy(update={"turns": []})
+            return Outcome([done.file], done.notes, done.checked, kept)
+
+        name = body.file.name if body.file else "Conversation"
+        return show(jobs.add("dialogue", name, work, *files))
 
     @app.post("/api/archive")
     def archives(body: ArchiveIn) -> list[dict[str, Any]]:

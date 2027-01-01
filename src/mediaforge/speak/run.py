@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Event
-from typing import Literal
+from typing import BinaryIO, Literal
 
 import numpy as np
 
@@ -90,9 +90,9 @@ def output_name(
     return f"{start}speech_{model}{who}{ending}.{kind}"
 
 
-def _free(folder: Path, name: str, model: Choice, voice: Voice, kind: Format) -> Path:
+def free(folder: Path, named: Callable[[int], str]) -> Path:
     """The first name that is not taken, so that earlier results stay."""
-    paths = (folder / output_name(name, model, voice, kind, n) for n in itertools.count(1))
+    paths = (folder / named(number) for number in itertools.count(1))
     return next(path for path in paths if not path.exists())
 
 
@@ -126,8 +126,11 @@ def speak(
 
     stage = stages(on_stage, cancel)
     name = source.stem if isinstance(source, Path) else name
-    first = folder / output_name(name, model, voice, kind)
-    out = _free(folder, name, model, voice, kind) if numbered and not overwrite else first
+
+    def named(number: int) -> str:
+        return output_name(name, model, voice, kind, number)
+
+    out = free(folder, named) if numbered and not overwrite else folder / named(1)
     files = [source] if isinstance(source, Path) else []
     text = read_text(source) if isinstance(source, Path) else source
     prepared = prepare(text, pronunciations or {})
@@ -183,7 +186,7 @@ def write_speech(
         work = Path(temporary)
         with finished_file(out, overwrite=overwrite) as part:
             whole = part if kind == "wav" else work / "speech.wav"
-            _write(whole, rate, sounds)
+            write_wav(whole, rate, sounds)
             if kind == "m4a":
                 stage("Writing", 0.9)
                 args = ["-i", str(whole), "-c:a", "aac", "-b:a", "128k", str(part)]
@@ -219,9 +222,9 @@ def _sounds(engine: Engine, said: list[str], stage: Stage) -> Iterator[Sound]:
             yield np.zeros(int(_PAUSE * engine.rate), np.float32)
 
 
-def _write(file: Path, rate: int, sounds: Iterator[Sound]) -> None:
+def write_wav(file: Path | BinaryIO, rate: int, sounds: Iterator[Sound]) -> None:
     """Write each piece as it comes, so that a long speech does not fill the memory."""
-    with wave.open(str(file), "wb") as target:
+    with wave.open(str(file) if isinstance(file, Path) else file, "wb") as target:
         target.setnchannels(1)
         target.setsampwidth(2)
         target.setframerate(rate)

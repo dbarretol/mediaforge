@@ -591,7 +591,8 @@ def dialogue_command(
 ) -> None:
     """Read a conversation in Spanish with two voices: <name>_dialogue_<model>.wav.
 
-    Each turn begins with 1: for the man or 2: for the woman, or with a name, such as “Ana: Hola.”
+    Above each turn goes who speaks: === 1 === for the man, === 2 === for the woman, or a name,
+    such as === Ana ===. “Ana: Hola.” also works.
     For more than 2 minutes it asks first. All the work is done on this computer."""
     ways = _ways(say)
 
