@@ -93,7 +93,7 @@ async function separate(songs: string[], existing: { overwrite?: boolean; keep?:
 }
 
 const when = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-const WHAT = { voice: 'Voice and music', instruments: 'Instruments' };
+const WHAT = { voice: 'Voice and music', instruments: 'Each instrument' };
 function describe({ parts, kind, number, modified }: Stems) {
   const version = number > 1 ? ` (${number})` : '';
   return `${WHAT[parts]}, ${kind.toUpperCase()}${version}, ${when.format(modified * 1000)}`;
@@ -104,7 +104,8 @@ $effect(() => {
     label: several(
       download
         ? 'Download and separate'
-        : files.length === 1 && app.foundStems.some((one) => one.parts === options.parts)
+        : files.length === 1 &&
+            app.foundStems.some((one) => options.parts === 'voice' || one.parts === 'instruments')
           ? 'Separate again'
           : 'Separate',
       files.length,
@@ -122,8 +123,8 @@ $effect(() => {
     <p class="hint">Listen to it here, without doing it again.</p>
     {#if app.foundStems.length > 1}
       <label class="field"><span>Result</span>
-        <select value={app.stems.files.at(-1)} onchange={(e) => (app.chosenStems = e.currentTarget.value)}>
-          {#each app.foundStems as one (one.files.at(-1))}<option value={one.files.at(-1)}>{describe(one)}</option>{/each}
+        <select value={app.stems.files[0]} onchange={(e) => (app.chosenStems = e.currentTarget.value)}>
+          {#each app.foundStems as one (one.files[0])}<option value={one.files[0]}>{describe(one)}</option>{/each}
         </select>
       </label>
     {:else}<p>{describe(app.stems)}</p>{/if}
@@ -137,9 +138,9 @@ $effect(() => {
   <fieldset>
     <legend>What you get</legend>
     <label class="check"><input type="radio" value="voice" bind:group={options.parts} />
-      <span>Voice and music<span class="hint">Two files: the voice, and all the instruments together.</span></span></label>
+      <span>Voice and music only<span class="hint">Two files: the voice, and all the instruments together.</span></span></label>
     <label class="check"><input type="radio" value="instruments" bind:group={options.parts} />
-      <span>Each instrument<span class="hint">Six files: voice, drums, bass, guitar, piano, and other, which has winds, strings and the rest. The piano is the least reliable. In WAV, 4 minutes take about 250 MB.</span></span></label>
+      <span>Voice, music and each instrument<span class="hint">Seven files: those two, and drums, bass, guitar, piano, and other, which has winds, strings and the rest. The piano is the least reliable. In WAV, 4 minutes take about 290 MB.</span></span></label>
   </fieldset>
   <p class="hint">Each file is as long as the song. A little of one can be heard in another.</p>
   <fieldset>
@@ -183,7 +184,7 @@ $effect(() => {
       {#if options.outputDir}<button type="button" class="quiet" onclick={() => (options.outputDir = null)}>Beside each file</button>{/if}
     </div>
     <p class="path">{options.outputDir ?? 'Beside each file.'}</p>
-    <p class="hint">They are called <em>name</em>_vocals.{options.format}, <em>name</em>_{options.parts === 'voice' ? 'instrumental' : 'drums'}.{options.format}{options.parts === 'voice' ? '.' : '…'}</p>
+    <p class="hint">They are called <em>name</em>_vocals.{options.format}, <em>name</em>_instrumental.{options.format}{options.parts === 'voice' ? '.' : '…'}</p>
   </details>
 </section>
 

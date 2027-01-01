@@ -387,11 +387,11 @@ class AppState {
 
   /** What there is beside the song or in the folder chosen, the last one first. */
   foundStems = $state.raw<Stems[]>([]);
-  /** The ones on the screen, by their last file. Empty for the last ones made. */
+  /** The ones on the screen, by their voice. Empty for the last ones made. */
   chosenStems = $state('');
   stems = $derived(
     this.tool === 'stems' && this.video
-      ? (this.foundStems.find((one) => one.files.at(-1) === this.chosenStems) ?? this.foundStems[0])
+      ? (this.foundStems.find((one) => one.files[0] === this.chosenStems) ?? this.foundStems[0])
       : undefined,
   );
 
@@ -415,7 +415,7 @@ class AppState {
     const folder = folderOf(job.outputs[0]);
     this.options.stems.outputDir = folder === folderOf(job.source) ? null : folder;
     await this.findStems();
-    this.chosenStems = job.outputs.at(-1) ?? '';
+    this.chosenStems = job.outputs[0];
   }
 
   async run(tool: Tool | 'speak' | 'dialogue' | 'lookup', body: object): Promise<void> {

@@ -46,7 +46,7 @@ const track = $derived(app.tool === 'mux' ? app.audio?.sounds[0] : undefined);
 let part = $state(0);
 let waves = $state.raw<Waves | null>(null);
 /** Changes too if the same files are made again. */
-const stemsKey = $derived(app.stems && `${app.stems.files.at(-1)} ${app.stems.modified}`);
+const stemsKey = $derived(app.stems && `${app.stems.files[0]} ${app.stems.modified}`);
 $effect(() => {
   const key = stemsKey;
   const song = app.video?.path;

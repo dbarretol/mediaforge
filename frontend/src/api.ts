@@ -55,12 +55,12 @@ export type SpeechModel = 'parakeet' | 'cohere';
 /** What tells the subject of a picture from its background. */
 export type CutoutModel = 'birefnet' | 'rmbg';
 
-/** What to get from a song: the voice and all the rest, or each instrument. */
+/** What to get from a song: the voice and all the rest, or also each instrument. */
 export type Parts = 'voice' | 'instruments';
 
 /** The parts of a song, made before. */
 export interface Stems {
-  /** The voice is the first. The last one is never shared with another result. */
+  /** The voice is the first, and no other result has it. */
   files: string[];
   parts: Parts;
   kind: 'wav' | 'flac' | 'm4a';
