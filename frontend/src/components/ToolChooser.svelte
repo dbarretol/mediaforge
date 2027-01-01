@@ -3,7 +3,7 @@
 import { onMount } from 'svelte';
 import type { Tool } from '../api';
 import { app } from '../state/app.svelte';
-import { GROUPS } from '../state/tools';
+import { GROUPS, toolsFor } from '../state/tools';
 import Icon from './Icon.svelte';
 import ToolPicture from './ToolPicture.svelte';
 
@@ -14,6 +14,14 @@ onMount(async () => {
   transcribed = Boolean(await app.findTranscript().catch(() => null));
 });
 
+const usable = $derived(toolsFor(app.video));
+const groups = $derived(
+  GROUPS.map(({ title, tools }) => ({
+    title,
+    tools: tools.filter((tool) => usable.includes(tool)),
+  })).filter(({ tools }) => tools.length),
+);
+
 const some = (count: number, thing: string) => `${count} ${thing}${count > 1 ? 's' : ''}`;
 
 /** What was left half done, or what to know before going in. */
@@ -22,13 +30,14 @@ function note(tool: Tool): string {
   if (tool === 'mux' && audio) return 'Audio chosen';
   if (tool === 'split' && cuts.length) return `${some(cuts.length, 'cut')} marked`;
   if (tool === 'snapshots' && moments.length) return `${some(moments.length, 'moment')} marked`;
-  if (tool === 'transcribe' && !app.video?.sounds.length) return 'No audio in this video';
+  if ((tool === 'transcribe' || tool === 'stems') && !app.video?.sounds.length)
+    return 'No audio in this video';
   return '';
 }
 </script>
 
 <main>
-  <h1>What do you want to do with this video?</h1>
+  <h1>What do you want to do with this {app.video?.picture ? 'video' : 'recording'}?</h1>
   {#if transcribed}
     <div class="ready">
       <Icon name="check" />
@@ -36,7 +45,7 @@ function note(tool: Tool): string {
       <button type="button" onclick={() => app.attempt(() => app.openReview())}>Read or correct it</button>
     </div>
   {/if}
-  {#each GROUPS as group (group.title)}
+  {#each groups as group (group.title)}
     <section>
       <h2>{group.title}</h2>
       <ul>

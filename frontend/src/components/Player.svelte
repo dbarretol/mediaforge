@@ -168,7 +168,7 @@ function goTo(e: Event & { currentTarget: HTMLInputElement }) {
       onerror={() => { if (source === 'file') source = 'broken'; }}
     ></video>
     {#if source === 'broken' && !media.picture}
-      <div class="broken"><p><strong>The browser cannot play this recording</strong> ({first?.codec}). It can still be transcribed.</p></div>
+      <div class="broken"><p><strong>The browser cannot play this recording</strong> ({first?.codec}). It can still be transcribed or separated.</p></div>
     {:else if source === 'broken'}
       <div class="broken">
         <p><strong>The browser cannot show this video</strong> ({media.picture?.codec}).</p>
