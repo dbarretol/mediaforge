@@ -14,9 +14,10 @@ works.
   says how long a text takes while you write it, and lets you compare the voices. For more than 2 minutes, it asks
   first. It is
   installed apart: see [Get started](README.md#to-read-texts-aloud).
-- **`dialogue` reads a conversation** with both voices, a man and a woman, from the command line. Begin
-  each turn of the script with `1:` or `2:`, or with
-  [a name](docs/commands.md#dialogue-a-conversation-with-two-voices).
+- **`dialogue` reads a conversation** with both voices, a man and a woman, in the browser and from the
+  command line. On the page you say who has each turn, move them, and hear one by itself. Changing a turn makes only that one again. The script
+  says [who speaks](docs/commands.md#dialogue-a-conversation-with-two-voices) above each turn, such as
+  `=== Ana ===`.
 - **`cutout` removes the background of pictures**, in the browser and from the command line, and
   writes a transparent PNG or, much smaller, a WebP. The page compares it with the original, and
   downloads and deletes its models.
