@@ -28,6 +28,23 @@ USUAL = {
     "smartphone": "smártfon",
 }
 
+# Names of Mexico and around it, where the x is not said as in “taxi”. México is said well.
+USUAL |= {
+    "Oaxaca": "Huajaca",
+    "Texas": "Tejas",
+    "Xalapa": "Jalapa",
+    "Taxco": "Tasco",
+    "Xcaret": "Ishcaret",
+    "Uxmal": "Ushmal",
+    "Ximena": "Jimena",
+    "Ximénez": "Jiménez",
+    "Xavier": "Javier",
+    "mexiquense": "mejiquense",
+    "mexiquenses": "mejiquenses",
+}
+for _written, _said in (("oaxaqueñ", "huajaqueñ"), ("xalapeñ", "jalapeñ"), ("texan", "tejan")):
+    USUAL |= {_written + end: _said + end for end in ("o", "a", "os", "as")}
+
 _MARKDOWN = frozenset({".md", ".markdown"})
 _END = re.compile(r"[.!?…:;,][\"'”»)\]]*$")
 

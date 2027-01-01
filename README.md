@@ -144,8 +144,8 @@ of the [two models](docs/commands.md#cutout-remove-the-background-of-pictures) a
 with a button to download or delete each one.
 
 **Speak:** open a text, or press **Write or paste a text**. The page says how long it will take while
-you write, and then you listen to it there. If the voice does not convince you, try the other one and
-compare them. The words that it says wrong can be corrected, for that text and for the next ones.
+you write, and then you listen to it there. It can be the voice of a man or of a woman. If it does not convince
+you, try the other model and compare them. The words that it says wrong can be corrected, for that text and for the next ones.
 
 ![The Speak tool: a text, how long it takes, and the same text read by two voices](docs/images/speak.png)
 

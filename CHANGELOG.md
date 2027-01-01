@@ -6,12 +6,12 @@ works.
 
 ## Unreleased
 
-- **`speak` reads a text aloud**, in Spanish and with the voice of a man,
+- **`speak` reads a text aloud**, in Spanish and with the voice of a man or of a woman,
   in the browser and from the command line. It has
-  [two voices](docs/commands.md#speak-read-a-text-aloud): Piper, the
+  [two models](docs/commands.md#speak-read-a-text-aloud): Piper, the
   usual one, which takes about 3 seconds for each minute of sound, and Kokoro, slower and more
   natural. Figures, dates and prices are said in words, and you can teach it how to say a name. The page
-  says how long a text takes while you write it, and lets you compare both voices. For more than 2 minutes, it asks
+  says how long a text takes while you write it, and lets you compare the voices. For more than 2 minutes, it asks
   first. It is
   installed apart: see [Get started](README.md#to-read-texts-aloud).
 - **`cutout` removes the background of pictures**, in the browser and from the command line, and

@@ -259,7 +259,7 @@ uv run mediaforge models download               # now, instead of at the first t
 uv run mediaforge models download --speakers    # with the ones that tell speakers apart
 uv run mediaforge models download --model cohere
 uv run mediaforge models download --model birefnet   # or rmbg, for cutout
-uv run mediaforge models download --model kokoro     # or piper, for speak
+uv run mediaforge models download --model kokoro     # or piper, for speak. Also --voice woman
 uv run mediaforge models remove --model cohere  # deletes only that one, after asking
 uv run mediaforge models remove                 # deletes them all, after asking
 ```
@@ -346,12 +346,13 @@ OpenVINO changes. What is prepared for the card takes 290 MB more, beside the mo
 
 ## speak: read a text aloud
 
-In Spanish, with the voice of a man and a Latin American pronunciation. It is
+In Spanish, with the voice of a man or of a woman and a Latin American pronunciation. It is
 [installed apart](../README.md#to-read-texts-aloud).
 
 ```bash
 uv run mediaforge speak notes.txt                       # writes notes_speech_piper.wav
 uv run mediaforge speak notes.md --model kokoro         # slower, more natural
+uv run mediaforge speak notes.txt --voice woman         # writes notes_speech_piper_woman.wav
 uv run mediaforge speak C:\Texts -o C:\Audio             # every .txt and .md in the folder
 uv run mediaforge speak --text "Hola a todos."          # writes speech_piper.wav
 uv run mediaforge speak notes.txt --say "OTI=oficina de tecnología" --overwrite
@@ -360,7 +361,8 @@ uv run mediaforge speak notes.txt --say "OTI=oficina de tecnología" --overwrite
 | Option | What it does |
 |---|---|
 | `--text TEXT` | Read this instead of a file. The result goes to the current folder, or to that of `-o` |
-| `--model piper\|kokoro` | Which voice. See below |
+| `--model piper\|kokoro` | Which model. See below |
+| `--voice man\|woman` | Whose voice, with both models. By default, `man` |
 | `--say WORD=SOUND` | How to say a word. It can be repeated |
 | `--format wav\|m4a` | `m4a` takes several times less space. By default, `wav` |
 | `--listen` | Transcribe the result, to find words that are missing. Slower, and it downloads the usual model of `transcribe` (660 MB) |
@@ -376,10 +378,10 @@ a half:
 |---|---|---|
 | Work for each minute of sound | 3 seconds | 30 seconds |
 | Most memory | 380 MB | 920 MB |
-| Download | 63 MB | 326 MB |
-| How it sounds | Clear, with a very light accent of Spain | Clear, more neutral and natural |
-| Model | [`es_ES-davefx-medium`](https://huggingface.co/rhasspy/piper-voices), of Piper | [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M), voice `em_alex` |
-| License | MIT, from recordings in CC0 | Apache 2.0 |
+| Download | 63 MB for the man, 77 MB for the woman | 327 MB, with both |
+| How it sounds | Clear, with a light accent of Spain | Clear, more neutral and natural |
+| Model | `es_ES-davefx-medium` and `es_ES-sharvard-medium`, of [Piper](https://huggingface.co/rhasspy/piper-voices) | [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M), voices `em_alex` and `if_sara` |
+| License | MIT. The man is from recordings in CC0, and the woman from the [Sharvard Corpus](https://datashare.ed.ac.uk/handle/10283/574), in CC BY 3.0 | Apache 2.0 |
 
 Start with Piper, and try Kokoro if it does not convince you. The results have different names, so
 both stay.
@@ -402,7 +404,8 @@ both stay.
   Wi-Fi = uaifai
   ```
 
-  Some usual ones, such as “software” and “marketing”, are already there.
+  Some usual ones, such as “software”, “marketing” and “Oaxaca”, are already there.
+- **`--listen`** can say that a part was not heard when it was, if the text repeats whole paragraphs.
 
 ### On the page
 

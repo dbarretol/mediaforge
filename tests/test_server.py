@@ -556,7 +556,7 @@ def test_a_text_is_read_aloud_and_heard_on_the_page(client: TestClient, voice: P
     assert job["state"] == "done", job["error"]
     names = [Path(one["outputs"][0]).name for one in (first, job)]
     assert names == ["speech_piper.wav", "speech_piper_2.wav"]
-    assert (job["title"], job["voice"], job["source"]) == ("Text", "piper", None)
+    assert (job["title"], job["speech"]["model"], job["source"]) == ("Text", "piper", None)
     assert "secreto" not in str(job)
     heard = client.get(f"/api/jobs/{job['id']}/speech", headers={"Range": "bytes=0-3"})
     assert (heard.status_code, heard.content) == (206, b"RIFF")
@@ -573,8 +573,10 @@ def test_a_text_file_is_opened_and_never_changed(
     assert opened["name"] == "notes.md" and opened["text"] == "Hola\n\nEs importante."
     assert str(file) in client.get("/api/recent").json()
     body = {"text": "Otra cosa.", "file": str(file), "format": "m4a", "model": "kokoro"}
+    body["voice"] = "woman"
     job = finish(client, client.post("/api/speak", json=body).json()["id"])
-    assert job["outputs"] == [str(tmp_path / "notes_speech_kokoro.m4a")], job["error"]
+    assert job["outputs"] == [str(tmp_path / "notes_speech_kokoro_woman.m4a")], job["error"]
+    assert job["speech"] == {"model": "kokoro", "voice": "woman"}
     assert file.read_text(encoding="utf-8").startswith("# Hola") and not voice.exists()
     for path in ("notes.md", str(tmp_path / "none.txt")):
         assert client.post("/api/text/open", json={"path": path}).status_code == 400
@@ -626,10 +628,14 @@ def test_a_voice_is_removed_by_itself(
 ) -> None:
     monkeypatch.setenv("MEDIAFORGE_MODELS", str(tmp_path))
     small = downloads.Model("piper", "", (downloads.ModelFile("a.onnx", 3, ""),))
-    monkeypatch.setitem(voice_models.FOR_SPEECH, "piper", small)
+    other = downloads.Model("other", "", small.files)
+    monkeypatch.setitem(voice_models.FOR_SPEECH, "piper", {"man": small, "woman": other})
     (tmp_path / "piper").mkdir()
     (tmp_path / "piper" / "a.onnx").write_bytes(b"abc")
-    assert client.get("/api/defaults").json()["voices"]["piper"] == {"to_download": 0, "size": 3}
+    assert client.get("/api/defaults").json()["voices"]["piper"] == {
+        "man": {"to_download": 0, "size": 3},
+        "woman": {"to_download": 3, "size": 0},
+    }
     gone = client.post("/api/models/remove", json={"model": "piper"})
     assert gone.json() == {"size": 3, "freed": 3} and not (tmp_path / "piper").exists()
 

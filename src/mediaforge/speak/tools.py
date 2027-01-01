@@ -31,8 +31,9 @@ def check_installed() -> None:
 class VoiceTools:
     """Shared by all the texts of one request, so that the model is loaded only once."""
 
-    def __init__(self, choice: models.Choice = "piper") -> None:
+    def __init__(self, choice: models.Choice = "piper", voice: models.Voice = "man") -> None:
         self.choice: models.Choice = choice
+        self.voice: models.Voice = voice
         self._engine: Engine | None = None
 
     def load(self, report: Stage, cancel: Event | None = None) -> Engine:
@@ -45,7 +46,9 @@ class VoiceTools:
         return sum(file.size for _, file in self._missing())
 
     def _missing(self) -> list[tuple[downloads.Model, downloads.ModelFile]]:
-        return downloads.missing((models.FOR_SPEECH[self.choice],), downloads.models_folder())
+        return downloads.missing(
+            (models.FOR_SPEECH[self.choice][self.voice],), downloads.models_folder()
+        )
 
     def download(self, report: Stage, cancel: Event | None = None) -> None:
         """Fetch what is not here yet."""
@@ -67,7 +70,7 @@ class VoiceTools:
         if self.choice == "kokoro":
             from mediaforge.speak.kokoro import Kokoro
 
-            return Kokoro(root)
+            return Kokoro(root, self.voice)
         from mediaforge.speak.piper import Piper
 
-        return Piper(root)
+        return Piper(root, self.voice)
