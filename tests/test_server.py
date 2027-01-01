@@ -28,6 +28,10 @@ from mediaforge.server.jobs import Jobs, Report
 from mediaforge.server.preview import RATE
 from mediaforge.server.recent import Recent
 from mediaforge.server.run import ClosedConnections
+from mediaforge.speak import models as voice_models
+from mediaforge.speak import run as speaking
+from mediaforge.speak.text import pronunciations_file
+from mediaforge.speak.tools import VoiceTools
 from mediaforge.split.cuts import CutList, read_cuts, write_cuts
 from mediaforge.transcribe import models
 from mediaforge.transcribe.run import Tools
@@ -523,6 +527,115 @@ def test_a_cutout_model_is_downloaded_and_removed_by_itself(
     after = client.get("/api/defaults").json()
     assert (after["cutout_models"]["rmbg"]["size"], after["models_size"]) == (0, 5)
     assert after["cutout_models"]["birefnet"]["size"] == 5
+
+
+class PretendVoice:
+    """A tone for each letter that is not a space."""
+
+    rate = 8000
+
+    def say(self, paragraph: str) -> Iterator[tuple[Sound, float]]:
+        time = np.arange(len(paragraph.split()) * self.rate // 3) / self.rate
+        yield (0.5 * np.sin(time * 2764)).astype(np.float32), 1.0
+
+
+@pytest.fixture
+def voice(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setattr(VoiceTools, "load", lambda *_: PretendVoice())
+    monkeypatch.setattr("mediaforge.server.app.speech_folder", lambda: tmp_path / "speech")
+    return tmp_path / "speech"
+
+
+def test_a_text_is_read_aloud_and_heard_on_the_page(client: TestClient, voice: Path) -> None:
+    body = {"text": "Son 3 palabras.\n\nY un secreto."}
+    plan = client.post("/api/speak/plan", json=body).json()
+    assert plan["said"] == ["Son tres palabras.", "Y un secreto."] and plan["words"] == 6
+    assert plan["seconds"] > 1 and not plan["long"]
+    both = [client.post("/api/speak", json=body).json()["id"] for _ in range(2)]
+    first, job = (finish(client, one) for one in both)  # the second does not replace the first
+    assert job["state"] == "done", job["error"]
+    names = [Path(one["outputs"][0]).name for one in (first, job)]
+    assert names == ["speech_piper.wav", "speech_piper_2.wav"]
+    assert (job["title"], job["voice"], job["source"]) == ("Text", "piper", None)
+    assert "secreto" not in str(job)
+    heard = client.get(f"/api/jobs/{job['id']}/speech", headers={"Range": "bytes=0-3"})
+    assert (heard.status_code, heard.content) == (206, b"RIFF")
+    job = finish(client, client.post("/api/speak", json={**body, "overwrite": True}).json()["id"])
+    assert Path(job["outputs"][0]).name == names[0] and len(list(voice.iterdir())) == 2
+
+
+def test_a_text_file_is_opened_and_never_changed(
+    client: TestClient, voice: Path, tmp_path: Path
+) -> None:
+    file = tmp_path / "notes.md"
+    file.write_text("# Hola\n\nEs **importante**.", encoding="utf-8")
+    opened = client.post("/api/text/open", json={"path": f'"{file}"'}).json()
+    assert opened["name"] == "notes.md" and opened["text"] == "Hola\n\nEs importante."
+    assert str(file) in client.get("/api/recent").json()
+    body = {"text": "Otra cosa.", "file": str(file), "format": "m4a", "model": "kokoro"}
+    job = finish(client, client.post("/api/speak", json=body).json()["id"])
+    assert job["outputs"] == [str(tmp_path / "notes_speech_kokoro.m4a")], job["error"]
+    assert file.read_text(encoding="utf-8").startswith("# Hola") and not voice.exists()
+    for path in ("notes.md", str(tmp_path / "none.txt")):
+        assert client.post("/api/text/open", json={"path": path}).status_code == 400
+
+
+def test_what_cannot_be_read_aloud_is_refused_at_once(
+    client: TestClient, voice: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert client.post("/api/speak/plan", json={"text": " "}).json()["seconds"] == 0
+    refused = client.post("/api/speak", json={"text": " "})
+    assert refused.status_code == 400 and "empty" in refused.json()["detail"]
+    monkeypatch.setattr("mediaforge.speak.tools.find_spec", lambda _: None)
+    refused = client.post("/api/speak", json={"text": "Hola."})
+    assert refused.status_code == 400 and "not installed" in refused.json()["detail"]
+    assert client.get("/api/defaults").json()["can_speak"] is False
+    assert client.get("/api/jobs").json() == [] and not voice.exists()
+
+
+def test_a_long_text_is_said_to_be_long_and_can_be_read(client: TestClient, voice: Path) -> None:
+    body = {"text": "palabra " * 500}
+    plan = client.post("/api/speak/plan", json=body).json()
+    assert plan["long"] and plan["work"]["piper"] < plan["work"]["kokoro"]
+    assert finish(client, client.post("/api/speak", json=body).json()["id"])["state"] == "done"
+
+
+def test_the_speech_is_listened_to_if_asked(
+    client: TestClient, voice: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("mediaforge.server.app.hear", lambda *_: "hola")
+    body = {"text": "Hola, aquí faltan bastantes palabras.", "listen": True}
+    job = finish(client, client.post("/api/speak", json=body).json()["id"])
+    assert any("not heard" in warning for warning in job["warnings"])
+    assert any("faltan bastantes palabras" in note for note in job["notes"])
+
+
+def test_the_pronunciations_are_changed_from_the_page(client: TestClient, voice: Path) -> None:
+    assert client.get("/api/pronunciations").json() == {"text": ""}
+    text = "# Mine\nOTI = oficina de tecnología\n"
+    assert client.post("/api/pronunciations", json={"text": text}).status_code == 200
+    plan = client.post("/api/speak/plan", json={"text": "La OTI"}).json()
+    assert plan["said"] == ["La oficina de tecnología."]
+    wrong = client.post("/api/pronunciations", json={"text": text + "without equals"})
+    assert wrong.status_code == 400 and "Line 3" in wrong.json()["detail"]
+    assert pronunciations_file().read_text(encoding="utf-8") == text
+
+
+def test_a_voice_is_removed_by_itself(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MEDIAFORGE_MODELS", str(tmp_path))
+    small = downloads.Model("piper", "", (downloads.ModelFile("a.onnx", 3, ""),))
+    monkeypatch.setitem(voice_models.FOR_SPEECH, "piper", small)
+    (tmp_path / "piper").mkdir()
+    (tmp_path / "piper" / "a.onnx").write_bytes(b"abc")
+    assert client.get("/api/defaults").json()["voices"]["piper"] == {"to_download": 0, "size": 3}
+    gone = client.post("/api/models/remove", json={"model": "piper"})
+    assert gone.json() == {"size": 3, "freed": 3} and not (tmp_path / "piper").exists()
+
+
+def test_the_usual_folder_for_speech_is_in_the_user_folder() -> None:
+    assert Path.home() in speaking.speech_folder().parents
 
 
 def test_closed_connection_is_a_short_note(

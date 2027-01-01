@@ -22,7 +22,7 @@ from mediaforge.speak.check import check_speech, not_heard
 from mediaforge.speak.engine import Sound
 from mediaforge.speak.kokoro import pack, trimmed
 from mediaforge.speak.numbers import say_numbers
-from mediaforge.speak.run import LONGEST, Spoken, speak
+from mediaforge.speak.run import ASK_OVER, Spoken, prepare, speak
 from mediaforge.speak.text import (
     paragraphs,
     pronunciations_file,
@@ -167,22 +167,34 @@ def test_an_empty_text_is_refused(tmp_path: Path, text: str) -> None:
         do(text, tmp_path)
 
 
-def test_a_text_that_is_too_long_is_refused_before_loading(tmp_path: Path) -> None:
-    def load() -> Pretend:
-        raise AssertionError("the voice was loaded")
-
-    with pytest.raises(MediaError, match="02:00"):
-        speak("palabra " * 400, tmp_path, load, model="piper")
+def test_a_long_text_is_known_and_read_whole(tmp_path: Path) -> None:
+    assert not prepare("palabra " * 300, {}).long and not prepare(" ", {}).long
+    long = prepare("palabra " * 500, {})
+    assert long.long and long.work("piper") < long.work("kokoro") < long.seconds
     # Figures count as what they are said in, not as what they take on the page.
-    with pytest.raises(MediaError, match="02:00"):
-        speak("1999 " * 100, tmp_path, load, model="piper")
-    assert list(tmp_path.iterdir()) == []
+    assert prepare("1999 " * 100, {}).long
+    done = do("palabra " * 500, tmp_path)
+    assert probe(done.file).duration > ASK_OVER and not done.checked.warnings
 
 
-def test_one_slower_than_expected_is_not_cut(tmp_path: Path) -> None:
-    done = do("palabra " * 300, tmp_path, Pretend(seconds=0.45))
-    assert probe(done.file).duration > LONGEST
-    assert any("Nothing was cut" in note for note in done.notes)
+def test_long_texts_are_asked_about_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(VoiceTools, "load", lambda *_: Pretend(seconds=0.3))
+    for name in ("a", "b"):
+        (tmp_path / f"{name}.txt").write_text("palabra " * 500, encoding="utf-8")
+    (tmp_path / "short.txt").write_text(TEXT, encoding="utf-8")
+
+    def run(*options: str, answer: str = ""):
+        return CliRunner().invoke(cli.app, ["speak", str(tmp_path), *options], input=answer)
+
+    asked = run(answer="n\n")
+    assert asked.exit_code == 0 and asked.output.count("Go on?") == 1
+    assert "a.txt is long" in asked.output and "short.txt" not in asked.output
+    assert not list(tmp_path.glob("*.wav"))
+    assert run().exit_code == 1  # nobody to answer
+    assert not list(tmp_path.glob("*.wav"))
+    done = run("--yes")
+    assert done.exit_code == 0 and "Go on?" not in done.output, done.output
+    assert len(list(tmp_path.glob("*.wav"))) == 3
 
 
 def test_stopping_leaves_nothing(tmp_path: Path) -> None:
