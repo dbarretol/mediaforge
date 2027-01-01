@@ -1,5 +1,5 @@
 <script lang="ts">
-import { api, baseName, cutoutUrl, type Job, pictureUrl, summaryUrl } from '../api';
+import { api, baseName, cutoutUrl, type Job, pictureUrl, speechUrl, summaryUrl } from '../api';
 import { app } from '../state/app.svelte';
 import { fileSize } from '../state/time';
 import Icon from './Icon.svelte';
@@ -13,6 +13,7 @@ const NAMES = {
   transcribe: 'Transcript',
   archive: 'Archive',
   cutout: 'Cutout',
+  speak: 'Speech',
   lookup: 'Look up',
   models: 'Download',
   preview: '',
@@ -70,6 +71,7 @@ async function forget() {
             {#if job.tool === 'cutout'}
               <a href={cutoutUrl(job.id)} target="_blank"><img class="checkers" src={cutoutUrl(job.id)} alt="{job.title} without its background" loading="lazy" /></a>
             {/if}
+            {#if job.tool === 'speak' && !app.script}<audio controls preload="metadata" src={speechUrl(job.id)} aria-label={app.jobName(job)}></audio>{/if}
             <span class="row">
               {#if job.outputs.length}<button type="button" class="link" onclick={() => app.attempt(async () => { await api.reveal(job.outputs[0]); })}>Show in folder</button>{/if}
               {#if job.outputs.length && (job.tool === 'archive' || job.tool === 'lookup')}<a href={summaryUrl(job.id)} target="_blank">Watch the summary</a>{/if}
@@ -108,6 +110,7 @@ async function forget() {
   .row { width: 100%; }
   progress { flex: 1; min-width: 0; accent-color: var(--accent); }
   img { display: block; max-width: 100%; border-radius: var(--radius); }
+  audio { width: 100%; height: 2.25rem; }
   .checkers { max-height: 14rem; }
   .row { column-gap: var(--space-3); }
   a { color: var(--accent); font-weight: 600; }
