@@ -486,7 +486,7 @@ def stems_command(
 ) -> None:
     """Separate the voice of a song from its music: <name>_vocals.wav and <name>_instrumental.wav.
 
-    With --parts instruments: vocals, drums, bass, guitar, piano and other, which has the rest. The
+    With --parts instruments, also drums, bass, guitar, piano and other, which has the rest. The
     piano is the least reliable.
 
     All the work is done on this computer. The first time, the model is downloaded. A little of

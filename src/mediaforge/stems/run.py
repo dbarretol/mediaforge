@@ -27,13 +27,14 @@ Format = Literal["wav", "flac", "m4a"]
 """WAV and FLAC lose nothing of the result, and FLAC takes less. M4A takes several times less."""
 
 Parts = Literal["voice", "instruments"]
-"""The voice and all the rest, or each instrument apart."""
+"""The voice and all the rest, or also each instrument apart."""
 
 NAMES: dict[Parts, tuple[str, ...]] = {
     "voice": tuple(ending.removeprefix("_") for ending in STEM_ENDINGS),
     "instruments": tuple(ending.removeprefix("_") for ending in INSTRUMENT_ENDINGS),
 }
-"""In the order of the results. All of them start with the voice."""
+"""In the order of the results. All of them start with the voice and the music, which is the sum of
+the instruments: whoever adds the files must leave it, or them, out."""
 _CODECS: dict[Format, tuple[str, ...]] = {
     "wav": ("-c:a", "pcm_s16le"),
     "flac": ("-c:a", "flac", "-sample_fmt", "s16"),
@@ -89,11 +90,18 @@ def find_results(path: Path, folder: Path) -> list[Found]:
         if name is None or kind is None:
             continue
         number = int(name[1] or 1)
-        for parts in NAMES:
-            files = outputs(path, folder, kind, number, parts)
-            if all(one.is_file() for one in files):
-                # Both can share the voice, but not the last one.
-                found.append(Found(files, parts, kind, number, files[-1].stat().st_mtime))
+        every = outputs(path, folder, kind, number, "instruments")
+        files = [one for one in every if one.is_file()]
+        # The first versions made the instruments without the music.
+        if set(every[2:]) <= set(files):
+            parts = "instruments"
+        elif every[1] in files:
+            parts, files = "voice", every[:2]
+        else:
+            continue
+        # Any of them can be newer, as both ways write the voice and the music.
+        modified = max(one.stat().st_mtime for one in files)
+        found.append(Found(files, parts, kind, number, modified))
     return sorted(found, key=lambda one: (one.modified, one.number), reverse=True)
 
 
@@ -165,9 +173,10 @@ def separate(
             stage("Writing", 1)
     if on_stage is not None:
         on_stage("Checking", 0)
-    # Few songs have every instrument.
-    some = parts == "instruments"
-    checked = try_to_check(lambda: check_stems(media, stream, outs, cancel, may_lack=some))
+    voice, music, *instruments = outs
+    checked = try_to_check(
+        lambda: check_stems(media, stream, [voice, music], cancel, instruments=instruments)
+    )
     return Separated(outs, notes, checked)
 
 
