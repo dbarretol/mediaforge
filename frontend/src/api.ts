@@ -55,9 +55,14 @@ export type SpeechModel = 'parakeet' | 'cohere';
 /** What tells the subject of a picture from its background. */
 export type CutoutModel = 'birefnet' | 'rmbg';
 
-/** The voice and the music of a song, made before. */
+/** What to get from a song: the voice and all the rest, or also each instrument. */
+export type Parts = 'voice' | 'instruments';
+
+/** The parts of a song, made before. */
 export interface Stems {
+  /** The voice is the first, and no other result has it. */
   files: string[];
+  parts: Parts;
   kind: 'wav' | 'flac' | 'm4a';
   /** Later ones are numbered from 2. */
   number: number;
@@ -65,7 +70,7 @@ export interface Stems {
   modified: number;
 }
 
-/** The song, its voice and its music: the loudest of each part of its time, from 0 to 1. */
+/** The song and its parts: the loudest of each part of its time, from 0 to 1. */
 export interface Waves {
   /** The track of the song that was separated. */
   stream: number;
@@ -230,9 +235,10 @@ export const api = {
   /** A smaller copy of a speech saved as WAV. */
   asM4a: (id: number) => call<Job>('POST', `jobs/${id}/m4a`),
   /** What was separated before, the last one first, and the number that the next one would get. */
-  foundStems: (songs: string[], format: Stems['kind'], output_dir: string | null) =>
+  foundStems: (songs: string[], parts: Parts, format: Stems['kind'], output_dir: string | null) =>
     call<{ song: string; number: number; results: Stems[] }[]>('POST', 'stems/found', {
       songs,
+      parts,
       format,
       output_dir,
     }),
@@ -253,8 +259,6 @@ export const previewUrl = (path: string) => `/api/preview?path=${encodeURICompon
 export const stillUrl = (path: string) => `/api/still?path=${encodeURIComponent(path)}`;
 export const cutoutUrl = (job: number) => `/api/jobs/${job}/cutout`;
 export const speechUrl = (job: number) => `/api/jobs/${job}/speech`;
-/** One of the parts of a song: the voice is the first. */
-export const stemUrl = (job: number, part: number) => `/api/jobs/${job}/stem/${part}`;
 export const pictureUrl = (job: number) => `/api/jobs/${job}/picture`;
 export const summaryUrl = (job: number) => `/api/jobs/${job}/summary`;
 export const folderOf = (path: string) => path.replace(/[\\/][^\\/]*$/, '');

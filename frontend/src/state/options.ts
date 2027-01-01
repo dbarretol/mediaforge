@@ -1,6 +1,6 @@
 /** What is chosen in the tools that work on several files. It lasts while the video is open, so
  * that a look at another tool loses nothing. */
-import type { CutoutModel, SpeakModel, SpeechModel, Voice } from '../api';
+import type { CutoutModel, Parts, SpeakModel, SpeechModel, Voice } from '../api';
 import type { Outline } from './outline';
 
 export const freshOptions = () => ({
@@ -25,6 +25,7 @@ export const freshOptions = () => ({
   },
   stems: {
     more: [] as string[],
+    parts: 'voice' as Parts,
     format: 'wav' as 'wav' | 'flac' | 'm4a',
     track: 1,
     outputDir: null as string | null,

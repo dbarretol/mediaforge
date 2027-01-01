@@ -40,6 +40,19 @@ class Pretend:
         return np.stack([music * 0.25, voice, music * 0.75]) * np.float32(self.wrong)
 
 
+class PretendBand(Pretend):
+    """Each instrument has a share of the right side, except for the piano."""
+
+    parts = ("drums", "bass", "other", "vocals", "guitar", "piano")
+
+    def separate(self, piece: Sound) -> Sound:
+        music, voice, _ = super().separate(piece)
+        shares = (0.4, 0.8, 1.2, 0, 1.6, 0)
+        found = np.stack([music * np.float32(share) for share in shares])
+        found[3] = voice
+        return found
+
+
 def make_song(path: Path, *codec: str, left: float = 0.4, right: float = 0.3) -> Path:
     """A low note on the left, and a high one on the right."""
     source = f"aevalsrc={left}*sin(2*PI*220*t)|{right}*sin(2*PI*1500*t):s={RATE}:d={SECONDS}"
@@ -83,6 +96,46 @@ def test_the_voice_and_the_music_make_the_song(tmp_path: Path) -> None:
     assert sorted(path.name for path in tmp_path.iterdir()) == [
         *("song.wav", "song_instrumental.wav", "song_vocals.wav")
     ]
+
+
+def test_each_instrument_has_its_file(tmp_path: Path) -> None:
+    song = make_song(tmp_path / "song.wav")
+    done = separate(song, tmp_path, PretendBand, parts="instruments")
+    names = ["vocals", "instrumental", "drums", "bass", "guitar", "piano", "other"]
+    assert [file.stem for file in done.files] == [f"song_{name}" for name in names]
+    sounds = dict(zip(names, map(heard, done.files), strict=True))
+    voice, music = sounds.pop("vocals"), sounds.pop("instrumental")
+    np.testing.assert_allclose(voice + music, heard(song), atol=5e-4)
+    np.testing.assert_allclose(sum(sounds.values()), music, atol=5e-4)
+    loud = {name: float(np.abs(sound[:, 1]).max()) for name, sound in sounds.items()}
+    assert loud["guitar"] == pytest.approx(0.3 * 0.4, abs=0.01)
+    assert loud["bass"] == pytest.approx(0.3 * 0.2, abs=0.01)
+    # A song without piano is not a problem, but it is said.
+    assert not done.checked.warnings
+    assert "almost silent" in done.checked.text and "song_piano.wav" in done.checked.text
+    assert "all last" in done.checked.text and "together they make" in done.checked.text
+
+
+def test_both_ways_of_separating_are_one_result(tmp_path: Path) -> None:
+    song = make_song(tmp_path / "song.wav")
+    separate(song, tmp_path, PretendBand)
+    with pytest.raises(MediaError, match=r"song_vocals\.wav already exists"):
+        separate(song, tmp_path, PretendBand, parts="instruments")
+    separate(song, tmp_path, PretendBand, parts="instruments", overwrite=True)
+    [found] = find_results(song, tmp_path)
+    assert found.parts == "instruments" and len(found.files) == 7
+    # Without the music, as the first version left them.
+    found.files[1].unlink()
+    [older] = find_results(song, tmp_path)
+    assert older.parts == "instruments" and older.files == [found.files[0], *found.files[2:]]
+    # The voice and the music again, beside the instruments that were there.
+    separate(song, tmp_path, PretendBand, overwrite=True)
+    [again] = find_results(song, tmp_path)
+    assert again.files == found.files and again.modified >= found.modified
+    second = separate(song, tmp_path, PretendBand, parts="instruments", keep=True)
+    assert second.files == outputs(song, tmp_path, "wav", 2, "instruments")
+    assert find_results(song, tmp_path)[0].files == second.files
+    assert find_songs([tmp_path]) == [song]
 
 
 @pytest.mark.parametrize("samples_in", [1, 700, 1000, 1001, 1750, 2600])
@@ -145,6 +198,11 @@ def test_the_check_notices_other_sounds_and_lengths(tmp_path: Path) -> None:
     samples.ffmpeg("-f", "lavfi", "-i", f"anoisesrc=d={SECONDS}:r={RATE}", "-ac", "2", noise)
     assert "do not sound like" in check_stems(song, stream, [noise, other]).warnings[0]
     assert "short.wav lasts" in check_stems(song, stream, [short, other]).warnings[0]
+    # The music and the instruments are looked at apart: one cannot hide what is wrong in the other.
+    for music, one in ((other, noise), (noise, other)):
+        found = check_stems(song, stream, [song.path, music], instruments=[one])
+        assert any("do not sound like" in warning for warning in found.warnings)
+    assert not check_stems(song, stream, [song.path, other], instruments=[other]).warnings
 
 
 def test_a_result_that_is_not_a_sound_is_not_kept(tmp_path: Path) -> None:
@@ -192,6 +250,11 @@ def test_in_a_folder_the_parts_are_not_separated_again(tmp_path: Path) -> None:
         file.touch()
     assert find_songs([tmp_path]) == [files[0], files[3]]  # nobody knows where b comes from
     assert find_songs([files[1]]) == [files[1]]
+    # Without a voice with them, these are the names of other songs.
+    others = [tmp_path / name for name in ("b.mp3", "c.mp3", "c_piano.mp3")]
+    for file in others:
+        file.touch()
+    assert find_songs([tmp_path]) == [files[0], *others]
 
 
 def test_earlier_results_are_found_and_can_stay(tmp_path: Path) -> None:
@@ -224,6 +287,11 @@ def test_the_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert result.exit_code == 0, result.output
     assert "declare no license" in result.output
     assert "song_vocals.flac and song_instrumental.flac" in result.output.replace("\n", "")
+    monkeypatch.setattr(tools.StemTools, "load", lambda *_: PretendBand())
+    asked = ["stems", str(song), "--parts", "instruments"]
+    result = CliRunner().invoke(cli.app, asked)
+    assert result.exit_code == 0, result.output
+    assert "song_piano.wav and song_other.wav" in result.output.replace("\n", "")
     assert "demucs" in CliRunner().invoke(cli.app, ["models"]).output
 
 

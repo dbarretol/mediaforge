@@ -73,7 +73,7 @@ const rest = $derived(files.filter((file) => !asking?.taken.includes(file)));
 
 async function start() {
   await app.attempt(async () => {
-    const found = await api.foundStems(files, options.format, options.outputDir);
+    const found = await api.foundStems(files, options.parts, options.format, options.outputDir);
     const taken = found.filter((one) => one.number > 1);
     if (taken.length) asking = { taken: taken.map((one) => one.song), number: taken[0].number };
     else await separate(files);
@@ -84,6 +84,7 @@ async function separate(songs: string[], existing: { overwrite?: boolean; keep?:
   asking = null;
   await app.run('stems', {
     songs,
+    parts: options.parts,
     format: options.format,
     track: tracks.length > 1 ? options.track : 1,
     output_dir: options.outputDir,
@@ -92,9 +93,10 @@ async function separate(songs: string[], existing: { overwrite?: boolean; keep?:
 }
 
 const when = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-function describe({ kind, number, modified }: Stems) {
+const WHAT = { voice: 'Voice and music', instruments: 'Each instrument' };
+function describe({ parts, kind, number, modified }: Stems) {
   const version = number > 1 ? ` (${number})` : '';
-  return `${kind.toUpperCase()}${version}, ${when.format(modified * 1000)}`;
+  return `${WHAT[parts]}, ${kind.toUpperCase()}${version}, ${when.format(modified * 1000)}`;
 }
 
 $effect(() => {
@@ -102,7 +104,8 @@ $effect(() => {
     label: several(
       download
         ? 'Download and separate'
-        : files.length === 1 && app.stems
+        : files.length === 1 &&
+            app.foundStems.some((one) => options.parts === 'voice' || one.parts === 'instruments')
           ? 'Separate again'
           : 'Separate',
       files.length,
@@ -130,9 +133,16 @@ $effect(() => {
 {/if}
 
 <section>
-  <h2>Separate the voice from the music</h2>
+  <h2>Separate a song</h2>
   {#if silent}<p class="callout warn">This video has no audio.</p>{/if}
-  <p class="hint">You get two files as long as the song: one with the voice, and one with all the instruments. A little of one can be heard in the other.</p>
+  <fieldset>
+    <legend>What you get</legend>
+    <label class="check"><input type="radio" value="voice" bind:group={options.parts} />
+      <span>Voice and music only<span class="hint">Two files: the voice, and all the instruments together.</span></span></label>
+    <label class="check"><input type="radio" value="instruments" bind:group={options.parts} />
+      <span>Voice, music and each instrument<span class="hint">Seven files: those two, and drums, bass, guitar, piano, and other, which has winds, strings and the rest. The piano is the least reliable. In WAV, 4 minutes take about 290 MB.</span></span></label>
+  </fieldset>
+  <p class="hint">Each file is as long as the song. A little of one can be heard in another.</p>
   <fieldset>
     <legend>Model</legend>
     <span>{NAME}</span>
@@ -174,7 +184,7 @@ $effect(() => {
       {#if options.outputDir}<button type="button" class="quiet" onclick={() => (options.outputDir = null)}>Beside each file</button>{/if}
     </div>
     <p class="path">{options.outputDir ?? 'Beside each file.'}</p>
-    <p class="hint">They are called <em>name</em>_vocals.{options.format} and <em>name</em>_instrumental.{options.format}.</p>
+    <p class="hint">They are called <em>name</em>_vocals.{options.format}, <em>name</em>_instrumental.{options.format}{options.parts === 'voice' ? '.' : '…'}</p>
   </details>
 </section>
 
@@ -183,7 +193,7 @@ $effect(() => {
     onClose={() => (asking = null)} onSubmit={() => separate(files, { keep: true })}>
     {#if files.length === 1}
       <p class="path">{baseName(files[0])}</p>
-      <p>There is a voice or a music in {options.format.toUpperCase()} already. Keep both, and the new ones end in <strong>_{asking.number}</strong>, or replace what there is?</p>
+      <p>There are some of these files in {options.format.toUpperCase()} already. Keep both, and the new ones end in <strong>_{asking.number}</strong>, or replace what there is?</p>
     {:else}
       <p>They have results in {options.format.toUpperCase()}. Keep both, and the new ones get a number, or replace what there is?</p>
     {/if}

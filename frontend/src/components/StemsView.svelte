@@ -1,16 +1,19 @@
 <script lang="ts">
-/** The song, its voice and its music, one under the other, to listen to any of them at a moment. */
+/** The song and its parts, one under the other, to listen to any of them at a moment. */
 import type { Waves } from '../api';
 import { app } from '../state/app.svelte';
-import { shape } from '../state/waves';
+import { partName, shape } from '../state/waves';
 import Icon from './Icon.svelte';
 
 let {
+  files,
   waves,
   length,
   playing,
   heard = $bindable(),
 }: {
+  /** The parts. */
+  files: string[];
   /** Null while they are worked out. */
   waves: Waves | null;
   length: number;
@@ -19,7 +22,7 @@ let {
   heard: number;
 } = $props();
 
-const NAMES = ['Original', 'Voice', 'Music'];
+const names = $derived(['Original', ...files.map(partName)]);
 const top = $derived(Math.max(0, ...(waves?.sounds.flat() ?? [])));
 const shapes = $derived(waves?.sounds.map((values) => shape(values, top)));
 
@@ -44,8 +47,8 @@ function jump(i: number, e: MouseEvent & { currentTarget: HTMLElement }) {
 }
 </script>
 
-<div class="rows" role="group" aria-label="What you hear">
-  {#each NAMES as name, i (name)}
+<div class={['rows', { many: names.length > 3 }]} role="group" aria-label="What you hear">
+  {#each names as name, i (name)}
     <div class={['row', { on: i === heard }]}>
       <button type="button" aria-pressed={i === heard} onclick={() => choose(i)}
         title={i === heard && playing ? 'Pause' : `Listen to this one from here`}>
@@ -53,7 +56,7 @@ function jump(i: number, e: MouseEvent & { currentTarget: HTMLElement }) {
       <!-- svelte-ignore a11y_click_events_have_key_events (the position below and the arrows do it) -->
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="wave" onclick={(e) => jump(i, e)}>
-        {#if waves && shapes}
+        {#if waves?.sounds[i] && shapes}
           <svg viewBox="0 0 {waves.sounds[i].length} 2" preserveAspectRatio="none" aria-hidden="true"><path d={shapes[i]} /></svg>
         {:else if i === 0}<span class="muted">Drawing the waves…</span>{/if}
         <span class="cursor" style:left="{(100 * app.moment) / length}%"></span>
@@ -64,8 +67,9 @@ function jump(i: number, e: MouseEvent & { currentTarget: HTMLElement }) {
 
 <style>
   .rows { display: grid; grid-auto-rows: minmax(3rem, var(--wave)); gap: var(--space-2); align-content: center; min-height: 0; overflow-y: auto; }
+  .rows.many { grid-auto-rows: minmax(2.25rem, var(--wave-many)); gap: var(--space-1); }
   .row { display: grid; grid-template-columns: var(--names) minmax(0, 1fr); gap: 0; align-items: stretch; }
-  button { justify-content: start; height: 100%; margin-right: var(--space-2); }
+  button { justify-content: start; min-height: 0; height: 100%; margin-right: var(--space-2); }
   .on button { border-color: var(--accent); background: var(--accent); color: #fff; }
   /* The thumb of the position below is 16 px wide: its middle starts 8 px later. */
   .wave { position: relative; display: grid; align-items: center; margin: 0 8px; border-radius: var(--radius); background: var(--surface); cursor: pointer; }

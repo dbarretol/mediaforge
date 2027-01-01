@@ -1,4 +1,4 @@
-"""Whether the voice and the music last as the original, have sound, and make the song together.
+"""Whether the parts last as the original, have sound, and make the song together.
 
 It decodes the files again: it knows nothing of how they were made."""
 
@@ -27,16 +27,26 @@ _ALIKE = 0.1
 
 
 def check_stems(
-    media: Media, stream: Stream, files: Sequence[Path], cancel: Event | None = None
+    media: Media,
+    stream: Stream,
+    halves: Sequence[Path],
+    cancel: Event | None = None,
+    *,
+    instruments: Sequence[Path] = (),
 ) -> Checked:
+    """``halves`` are the voice and the music. The music has the ``instruments`` already, so the
+    voice makes the song with either of them, and both are looked at. Few songs have them all."""
     checked = Checked()
+    files = [*halves, *instruments]
+    # As positions in the sources, where the song is 0.
+    ways = [[1, 2], *([[1, *range(3, len(files) + 1)]] if instruments else [])]
     filters = f"aresample={RATE}:async=1:first_pts=0"
     sources = [_blocks(media.path, stream.index, filters), *(_blocks(file, 0) for file in files)]
     lengths = [0] * len(sources)
     energy = [0.0] * len(sources)
     # Of the song with itself, with the sum, and of the sum with itself: the results may all be
     # quieter than the song, so the best volume is found before comparing.
-    song_sum = sum_sum = 0.0
+    song_sum, sum_sum = [0.0] * len(ways), [0.0] * len(ways)
     try:
         while True:
             if cancel is not None and cancel.is_set():
@@ -48,9 +58,10 @@ def check_stems(
                 lengths[number] += len(block)
                 energy[number] += float(np.dot(block, block))
             size = min(len(block) for block in blocks)
-            together = np.sum([block[:size] for block in blocks[1:]], axis=0)
-            song_sum += float(np.dot(blocks[0][:size], together))
-            sum_sum += float(np.dot(together, together))
+            for number, way in enumerate(ways):
+                together = np.sum([blocks[part][:size] for part in way], axis=0)
+                song_sum[number] += float(np.dot(blocks[0][:size], together))
+                sum_sum[number] += float(np.dot(together, together))
     finally:
         for source in sources:
             source.close()
@@ -63,13 +74,28 @@ def check_stems(
     ]
     checked.warnings.extend(wrong)
     if not wrong:
-        checked.facts.append(f"both last {format_time(seconds[0]).partition('.')[0]}, as the song")
-    for file, total, length in zip(files, energy[1:], lengths[1:], strict=True):
-        if (total / max(1, length)) ** 0.5 < _SILENT:
-            checked.warnings.append(f"{file.name} is almost silent: that part was not found.")
+        checked.facts.append(
+            f"{'both' if len(files) == 2 else 'all'} last "
+            f"{format_time(seconds[0]).partition('.')[0]}, as the song"
+        )
+    silent = [
+        file.name
+        for file, total, length in zip(files, energy[1:], lengths[1:], strict=True)
+        if (total / max(1, length)) ** 0.5 < _SILENT
+    ]
+    if instruments and len(silent) < len(files):
+        if silent:
+            checked.facts.append(f"almost silent, if the song has them at all: {', '.join(silent)}")
+    else:
+        checked.warnings.extend(
+            f"{name} is almost silent: that part was not found." for name in silent
+        )
     if energy[0]:
-        left = 1 - song_sum**2 / (energy[0] * sum_sum) if sum_sum else 1.0
-        if left > _ALIKE or song_sum <= 0:
+        alike = [
+            both > 0 and 1 - both**2 / (energy[0] * alone) <= _ALIKE
+            for both, alone in zip(song_sum, sum_sum, strict=True)
+        ]
+        if not all(alike):
             checked.warnings.append("Together, they do not sound like the original. Listen to it.")
         else:
             checked.facts.append("together they make the song")

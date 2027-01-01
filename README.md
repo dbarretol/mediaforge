@@ -23,7 +23,7 @@ or from the command line, built on [FFmpeg](https://ffmpeg.org).
 | **Sheet** | See a whole video in one picture | `talk_sheet.jpg` |
 | **Snapshots** | Save single pictures at full size, loose or in a ZIP file | `talk_snapshots/` |
 | **Transcribe** | Turn speech in English or Spanish into text, say who speaks, and correct it beside the video | `talk_transcript.md` and `.json`, `talk.srt` |
-| **Separate** | Get the voice of a song and its music, each in a file. On the command line, it is `stems` | `song_vocals.wav` and `song_instrumental.wav` |
+| **Separate** | Get the voice of a song and its music, each in a file. On the command line, it is `stems` | `song_vocals.wav` and `song_instrumental.wav`, and one for each instrument if you want |
 | **Cutout** | Remove the background of pictures | `photo_cutout_rmbg.png`, or `.webp` |
 | **Speak** | Read a text in Spanish aloud | `notes_speech_piper.wav`, or `.m4a` |
 | **Dialogue** | Read a conversation in Spanish with two voices, a man and a woman. On the page, it is part of Speak | `script_dialogue_piper.wav`, or `.m4a` |
@@ -36,7 +36,7 @@ What you can count on:
 - **No half-made files.** An unfinished result never gets the final name. If something fails or you
   stop it, nothing is left.
 - **Checked.** `mux`, `split` and `archive` compare each result with the original, and `transcribe`
-  looks for speech left without text. `stems` checks that the voice and the music make the song
+  looks for speech left without text. `stems` checks that the parts make the song
   together. `cutout` checks the size and the colours, and `speak` the length
   and the silences. `sheet` and `snapshots` check that they show the right moments. All of them say
   what they [found](docs/commands.md#what-is-checked).
@@ -143,8 +143,8 @@ are two models to choose from, and the page says
 
 ![A transcript beside its video: the word that is heard is lit up, and a doubtful one is marked](docs/images/transcribe.png)
 
-**Separate:** songs or videos with music. You get the voice and the music in two files. The page draws the
-waves of the song, the voice and the music, one under the other: change from one to another without losing the
+**Separate:** songs or videos with music. You get the voice and the music in two files and, if you
+want, also the drums, bass, guitar, piano and the rest, each in its own. The page draws the waves of the song and of each part, one under the other: change from one to another without losing the
 moment, or click on a wave to listen from there. It also says what to know about [its model](docs/commands.md#stems-separate-the-voice-of-a-song-from-its-music)
 before downloading it.
 
@@ -188,6 +188,7 @@ uv run mediaforge sheet C:\Videos -r                           # a sheet of ever
 uv run mediaforge snapshots talk.mkv --every 5:00 --zip        # a picture every 5 minutes
 uv run mediaforge transcribe meeting.m4a --speakers 4 --srt    # text and subtitles
 uv run mediaforge stems song.m4a                               # its voice and its music, apart
+uv run mediaforge stems song.m4a --parts instruments           # and also each instrument
 uv run mediaforge speak notes.txt                              # read it aloud
 uv run mediaforge dialogue script.txt                          # a conversation, with two voices
 uv run mediaforge archive talk.mkv                             # keep its essence
