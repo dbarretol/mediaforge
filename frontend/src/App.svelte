@@ -1,6 +1,6 @@
 <script lang="ts">
-import { onMount } from 'svelte';
-import { baseName, type Tool } from './api';
+import { onMount, untrack } from 'svelte';
+import { api, baseName, type Tool, type Waves } from './api';
 import ArchivePanel from './components/ArchivePanel.svelte';
 import CutoutPanel from './components/CutoutPanel.svelte';
 import CutoutView from './components/CutoutView.svelte';
@@ -18,6 +18,7 @@ import SpeakView from './components/SpeakView.svelte';
 import SplitPanel from './components/SplitPanel.svelte';
 import StartPage from './components/StartPage.svelte';
 import StemsPanel from './components/StemsPanel.svelte';
+import StemsView from './components/StemsView.svelte';
 import ToolChooser from './components/ToolChooser.svelte';
 import TranscribePanel from './components/TranscribePanel.svelte';
 import { app, type Place } from './state/app.svelte';
@@ -41,15 +42,45 @@ let over = $state(false);
 let inside = false;
 
 const track = $derived(app.tool === 'mux' ? app.audio?.sounds[0] : undefined);
+/** Of the separated song: the song itself is 0, and then come its parts. */
+let part = $state(0);
+let waves = $state.raw<Waves | null>(null);
+const stemsId = $derived(app.stems?.id);
+$effect(() => {
+  const id = stemsId;
+  part = 0;
+  waves = null;
+  if (id === undefined) return;
+  // The list of jobs is renewed often, and only another result matters.
+  const files = untrack(() => app.stems?.outputs ?? []);
+  void app.attempt(async () => {
+    // So that they can be listened to in step with the song.
+    for (const file of files) await api.open(file, true);
+    const found = await api.waves(id);
+    if (id === stemsId) waves = found;
+  });
+});
+/** Heard instead of the sound of the file, if it is not that one. */
+const stem = $derived.by(() => {
+  if (!app.video || !app.stems || !waves) return null;
+  const { path, duration, sounds } = app.video;
+  if (part) return { path: app.stems.outputs[part - 1], stream: 0, duration, offset: 0 };
+  return waves.stream === sounds[0]?.index
+    ? null
+    : { path, stream: waves.stream, duration, offset: 0 };
+});
+
 const added = $derived(
-  track && app.audio && hear !== 'own'
-    ? {
-        path: app.audio.path,
-        stream: track.index,
-        duration: track.duration,
-        offset: app.draft.offset,
-      }
-    : null,
+  stem
+    ? stem
+    : track && app.audio && hear !== 'own'
+      ? {
+          path: app.audio.path,
+          stream: track.index,
+          duration: track.duration,
+          offset: app.draft.offset,
+        }
+      : null,
 );
 
 onMount(() => {
@@ -161,6 +192,10 @@ function drop(e: DragEvent) {
 }
 </script>
 
+{#snippet drawn(playing: boolean)}
+  <StemsView {waves} {playing} length={app.video?.duration ?? 1} bind:heard={part} />
+{/snippet}
+
 <svelte:window
   {onkeydown}
   {onbeforeunload}
@@ -216,7 +251,7 @@ function drop(e: DragEvent) {
     <div class={['work', { review: app.review }]}>
       {#key app.video}
         {#if app.video.still}<CutoutView media={app.video} />{:else}
-        <Player media={app.video} {added} own={!track || hear !== 'new'} marks={app.marks} />{/if}
+        <Player media={app.video} {added} own={!stem && (!track || hear !== 'new')} marks={app.marks} waves={app.stems && drawn} />{/if}
         <aside>
           {#if app.review}{#key app.review}<ReviewPanel review={app.review} />{/key}{:else}
           <nav aria-label="Tools">

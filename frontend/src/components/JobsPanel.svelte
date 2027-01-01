@@ -37,6 +37,7 @@ const jobs = $derived([...app.results].reverse());
 const PARTS = ['Voice', 'Music'];
 /** One at a time, to compare them. */
 function alone(e: Event) {
+  app.player?.pause();
   for (const other of document.querySelectorAll('audio')) if (other !== e.target) other.pause();
 }
 const active = (job: Job) => job.state === 'waiting' || job.state === 'working';
@@ -89,7 +90,7 @@ async function forget() {
               <a href={cutoutUrl(job.id)} target="_blank"><img class="checkers" src={cutoutUrl(job.id)} alt="{job.title} without its background" loading="lazy" /></a>
             {/if}
             {#if (job.tool === 'speak' || job.tool === 'dialogue') && !app.script}<audio controls preload="metadata" src={speechUrl(job.id)} aria-label={app.jobName(job)}></audio>{/if}
-            {#if job.tool === 'stems'}
+            {#if job.tool === 'stems' && job !== app.stems}
               {#each PARTS as part, i (part)}
                 <span class="part"><span>{part}</span><audio controls preload="metadata" src={stemUrl(job.id, i)} onplay={alone} aria-label="{part} of {job.title}"></audio></span>
               {/each}
@@ -98,6 +99,7 @@ async function forget() {
               {#if job.outputs.length}<button type="button" class="link" onclick={() => app.attempt(async () => { await api.reveal(job.outputs[0]); })}>Show in folder</button>{/if}
               {#if job.outputs.length && (job.tool === 'archive' || job.tool === 'lookup')}<a href={summaryUrl(job.id)} target="_blank">Watch the summary</a>{/if}
               {#if job.tool === 'cutout' && job.source !== app.video?.path}<button type="button" class="link" onclick={() => app.attempt(() => app.compare(job))}>Compare</button>{/if}
+              {#if job.tool === 'stems' && job !== app.stems}<button type="button" class="link" onclick={() => app.attempt(() => app.showStems(job))}>See the waves</button>{/if}
               {#if job.tool === 'transcribe'}<button type="button" class="link" onclick={() => app.attempt(() => app.reviewJob(job))}>Read or correct</button>{/if}
             </span>
             {#if job.original}<button type="button" class="danger" onclick={() => (deleting = job)}><Icon name="trash" size={16} /> Delete the original…</button>{/if}

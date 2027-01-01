@@ -1,6 +1,6 @@
 <script lang="ts">
 /** The video, its timeline and, played apart, the sounds that the browser cannot mix by itself. */
-import { onMount } from 'svelte';
+import { onMount, type Snippet } from 'svelte';
 import { api, fileUrl, type Media, previewUrl } from '../api';
 import { app } from '../state/app.svelte';
 import { OffsetSound, type Source } from '../state/sound';
@@ -12,6 +12,7 @@ let {
   added = null,
   own = true,
   marks = [],
+  waves,
 }: {
   media: Media;
   /** A sound heard over the video, with its offset. */
@@ -19,6 +20,8 @@ let {
   /** Whether the video's own sound is heard. */
   own?: boolean;
   marks?: number[];
+  /** Drawn over the position, and instead of an empty picture. It is told whether it plays. */
+  waves?: Snippet<[boolean]>;
 } = $props();
 
 let video: HTMLVideoElement;
@@ -66,11 +69,12 @@ onMount(() => {
   addedSound = new OffsetSound(context, gain);
   ownSound = new OffsetSound(context, gain);
   for (const sound of [addedSound, ownSound]) {
+    if (!media.picture) sound.tolerance = 0.05;
     sound.onProblem = (text) => {
       app.notice = { tone: 'error', text };
     };
   }
-  app.player = { seek, toggle, step, pause: () => video.pause() };
+  app.player = { seek, toggle, play, step, pause: () => video.pause() };
   if (app.moment) seek(app.moment); // back from choosing another tool
   let request = video.requestVideoFrameCallback(shown);
 
@@ -99,6 +103,7 @@ $effect(() => {
   if (media.picture || !playing) return;
   let request = requestAnimationFrame(function follow() {
     app.moment = video.currentTime;
+    if (!video.seeking) addedSound?.follow({ moment: app.moment, at: performance.now() });
     request = requestAnimationFrame(follow);
   });
   return () => cancelAnimationFrame(request);
@@ -124,6 +129,11 @@ function toggle() {
     video.pause();
     return;
   }
+  play();
+}
+
+function play() {
+  if (source === 'broken') return;
   void context?.resume();
   void app.attempt(() => video.play());
 }
@@ -149,7 +159,7 @@ function goTo(e: Event & { currentTarget: HTMLInputElement }) {
 }
 </script>
 
-<section class="player" aria-label="Player">
+<section class={['player', { waves, sound: waves && !media.picture && source !== 'broken' }]} aria-label="Player">
   <div class="screen">
     <!-- svelte-ignore a11y_media_has_caption -->
     <!-- svelte-ignore a11y_click_events_have_key_events (the space bar does it) -->
@@ -183,6 +193,8 @@ function goTo(e: Event & { currentTarget: HTMLInputElement }) {
       </div>
     {/if}
   </div>
+
+  {@render waves?.(playing)}
 
   <div class="timeline">
     <input
@@ -226,6 +238,10 @@ function goTo(e: Event & { currentTarget: HTMLInputElement }) {
 
 <style>
   .player { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: var(--space-2); min-height: 0; padding: var(--space-4); background: var(--canvas); }
+  .player.waves { --names: 7.5rem; grid-template-rows: minmax(0, 1fr) auto auto auto; }
+  .player.waves .timeline { margin-left: var(--names); }
+  .player.sound { grid-template-rows: minmax(0, 1fr) auto auto; }
+  .sound .screen { display: none; }
   .screen { position: relative; min-height: 0; background: #000; border-radius: var(--radius); overflow: hidden; }
   video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
   .hidden { visibility: hidden; }

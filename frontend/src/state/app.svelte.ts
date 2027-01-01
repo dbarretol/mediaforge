@@ -48,6 +48,7 @@ const UNDO = 100;
 export interface PlayerControls {
   seek(moment: number): void;
   toggle(): void;
+  play(): void;
   pause(): void;
   step(pictures: number): void;
 }
@@ -376,6 +377,22 @@ class AppState {
   /** Show a cutout beside its picture. */
   async compare(job: Job): Promise<void> {
     if (job.source && this.video?.path !== job.source) await this.open(job.source);
+  }
+
+  /** The last result of separating the file on the screen. */
+  stems = $derived(
+    this.tool === 'stems' && this.video
+      ? this.jobs.findLast(
+          (j) => j.tool === 'stems' && j.state === 'done' && j.source === this.video?.path,
+        )
+      : undefined,
+  );
+
+  /** Show the voice and the music of a song with their waves. */
+  async showStems(job: Job): Promise<void> {
+    if (!job.source) return;
+    if (this.video?.path !== job.source) await this.open(job.source, 'stems');
+    else if (await this.leaveReview()) this.tool = 'stems';
   }
 
   async run(tool: Tool | 'speak' | 'dialogue' | 'lookup', body: object): Promise<void> {

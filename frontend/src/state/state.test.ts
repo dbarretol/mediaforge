@@ -17,6 +17,12 @@ import {
   splitAt,
 } from './transcript';
 import { addAfter, asScript, isBlank, isSwapped, move, swap, turnOf } from './turns';
+import { shape } from './waves';
+
+test('a wave fills its height with the loudest value, and silence is still a line', () => {
+  expect(shape([0.5, 0], 0.5)).toBe('M0 0.000H1L1 0.990H2L2 1.010H1L1 2.000H0Z');
+  expect(shape([0], 0)).toBe('M0 0.990H1L1 1.010H0Z');
+});
 
 test('a conversation is written as a script, and keeps who has each voice', () => {
   const turns = [turnOf('woman', ' Hola: sí. '), turnOf('man', ' '), turnOf('man', 'Vale')];

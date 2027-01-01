@@ -8,8 +8,6 @@
 
 export const PIECE = 10; // seconds
 const RATE = 48_000;
-/** Beyond this difference, in seconds, the sound is scheduled again. */
-const TOLERANCE = 0.008;
 /** Pictures looked at to measure it: one alone can be shown early or late. */
 const LOOKED_AT = 9;
 const KEPT = 8;
@@ -60,6 +58,9 @@ export class OffsetSound {
   /** The clock of the audio when moment 0 of the video would be shown, as last scheduled. */
   #zero: number | null = null;
   #measured: number[] = [];
+  /** Beyond this difference, in seconds, the sound is scheduled again. It is for the lips: without
+   *  a picture the clock is less regular, and more is allowed. */
+  tolerance = 0.008;
   onProblem: (message: string) => void = () => {};
 
   constructor(context: AudioContext, out: AudioNode) {
@@ -99,7 +100,7 @@ export class OffsetSound {
     if (this.#measured.length >= LOOKED_AT) {
       const measured = median(this.#measured);
       this.#measured = [];
-      if (this.#zero !== null && Math.abs(measured - this.#zero) > TOLERANCE) {
+      if (this.#zero !== null && Math.abs(measured - this.#zero) > this.tolerance) {
         this.stop();
         this.#zero = measured;
       }
