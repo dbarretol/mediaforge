@@ -54,7 +54,7 @@
   only files that load the models' libraries, and `check.py` looks at the result. Its libraries are the
   extra `speak`, since espeak-ng is GPL: nothing outside those two files and `numbers.py` imports them,
   and never at the top of a file that the other commands load. The text never reaches the history.
-  Listening to the result again is for `cli.py` to hand over, as `transcribe/` is another tool.
+  Listening to the result again is for `cli.py` and `server/` to hand over, as `transcribe/` is another tool.
 - `archive/` keeps the essence of a video. `fingerprint.py` turns it into votes and compares them,
   `catalog.py` reads, compares and checks the archives, `summary.py` makes the short video,
   `trash.py` is the only code that removes an original, and `run.py` puts it all together. It uses
