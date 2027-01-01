@@ -79,13 +79,14 @@ onMount(() => {
   let request = video.requestVideoFrameCallback(shown);
 
   function shown(_: number, frame: VideoFrameCallbackMetadata) {
+    // First, so that no problem with the sound can leave the position still.
+    request = video.requestVideoFrameCallback(shown);
     app.moment = frame.mediaTime;
     if (!video.paused && !video.seeking) {
       for (const sound of [addedSound, ownSound]) {
         sound?.follow({ moment: frame.mediaTime, at: frame.expectedDisplayTime });
       }
     }
-    request = video.requestVideoFrameCallback(shown);
   }
 
   return () => {

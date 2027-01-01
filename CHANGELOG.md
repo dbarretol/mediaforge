@@ -13,6 +13,8 @@ works.
   The page draws the waves of the song, the voice and the music, to listen to any of them at the same moment.
   A song that is already separated shows its results when it is opened, and doing it again asks whether to replace
   them or to keep both.
+- In Mux, changing or moving the sound while it was still being read could leave the player without sound and
+  its position still. It no longer happens.
 - A recording without picture now opens the page that asks what to do with it, as it can be transcribed
   or separated.
 

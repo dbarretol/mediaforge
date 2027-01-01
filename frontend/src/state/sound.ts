@@ -54,7 +54,7 @@ export class OffsetSound {
   #out: GainNode;
   #source: Source | null = null;
   #pieces = new Map<number, Promise<AudioBuffer | null>>();
-  #playing = new Map<number, { node: AudioBufferSourceNode; start: number }>();
+  #playing = new Map<number, { node: AudioBufferSourceNode; started: boolean }>();
   /** The clock of the audio when moment 0 of the video would be shown, as last scheduled. */
   #zero: number | null = null;
   #measured: number[] = [];
@@ -85,7 +85,8 @@ export class OffsetSound {
   }
 
   stop(): void {
-    for (const { node } of this.#playing.values()) node.stop();
+    // One that is still being read has not started, and the browser refuses to stop it.
+    for (const { node, started } of this.#playing.values()) if (started) node.stop();
     this.#playing.clear();
     this.#zero = null;
     this.#measured = [];
@@ -110,7 +111,7 @@ export class OffsetSound {
       if (this.#playing.has(n)) continue;
       const start = this.#zero + source.offset + n * PIECE;
       const node = this.#context.createBufferSource();
-      const entry = { node, start };
+      const entry = { node, started: false };
       this.#playing.set(n, entry);
       node.connect(this.#out);
       void this.#piece(source, n).then((buffer) => {
@@ -118,7 +119,9 @@ export class OffsetSound {
         if (!buffer) return;
         node.buffer = buffer;
         const late = Math.max(0, this.#context.currentTime + 0.005 - start);
-        if (late < buffer.duration) node.start(start + late, late);
+        if (late >= buffer.duration) return;
+        node.start(start + late, late);
+        entry.started = true;
       });
     }
   }
