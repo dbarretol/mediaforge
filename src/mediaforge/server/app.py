@@ -81,8 +81,9 @@ from mediaforge.split.check import check_parts
 from mediaforge.split.cuts import CutList, read_cuts, write_cuts
 from mediaforge.split.plan import output_folder
 from mediaforge.stems import models as stem_models
+from mediaforge.stems.mix import LOUDEST, mix
 from mediaforge.stems.run import Format as StemFormat
-from mediaforge.stems.run import Parts, find_results, free_number, separate
+from mediaforge.stems.run import Found, Parts, find_results, free_number, separate
 from mediaforge.stems.run import outputs as stem_files
 from mediaforge.stems.tools import StemTools
 from mediaforge.transcribe import models
@@ -385,6 +386,14 @@ class StemsIn(BaseModel):
     """Number the new results if there are some already, instead of replacing them."""
 
 
+class RemixIn(BaseModel):
+    song: str
+    files: Annotated[list[Path], Field(min_length=1)]
+    """All those of the result, as it was found."""
+    volumes: dict[str, Annotated[float, Field(ge=0, le=LOUDEST)]]
+    format: StemFormat = "wav"
+
+
 class StemWavesIn(BaseModel):
     song: str
     files: Annotated[list[Path], Field(min_length=1)]
@@ -540,6 +549,14 @@ def show_transcript(found: Opened) -> dict[str, Any]:
 
 def _named(name: str) -> str:
     return f"inline; filename*=utf-8''{quote(name)}"
+
+
+def result_of(song: Path, files: list[Path]) -> Found:
+    """Only the parts of that song are read, and not any file that is asked for."""
+    for one in find_results(song, files[0].parent):
+        if one.files == files:
+            return one
+    raise HTTPException(404, "Some of the parts are no longer there.")
 
 
 def staged(report: Report) -> Stage:
@@ -980,8 +997,7 @@ def create_app(workspace: Workspace) -> FastAPI:
     def stem_waves(body: StemWavesIn) -> dict[str, Any]:
         """How loud a song and its parts are along its time, and the track they come from."""
         media = workspace.opened(body.song)
-        if all(body.files != one.files for one in find_results(media.path, body.files[0].parent)):
-            raise HTTPException(404, "Some of the parts are no longer there.")
+        result_of(media.path, body.files)
         track = audio_track(media, body.track).index
         sounds = [(media.path, track), *((file, 0) for file in body.files)]
         with ThreadPoolExecutor(len(sounds)) as pool:
@@ -989,6 +1005,27 @@ def create_app(workspace: Workspace) -> FastAPI:
                 lambda one: waves(one[0], one[1], media.duration, WAVE_COLUMNS), sounds
             )
             return {"stream": track, "sounds": list(drawn)}
+
+    @app.post("/api/remix")
+    def remix(body: RemixIn) -> dict[str, Any]:
+        """Join the parts of a song again, each with its volume. Earlier mixes stay."""
+        path = workspace.opened(body.song).path
+        found = result_of(path, body.files)
+
+        def work(report: Report, cancel: Event) -> Outcome:
+            with recorded("remix", path, volumes=body.volumes, format=body.format) as diary:
+                done = mix(
+                    path,
+                    found,
+                    body.volumes,
+                    kind=body.format,
+                    on_stage=staged(report),
+                    cancel=cancel,
+                )
+                diary.append(done.checked)
+            return Outcome([done.file], done.notes, done.checked)
+
+        return show(jobs.add("remix", path.name, work, path, *found.files))
 
     @app.post("/api/cutout")
     def cutouts(body: CutoutIn) -> list[dict[str, Any]]:
