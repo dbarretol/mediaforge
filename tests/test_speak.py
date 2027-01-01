@@ -20,9 +20,10 @@ from mediaforge.media.probe import probe
 from mediaforge.speak import models, tools
 from mediaforge.speak.check import check_speech, not_heard
 from mediaforge.speak.engine import Sound
-from mediaforge.speak.kokoro import pack, trimmed
+from mediaforge.speak.kokoro import pack
 from mediaforge.speak.numbers import say_numbers
 from mediaforge.speak.run import ASK_OVER, Spoken, prepare, speak
+from mediaforge.speak.sound import trimmed
 from mediaforge.speak.text import (
     paragraphs,
     pronunciations_file,
