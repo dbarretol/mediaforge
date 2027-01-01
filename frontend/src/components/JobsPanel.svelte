@@ -11,6 +11,7 @@ import {
 } from '../api';
 import { app } from '../state/app.svelte';
 import { fileSize } from '../state/time';
+import { partName } from '../state/waves';
 import Icon from './Icon.svelte';
 import Modal from './Modal.svelte';
 
@@ -33,8 +34,6 @@ const NAMES = {
 let deleting = $state.raw<Job | null>(null);
 
 const jobs = $derived([...app.results].reverse());
-/** In the order of the results. */
-const PARTS = ['Voice', 'Music'];
 /** One at a time, to compare them. */
 function alone(e: Event) {
   app.player?.pause();
@@ -90,8 +89,8 @@ async function forget() {
               <a href={cutoutUrl(job.id)} target="_blank"><img class="checkers" src={cutoutUrl(job.id)} alt="{job.title} without its background" loading="lazy" /></a>
             {/if}
             {#if (job.tool === 'speak' || job.tool === 'dialogue') && !app.script}<audio controls preload="metadata" src={speechUrl(job.id)} aria-label={app.jobName(job)}></audio>{/if}
-            {#if job.tool === 'stems' && job.outputs[0] !== app.stems?.files[0]}
-              {#each PARTS as part, i (part)}
+            {#if job.tool === 'stems' && job.outputs.at(-1) !== app.stems?.files.at(-1)}
+              {#each job.outputs.map(partName) as part, i (part)}
                 <span class="part"><span>{part}</span><audio controls preload="metadata" src={stemUrl(job.id, i)} onplay={alone} aria-label="{part} of {job.title}"></audio></span>
               {/each}
             {/if}
@@ -99,7 +98,7 @@ async function forget() {
               {#if job.outputs.length}<button type="button" class="link" onclick={() => app.attempt(async () => { await api.reveal(job.outputs[0]); })}>Show in folder</button>{/if}
               {#if job.outputs.length && (job.tool === 'archive' || job.tool === 'lookup')}<a href={summaryUrl(job.id)} target="_blank">Watch the summary</a>{/if}
               {#if job.tool === 'cutout' && job.source !== app.video?.path}<button type="button" class="link" onclick={() => app.attempt(() => app.compare(job))}>Compare</button>{/if}
-              {#if job.tool === 'stems' && job.outputs[0] !== app.stems?.files[0]}<button type="button" class="link" onclick={() => app.attempt(() => app.showStems(job))}>See the waves</button>{/if}
+              {#if job.tool === 'stems' && job.outputs.at(-1) !== app.stems?.files.at(-1)}<button type="button" class="link" onclick={() => app.attempt(() => app.showStems(job))}>See the waves</button>{/if}
               {#if job.tool === 'transcribe'}<button type="button" class="link" onclick={() => app.attempt(() => app.reviewJob(job))}>Read or correct</button>{/if}
             </span>
             {#if job.original}<button type="button" class="danger" onclick={() => (deleting = job)}><Icon name="trash" size={16} /> Delete the original…</button>{/if}
@@ -135,7 +134,7 @@ async function forget() {
   progress { flex: 1; min-width: 0; accent-color: var(--accent); }
   img { display: block; max-width: 100%; border-radius: var(--radius); }
   audio { width: 100%; height: 2.25rem; }
-  .part { display: grid; grid-template-columns: 3rem minmax(0, 1fr); align-items: center; width: 100%; }
+  .part { display: grid; grid-template-columns: 3.25rem minmax(0, 1fr); align-items: center; width: 100%; }
   .checkers { max-height: 14rem; }
   .row { column-gap: var(--space-3); }
   a { color: var(--accent); font-weight: 600; }
