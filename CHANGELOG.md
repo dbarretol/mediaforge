@@ -10,6 +10,8 @@ works.
   instruments together: change the volume of each one, mute it or hear it alone while it sounds, and save the
   result as `song_mix.wav`, in FLAC or in M4A. From the command line, it is
   [`remix`](docs/commands.md#remix-join-the-parts-of-a-song-again): `mediaforge remix song.m4a --without guitar`.
+- **Music where nobody sings:** `stems --parts no-voice`, or **Nobody sings** on the page, gives only the instruments.
+  Sometimes the model takes a melody for a voice, and even for half of the song: this way it stays whole with the rest.
 
 ## 0.4.0 - 2027-01-01
 
