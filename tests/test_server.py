@@ -569,6 +569,18 @@ def test_a_song_is_separated_by_instrument(
     drawn = client.post("/api/stems/waves", json={"song": str(talk), "files": done["outputs"]})
     assert len(drawn.json()["sounds"]) == 8
 
+    asked = {"song": str(talk), "files": done["outputs"], "volumes": {"vocals": 0, "drums": 0.5}}
+    mixed = finish(client, client.post("/api/remix", json=asked).json()["id"])
+    assert mixed["state"] == "done", mixed["error"]
+    assert mixed["tool"] == "remix" and mixed["source"] == str(talk)
+    assert mixed["outputs"] == [str(talk.parent / "talk_mix.wav")] and not mixed["warnings"]
+    # Only the parts of that song are read, and the song has to be open.
+    wrong = {**asked, "files": [str(talk)]}
+    assert client.post("/api/remix", json=wrong).status_code == 404
+    assert client.post("/api/remix", json={**asked, "volumes": {"drums": 3}}).status_code == 422
+    other = {**asked, "song": str(talk.parent / "other.mp4")}
+    assert client.post("/api/remix", json=other).status_code == 404
+
 
 def test_a_song_is_separated_and_heard(
     client: TestClient, talk: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

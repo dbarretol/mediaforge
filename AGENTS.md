@@ -49,6 +49,7 @@
   library, always on the processor: a graphics card gave results that were not numbers, without any error.
   It also turns off the telemetry of OpenVINO. `pieces.py` goes through the song in pieces that overlap, so that a
   long one does not fill the memory, and `check.py` listens to the results again.
+  `mix.py` joins the parts again with the volumes of the command `remix`, and never counts the music and its instruments both.
 - `cutout/` removes the background of pictures. `birefnet.py` and `rmbg.py` are the only files that load
   the models' libraries, and `picture.py` reads the picture and cleans its edge. `birefnet.py` compares
   the graphics card with the processor before trusting it, because a card can be wrong without any
@@ -69,7 +70,7 @@
 - `server/` is the local API of the interface, also without logic of the tools: `app.py` has the
   routes, `jobs.py` the long work and `preview.py` what the browser cannot play or show.
 - `frontend/` is the interface (Svelte, TypeScript, Vite). `state/sound.ts` keeps a separate sound
-  in step with the picture. `state/tools.ts` lists the tools, for the page that asks what to do and for
+  in step with the picture, or several that start together, as in the mixer (`state/mixer.ts` and `MixerView.svelte`). `state/tools.ts` lists the tools, for the page that asks what to do and for
   the panel; `App.svelte` hands the player the sound to hear instead of that of the file, for `mux` and for
   the parts of a song, which `StemsView.svelte` draws; each panel gives the main button its text and its reason with `app.offer`.
   A picture has only one tool, `cutout`, which is therefore not on that page. A text has a page of its

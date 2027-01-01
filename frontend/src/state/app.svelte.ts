@@ -418,7 +418,7 @@ class AppState {
     this.chosenStems = job.outputs[0];
   }
 
-  async run(tool: Tool | 'speak' | 'dialogue' | 'lookup', body: object): Promise<void> {
+  async run(tool: Tool | 'speak' | 'dialogue' | 'lookup' | 'remix', body: object): Promise<void> {
     await this.attempt(async () => {
       await api.run(tool, body);
       this.notice = null;

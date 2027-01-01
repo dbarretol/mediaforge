@@ -30,7 +30,11 @@ _CUTOUT = re.compile(rf"{CUTOUT_ENDING}(_(rmbg|birefnet)(_\d+)?)?$")
 STEM_ENDINGS = ("_vocals", "_instrumental")
 INSTRUMENT_ENDINGS = (*STEM_ENDINGS, "_drums", "_bass", "_guitar", "_piano", "_other")
 """In the names of the parts of a song, before the number that later ones have."""
-_STEM = re.compile(rf"(?P<song>.+)(?P<part>{'|'.join(INSTRUMENT_ENDINGS)})(?P<number>_\d+)?")
+MIX_ENDING = "_mix"
+"""In the name of a mix of those parts."""
+_STEM = re.compile(
+    rf"(?P<song>.+)(?P<part>{'|'.join((*INSTRUMENT_ENDINGS, MIX_ENDING))})(?P<number>_\d+)?"
+)
 
 # A folder with both holds the archive of a video, and its summary is not one more video.
 ARCHIVE_MARKS = frozenset({"archive.json", "fingerprint.npz"})
@@ -61,11 +65,19 @@ def find_songs(sources: list[Path], *, deep: bool = False) -> list[Path]:
     given = {source.resolve() for source in sources}
     found = find_recordings(sources, deep=deep)
     songs = {path.with_suffix("") for path in found}
+    names = [(path, _STEM.fullmatch(path.stem)) for path in found]
+    separated = {
+        path.with_name(name["song"])
+        for path, name in names
+        if name and name["part"] == STEM_ENDINGS[0]
+    }
 
     def is_part(path: Path) -> bool:
         name = _STEM.fullmatch(path.stem)
         if name is None or path.with_name(name["song"]) not in songs:
             return False
+        if name["part"] == MIX_ENDING:  # its number is not that of its parts
+            return path.with_name(name["song"]) in separated
         # “_other” or “_piano” can be the name of a song too, if there is no voice with them.
         voice = f"{name['song']}{STEM_ENDINGS[0]}{name['number'] or ''}"
         return name["part"] in STEM_ENDINGS or path.with_name(voice) in songs

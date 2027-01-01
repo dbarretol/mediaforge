@@ -26,7 +26,7 @@ export type Tool =
 
 export interface Job {
   id: number;
-  tool: Tool | 'speak' | 'dialogue' | 'lookup' | 'models' | 'preview';
+  tool: Tool | 'speak' | 'dialogue' | 'lookup' | 'remix' | 'models' | 'preview';
   title: string;
   /** The file it works on. */
   source: string | null;
@@ -62,6 +62,8 @@ export type Parts = 'voice' | 'instruments';
 export interface Stems {
   /** The voice is the first, and no other result has it. */
   files: string[];
+  /** What each file has: `vocals`, `instrumental`, `drums`… */
+  names: string[];
   parts: Parts;
   kind: 'wav' | 'flac' | 'm4a';
   /** Later ones are numbered from 2. */
@@ -220,7 +222,7 @@ export const api = {
     (await ask('POST', 'dialogue/turn', { model, voice, text })).blob(),
   pronunciations: () => call<{ text: string }>('GET', 'pronunciations'),
   savePronunciations: (text: string) => call<null>('POST', 'pronunciations', { text }),
-  run: (tool: Tool | 'speak' | 'dialogue' | 'lookup', body: object) =>
+  run: (tool: Tool | 'speak' | 'dialogue' | 'lookup' | 'remix', body: object) =>
     call<Job | Job[]>('POST', tool, body),
   defaults: () => call<Defaults>('GET', 'defaults'),
   downloadModels: (model: SpeechModel | CutoutModel | StemModel, speakers = false) =>

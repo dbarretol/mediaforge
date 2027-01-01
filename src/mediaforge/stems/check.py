@@ -24,6 +24,8 @@ _LATE = 0.1
 _SILENT = 10 ** (-60 / 20)
 _ALIKE = 0.1
 """Part of the energy of the song that may be missing or added. In the tests it was 0.01."""
+_ALIKE_MIX = 0.01
+"""The same for a mix, where only rounding and the loss of an M4A are expected."""
 
 
 def check_stems(
@@ -99,6 +101,52 @@ def check_stems(
             checked.warnings.append("Together, they do not sound like the original. Listen to it.")
         else:
             checked.facts.append("together they make the song")
+    return checked
+
+
+def check_mix(
+    parts: Sequence[tuple[Path, float]], mix: Path, cancel: Event | None = None
+) -> Checked:
+    """Whether ``mix`` has those files, each with its volume, and lasts as the longest."""
+    checked = Checked()
+    sources = [_blocks(mix, 0), *(_blocks(file, 0) for file, _ in parts)]
+    lengths = [0] * len(sources)
+    # The mix may be quieter than asked, so the best volume is found before comparing.
+    mix_mix = mix_sum = sum_sum = 0.0
+    try:
+        while True:
+            if cancel is not None and cancel.is_set():
+                raise Cancelled
+            blocks = [next(source, _NOTHING) for source in sources]
+            if not any(len(block) for block in blocks):
+                break
+            for number, block in enumerate(blocks):
+                lengths[number] += len(block)
+            size = max(len(block) for block in blocks)
+            result, *sounds = (np.pad(block, (0, size - len(block))) for block in blocks)
+            wanted = np.sum(
+                [sound * volume for sound, (_, volume) in zip(sounds, parts, strict=True)], axis=0
+            )
+            mix_mix += float(np.dot(result, result))
+            mix_sum += float(np.dot(result, wanted))
+            sum_sum += float(np.dot(wanted, wanted))
+    finally:
+        for source in sources:
+            source.close()
+
+    lasts, longest = lengths[0] / _BLOCK, max(lengths[1:]) / _BLOCK
+    if abs(lasts - longest) > _LATE:
+        checked.warnings.append(
+            f"{mix.name} lasts {format_time(lasts)}, and its parts {format_time(longest)}."
+        )
+    else:
+        checked.facts.append(f"it lasts {format_time(lasts).partition('.')[0]}, as its parts")
+    if (mix_mix / max(1, lengths[0])) ** 0.5 < _SILENT:
+        checked.warnings.append(f"{mix.name} is almost silent.")
+    elif mix_sum <= 0 or 1 - mix_sum**2 / (mix_mix * sum_sum) > _ALIKE_MIX:
+        checked.warnings.append("It does not sound like its parts together. Listen to it.")
+    else:
+        checked.facts.append("it has each part with its volume")
     return checked
 
 

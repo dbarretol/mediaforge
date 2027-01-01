@@ -12,6 +12,7 @@ const NAMES = {
   snapshots: 'Snapshots',
   transcribe: 'Transcript',
   stems: 'Separate',
+  remix: 'Mix',
   archive: 'Archive',
   cutout: 'Cutout',
   speak: 'Speech',

@@ -1,8 +1,10 @@
 <script lang="ts">
 import { api, baseName, type Defaults, type StemModel, type Stems } from '../api';
 import { app } from '../state/app.svelte';
+import { LOUDEST, mixed, summary, volumes } from '../state/mixer';
 import { fileSize } from '../state/time';
 import { several } from '../state/tools';
+import { partName } from '../state/waves';
 import FileList from './FileList.svelte';
 import Icon from './Icon.svelte';
 import Modal from './Modal.svelte';
@@ -99,7 +101,35 @@ function describe({ parts, kind, number, modified }: Stems) {
   return `${WHAT[parts]}, ${kind.toUpperCase()}${version}, ${when.format(modified * 1000)}`;
 }
 
+// --- All the parts at once ---
+
+const mixing = $derived(Boolean(app.stems && options.mixing));
+const mix = $derived(mixed(app.stems?.names ?? []));
+const levels = $derived(volumes(mix, options.faders));
+const changes = $derived(summary(mix, levels, partName));
+const nothing = $derived(!levels.some((level) => level > 0));
+
+async function save() {
+  if (!app.stems || !app.video) return;
+  await app.run('remix', {
+    song: app.video.path,
+    files: app.stems.files,
+    volumes: Object.fromEntries(mix.map((name, i) => [name, levels[i]])),
+    format: options.mixFormat,
+  });
+}
+
 $effect(() => {
+  if (mixing)
+    return app.offer({
+      label: 'Save the mix',
+      run: nothing || !changes ? null : save,
+      why: nothing
+        ? 'Nothing would be heard.'
+        : changes
+          ? undefined
+          : 'It is still as the song: change some volume.',
+    });
   return app.offer({
     label: several(
       download
@@ -129,9 +159,32 @@ $effect(() => {
       </label>
     {:else}<p>{describe(app.stems)}</p>{/if}
     <button type="button" class="link" onclick={() => app.attempt(async () => { if (app.stems) await api.reveal(app.stems.files[0]); })}>Show in folder</button>
+    <fieldset>
+      <legend>How to listen</legend>
+      <label class="check"><input type="radio" value={false} bind:group={options.mixing} />
+        <span>One part at a time</span></label>
+      <label class="check"><input type="radio" value={true} bind:group={options.mixing} />
+        <span>All at once, as a mixer<span class="hint">Change the volume of each part, and save the result.</span></span></label>
+    </fieldset>
   </section>
 {/if}
 
+{#if mixing}
+<section>
+  <h2>Your mix</h2>
+  <p>{nothing ? 'Nothing is heard.' : changes ? `The song, ${changes}.` : 'The song as it was. Mute a part, or change its volume.'}</p>
+  <p class="hint">100% is as in the song, and {LOUDEST}% the most. Solo leaves only that part, or those that have it.</p>
+  {#if changes}<button type="button" class="link" onclick={() => (options.faders = {})}>Back to the volumes of the song</button>{/if}
+  <label class="field"><span>Save as</span>
+    <select bind:value={options.mixFormat}>
+      <option value="wav">WAV: loses nothing</option>
+      <option value="flac">FLAC: loses nothing, and takes less</option>
+      <option value="m4a">M4A: much smaller, for a little loss</option>
+    </select>
+  </label>
+  <p class="hint">It is called <em>name</em>_mix.{options.mixFormat}, beside the parts. Earlier mixes stay, and the new one gets a number.</p>
+</section>
+{:else}
 <section>
   <h2>Separate a song</h2>
   {#if silent}<p class="callout warn">This video has no audio.</p>{/if}
@@ -187,6 +240,7 @@ $effect(() => {
     <p class="hint">They are called <em>name</em>_vocals.{options.format}, <em>name</em>_instrumental.{options.format}{options.parts === 'voice' ? '.' : '…'}</p>
   </details>
 </section>
+{/if}
 
 {#if asking}
   <Modal title={files.length === 1 ? 'This song is already separated' : `${asking.taken.length} of ${files.length} files are already separated`}

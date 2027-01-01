@@ -10,11 +10,17 @@ export const PIECE = 10; // seconds
 const RATE = 48_000;
 /** Pictures looked at to measure it: one alone can be shown early or late. */
 const LOOKED_AT = 9;
-const KEPT = 8;
+/** In all the files together: ten seconds take 4 MB. */
+const KEPT = 24;
 
-export interface Source {
+export interface Track {
   path: string;
   stream: number;
+}
+
+export interface Source {
+  /** Heard at the same time. They start together, as their sums must sound like one recording. */
+  tracks: Track[];
   duration: number;
   /** Seconds the sound is delayed. */
   offset: number;
@@ -37,6 +43,10 @@ export function median(values: number[]): number {
   return [...values].sort((a, b) => a - b)[values.length >> 1];
 }
 
+const sameTracks = (a?: Track[], b?: Track[]) =>
+  a?.length === b?.length &&
+  (a ?? []).every((one, i) => one.path === b?.[i].path && one.stream === b[i].stream);
+
 /** Two channels out of 16-bit samples that alternate. */
 export function channels(samples: Int16Array): [Float32Array, Float32Array] {
   const size = Math.floor(samples.length / 2);
@@ -51,29 +61,46 @@ export function channels(samples: Int16Array): [Float32Array, Float32Array] {
 
 export class OffsetSound {
   #context: AudioContext;
-  #out: GainNode;
+  #out: AudioNode;
+  /** The volume of each track. */
+  #gains: GainNode[] = [];
+  #levels: number[] = [];
   #source: Source | null = null;
-  #pieces = new Map<number, Promise<AudioBuffer | null>>();
-  #playing = new Map<number, { node: AudioBufferSourceNode; started: boolean }>();
+  #pieces = new Map<number, Promise<(AudioBuffer | null)[] | null>>();
+  #playing = new Map<number, { nodes: AudioBufferSourceNode[]; started: boolean }>();
   /** The clock of the audio when moment 0 of the video would be shown, as last scheduled. */
   #zero: number | null = null;
   #measured: number[] = [];
   /** Beyond this difference, in seconds, the sound is scheduled again. It is for the lips: without
-   *  a picture the clock is less regular, and more is allowed. */
+   *  a picture the clock is less regular, and a song suffers more from a cut. */
   tolerance = 0.008;
   onProblem: (message: string) => void = () => {};
 
   constructor(context: AudioContext, out: AudioNode) {
     this.#context = context;
-    this.#out = context.createGain();
-    this.#out.connect(out);
+    this.#out = out;
+  }
+
+  /** How loud each track is: 1 if it is not said. It changes at once, without a click. */
+  set levels(levels: number[]) {
+    this.#levels = levels;
+    for (const [i, gain] of this.#gains.entries())
+      gain.gain.setTargetAtTime(levels[i] ?? 1, this.#context.currentTime, 0.015);
   }
 
   set source(source: Source | null) {
-    const before = this.#source;
-    if (before?.path !== source?.path || before?.stream !== source?.stream) this.#pieces.clear();
-    this.#source = source;
     this.stop();
+    if (!sameTracks(this.#source?.tracks, source?.tracks)) {
+      this.#pieces.clear();
+      for (const gain of this.#gains) gain.disconnect();
+      this.#gains = (source?.tracks ?? []).map((_, i) => {
+        const gain = this.#context.createGain();
+        gain.gain.value = this.#levels[i] ?? 1;
+        gain.connect(this.#out);
+        return gain;
+      });
+    }
+    this.#source = source;
     if (source) void this.#piece(source, 0);
   }
 
@@ -86,7 +113,8 @@ export class OffsetSound {
 
   stop(): void {
     // One that is still being read has not started, and the browser refuses to stop it.
-    for (const { node, started } of this.#playing.values()) if (started) node.stop();
+    for (const { nodes, started } of this.#playing.values())
+      if (started) for (const node of nodes) node.stop();
     this.#playing.clear();
     this.#zero = null;
     this.#measured = [];
@@ -110,17 +138,20 @@ export class OffsetSound {
     for (const n of piecesAt(shown.moment, source.offset, source.duration)) {
       if (this.#playing.has(n)) continue;
       const start = this.#zero + source.offset + n * PIECE;
-      const node = this.#context.createBufferSource();
-      const entry = { node, started: false };
+      const entry = { nodes: [] as AudioBufferSourceNode[], started: false };
       this.#playing.set(n, entry);
-      node.connect(this.#out);
-      void this.#piece(source, n).then((buffer) => {
+      void this.#piece(source, n).then((buffers) => {
         if (this.#playing.get(n) !== entry) return; // stopped while it was read
-        if (!buffer) return;
-        node.buffer = buffer;
+        if (!buffers) return;
         const late = Math.max(0, this.#context.currentTime + 0.005 - start);
-        if (late >= buffer.duration) return;
-        node.start(start + late, late);
+        for (const [i, buffer] of buffers.entries()) {
+          if (!buffer || late >= buffer.duration) continue;
+          const node = this.#context.createBufferSource();
+          node.buffer = buffer;
+          node.connect(this.#gains[i]);
+          node.start(start + late, late);
+          entry.nodes.push(node);
+        }
         entry.started = true;
       });
     }
@@ -133,24 +164,27 @@ export class OffsetSound {
     return contextTime + (at - performanceTime) / 1000;
   }
 
-  #piece(source: Source, n: number): Promise<AudioBuffer | null> {
+  #piece(source: Source, n: number): Promise<(AudioBuffer | null)[] | null> {
     const known = this.#pieces.get(n);
     if (known) return known;
-    const made = this.#read(source, n).catch((error: Error) => {
-      this.#pieces.delete(n);
+    const reading = Promise.all(source.tracks.map((track) => this.#read(track, n)));
+    const made = reading.catch((error: Error) => {
+      if (this.#pieces.get(n) === made) this.#pieces.delete(n);
       this.onProblem(error.message);
       return null;
     });
     this.#pieces.set(n, made);
     const oldest = this.#pieces.keys().next().value;
-    if (this.#pieces.size > KEPT && oldest !== undefined) this.#pieces.delete(oldest);
+    // At least the one that is heard, the next one and the one before.
+    const most = Math.min(8, Math.max(3, Math.floor(KEPT / source.tracks.length)));
+    if (this.#pieces.size > most && oldest !== undefined) this.#pieces.delete(oldest);
     return made;
   }
 
-  async #read(source: Source, n: number): Promise<AudioBuffer | null> {
+  async #read(track: Track, n: number): Promise<AudioBuffer | null> {
     const query = new URLSearchParams({
-      path: source.path,
-      stream: String(source.stream),
+      path: track.path,
+      stream: String(track.stream),
       start: String(n * PIECE),
       length: String(PIECE),
     });

@@ -35,7 +35,7 @@ NAMES: dict[Parts, tuple[str, ...]] = {
 }
 """In the order of the results. All of them start with the voice and the music, which is the sum of
 the instruments: whoever adds the files must leave it, or them, out."""
-_CODECS: dict[Format, tuple[str, ...]] = {
+CODECS: dict[Format, tuple[str, ...]] = {
     "wav": ("-c:a", "pcm_s16le"),
     "flac": ("-c:a", "flac", "-sample_fmt", "s16"),
     "m4a": ("-c:a", "aac", "-b:a", "256k"),
@@ -58,6 +58,8 @@ class Found:
     """The parts of a song, made before."""
 
     files: list[Path]
+    names: list[str]
+    """What each file has, as in ``NAMES``."""
     parts: Parts
     kind: Format
     number: int
@@ -101,7 +103,10 @@ def find_results(path: Path, folder: Path) -> list[Found]:
             continue
         # Any of them can be newer, as both ways write the voice and the music.
         modified = max(one.stat().st_mtime for one in files)
-        found.append(Found(files, parts, kind, number, modified))
+        names = [
+            name for name, one in zip(NAMES["instruments"], every, strict=True) if one in files
+        ]
+        found.append(Found(files, names, parts, kind, number, modified))
     return sorted(found, key=lambda one: (one.modified, one.number), reverse=True)
 
 
@@ -168,7 +173,7 @@ def separate(
                 stage("Writing", number / len(outs))
                 sound = ["-f", "f32le", "-ar", str(RATE), "-ac", str(CHANNELS), "-i", str(part)]
                 volume = ["-af", f"volume={gain:.8f}:precision=float"] if gain < 1 else []
-                run_ffmpeg([*sound, *volume, *_CODECS[kind], str(done / out.name)], cancel=cancel)
+                run_ffmpeg([*sound, *volume, *CODECS[kind], str(done / out.name)], cancel=cancel)
                 part.unlink(missing_ok=True)
             stage("Writing", 1)
     if on_stage is not None:

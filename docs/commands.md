@@ -10,6 +10,7 @@ Everything that `mediaforge` does from the command line, with all its options. T
 - [What is checked](#what-is-checked): how you know that a result is right
 - [transcribe](#transcribe-speech-to-markdown): speech to Markdown and subtitles
 - [stems](#stems-separate-the-voice-of-a-song-from-its-music): separate the voice of a song from its music
+- [remix](#remix-join-the-parts-of-a-song-again): join its parts again, each as loud as you want
 - [cutout](#cutout-remove-the-background-of-pictures): remove the background of pictures
 - [speak](#speak-read-a-text-aloud): read a text aloud
 - [dialogue](#dialogue-a-conversation-with-two-voices): a conversation with two voices
@@ -109,7 +110,7 @@ those places empty, and a warning says how many are missing.
 
 ## Many files at once
 
-`sheet`, `snapshots`, `transcribe`, `stems`, `cutout`, `speak`, `dialogue`, `archive` and `lookup` take any
+`sheet`, `snapshots`, `transcribe`, `stems`, `remix`, `cutout`, `speak`, `dialogue`, `archive` and `lookup` take any
 number of files and folders:
 
 ```bash
@@ -142,6 +143,7 @@ Checked: all 219771 pictures, identical; all 171696 packets of sound, identical;
 | `archive` | That the summary, the sheet and the fingerprint cover the picture from start to end |
 | `sheet`, `snapshots` | That the pictures cover the video from start to end, and that the first, the middle and the last one, read again, are of the moment that they say |
 | `stems` | That the parts last as the song, which ones are silent, and that together they make the song. Not whether each sound is in its file |
+| `remix` | That the mix lasts as its parts, and that it has each one with the volume that you asked |
 | `cutout` | That it has the size of the picture, that the subject has its colours (or almost, in a WebP), and that something was found, but not everything |
 | `speak`, `dialogue` | That it is not silent, that it lasts what so many words usually take, and that it has no long silences. With `--listen`, that every part of the text is heard |
 | `transcribe` | That the sound was read to its end, that there is no speech without text, and that every word reached the files |
@@ -351,6 +353,30 @@ memory; by instrument, 76 seconds. The model is [HTDemucs 6s](https://github.com
 **Its license is not clear.** The code of HTDemucs is MIT, but its authors declare no license for the model
 itself, which learnt from songs that are not public. mediaforge says it before downloading it. Bear it in
 mind before using it for more than yourself.
+
+## remix: join the parts of a song again
+
+```bash
+uv run mediaforge remix song.m4a --without guitar                      # to play it yourself: song_mix.wav
+uv run mediaforge remix song.m4a --volume vocals=30 --volume bass=150  # the voice low, and more bass
+uv run mediaforge remix song.m4a --without vocals -o C:\Parts          # with the parts in another folder
+```
+
+It uses the files that `stems` left, without the model, so it takes seconds. On the page, it is in Separate:
+choose **All at once, as a mixer**, and hear each change while the song plays.
+
+- The parts are `vocals` and `instrumental`. After `stems --parts instruments`, they are also `drums`, `bass`,
+  `guitar`, `piano` and `other`.
+- `--without` leaves a part out, and `--volume` says how loud it is: 100 is as in the song, and 200, twice as much,
+  is the most. Both can be repeated. The parts that you do not name stay as in the song.
+- `instrumental` is the sum of the instruments, so give its volume, or that of some of them, but not both.
+- If there are several results of a song, the last one is used. On the page, you choose which.
+- The mix goes beside the parts. Later ones are `song_mix_2.wav` and so on: `--overwrite` replaces the first
+  one instead. In a folder, the mixes are skipped, as the parts are.
+- `--format` is `wav`, `flac` or `m4a`, as in `stems`.
+- If the mix would be distorted, all of it is made quieter, and a note says how much.
+- A part that is left out can still be heard a little, as the separation is not perfect.
+- To put the mix in the video that it came from, use `mux`.
 
 ## cutout: remove the background of pictures
 

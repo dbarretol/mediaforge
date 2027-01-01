@@ -10,6 +10,7 @@ import Icon from './Icon.svelte';
 let {
   media,
   added = null,
+  levels = [],
   own = true,
   marks = [],
   waves,
@@ -17,6 +18,8 @@ let {
   media: Media;
   /** A sound heard over the video, with its offset. */
   added?: Source | null;
+  /** How loud each of its tracks is, if it has several. */
+  levels?: number[];
   /** Whether the video's own sound is heard. */
   own?: boolean;
   marks?: number[];
@@ -43,10 +46,23 @@ let ownSound = $state.raw<OffsetSound | null>(null);
 const addedSource = $derived(added);
 const ownSource = $derived<Source | null>(
   own && !native && first
-    ? { path: media.path, stream: first.index, duration: first.duration, offset: 0 }
+    ? {
+        tracks: [{ path: media.path, stream: first.index }],
+        duration: first.duration,
+        offset: 0,
+      }
     : null,
 );
 
+$effect(() => {
+  // Only who adjusts a sound needs it exact. In a song, each correction is heard as a small cut.
+  const tolerance = !media.picture ? 0.05 : waves ? 0.03 : 0.008;
+  for (const sound of [addedSound, ownSound]) if (sound) sound.tolerance = tolerance;
+});
+// Before the source, which takes them when it starts.
+$effect(() => {
+  if (addedSound) addedSound.levels = levels;
+});
 $effect(() => {
   if (addedSound) addedSound.source = addedSource;
 });
@@ -69,7 +85,6 @@ onMount(() => {
   addedSound = new OffsetSound(context, gain);
   ownSound = new OffsetSound(context, gain);
   for (const sound of [addedSound, ownSound]) {
-    if (!media.picture) sound.tolerance = 0.05;
     sound.onProblem = (text) => {
       app.notice = { tone: 'error', text };
     };
@@ -240,6 +255,7 @@ function goTo(e: Event & { currentTarget: HTMLInputElement }) {
 <style>
   .player { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: var(--space-2); min-height: 0; padding: var(--space-4); background: var(--canvas); }
   .player.waves { --names: 7.5rem; --wave: 4.5rem; --wave-many: 2.25rem; grid-template-rows: minmax(0, 1fr) auto auto auto; }
+  .player.waves:has(:global(.mixer)) { --names: 20rem; }
   .player.waves .timeline { margin-left: var(--names); }
   .player.sound { --wave: 8rem; --wave-many: 5rem; grid-template-rows: minmax(0, 1fr) auto auto; }
   .sound .screen { display: none; }

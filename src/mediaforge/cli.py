@@ -53,6 +53,7 @@ from mediaforge.split.check import check_parts
 from mediaforge.split.cuts import read_cuts
 from mediaforge.split.plan import SplitPlan, output_folder
 from mediaforge.stems import models as stem_models
+from mediaforge.stems.mix import LOUDEST, last_result, mix
 from mediaforge.stems.run import Format as StemFormat
 from mediaforge.stems.run import Parts, separate
 from mediaforge.stems.tools import StemTools
@@ -520,6 +521,81 @@ def stems_command(
         return f"{names} and {last.name}", done.checked
 
     _for_each(songs, output_dir, make, deep=recursive, find=find_songs)
+
+
+@app.command("remix")
+def remix_command(
+    songs: Annotated[
+        list[Path],
+        typer.Argument(exists=True, help="Songs that stems separated, or folders with them."),
+    ],
+    without: Annotated[
+        list[str] | None,
+        typer.Option(metavar="PART", help="A part to leave out, such as vocals or guitar."),
+    ] = None,
+    volume: Annotated[
+        list[str] | None,
+        typer.Option(metavar="PART=PERCENT", help="How loud a part is, such as vocals=30."),
+    ] = None,
+    kind: Annotated[
+        StemFormat,
+        typer.Option("--format", help="flac takes less, and m4a much less, losing a little."),
+    ] = "wav",
+    recursive: Recursive = False,
+    output_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--output-dir",
+            "-o",
+            help="Folder with the parts, if they are not beside the song. The mix goes there too.",
+        ),
+    ] = None,
+    overwrite: Overwrite = False,
+) -> None:
+    """Join the parts of a song again, each as loud as you want: <name>_mix.wav.
+
+    The parts are vocals and instrumental or, after stems --parts instruments, also drums, bass,
+    guitar, piano and other. Those that you do not name stay as in the song: 100 is as it was, and
+    200 the most. The last parts made are used. Later mixes get a number."""
+    volumes = _volumes(without or [], volume or [])
+
+    def make(path: Path, folder: Path, progress: Progress) -> tuple[Path, Checked]:
+        with recorded("remix", path, volumes=volumes, format=kind) as diary:
+            done = mix(
+                path,
+                last_result(path, folder),
+                volumes,
+                kind=kind,
+                overwrite=overwrite,
+                on_stage=_stages(path, progress),
+            )
+            diary.append(done.checked)
+        for note in done.notes:
+            progress.console.print(f"- {path.name}: {note}", markup=False, highlight=False)
+        return done.file, done.checked
+
+    _for_each(songs, output_dir, make, deep=recursive, find=find_songs)
+
+
+def _volumes(without: list[str], volume: list[str]) -> dict[str, float]:
+    found = dict.fromkeys((name.strip().lower() for name in without), 0.0)
+    for text in volume:
+        name, _, percent = text.partition("=")
+        name = name.strip().lower()
+        try:
+            loud = float(percent.strip().removesuffix("%")) / 100
+        except ValueError:
+            loud = -1.0
+        if not 0 <= loud <= LOUDEST:
+            raise typer.BadParameter(
+                f"{text}: write the part and a number from 0 to {100 * LOUDEST:.0f}, as vocals=30."
+            )
+        if name in found:
+            raise typer.BadParameter(f"{name} is there twice.")
+        found[name] = loud
+    if not found:
+        raise typer.BadParameter("Say what to change, with --without or --volume.")
+    return found
 
 
 VoiceOption = Annotated[

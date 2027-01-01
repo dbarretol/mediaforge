@@ -13,8 +13,9 @@ from mediaforge.errors import Cancelled, MediaError
 from mediaforge.media.files import find_songs
 from mediaforge.media.probe import probe
 from mediaforge.stems import demucs, pieces, tools
-from mediaforge.stems.check import check_stems
+from mediaforge.stems.check import check_mix, check_stems
 from mediaforge.stems.engine import CHANNELS, RATE, Sound
+from mediaforge.stems.mix import choose, last_result, mix
 from mediaforge.stems.pieces import Song, separated
 from mediaforge.stems.run import Format, Separated, find_results, outputs, separate
 
@@ -304,3 +305,105 @@ def test_the_spectrum_has_a_way_back() -> None:
     np.testing.assert_allclose(
         demucs.spectrum(back)[:, :2000, 5:-5], waves[:, :2000, 5:-5], atol=0.02
     )
+
+
+def test_the_parts_are_mixed_again(tmp_path: Path) -> None:
+    song = make_song(tmp_path / "song.wav")
+    separate(song, tmp_path, PretendBand, parts="instruments")
+    found = last_result(song, tmp_path)
+    assert found.names == ["vocals", "instrumental", "drums", "bass", "guitar", "piano", "other"]
+    parts = dict(zip(found.names, map(heard, found.files), strict=True))
+    done = mix(song, found, {"vocals": 0.5, "guitar": 0, "bass": 2})
+    assert done.file == tmp_path / "song_mix.wav" and not done.notes
+    wanted = parts["vocals"] / 2 + parts["drums"] + 2 * parts["bass"] + parts["other"]
+    np.testing.assert_allclose(heard(done.file), wanted, atol=2e-4)
+    assert not done.checked.warnings and "each part with its volume" in done.checked.text
+    # Later ones stay beside it, and a mix is not one more song, nor one more part.
+    second = mix(song, found, {"vocals": 0}, kind="m4a")
+    assert second.file.name == "song_mix.m4a" and not second.checked.warnings
+    assert mix(song, found, {"vocals": 0}).file.name == "song_mix_2.wav"
+    assert mix(song, found, {"vocals": 0}, overwrite=True).file.name == "song_mix.wav"
+    np.testing.assert_allclose(heard(tmp_path / "song_mix.wav"), parts["instrumental"], atol=1e-4)
+    assert find_songs([tmp_path]) == [song]
+    assert [one.files for one in find_results(song, tmp_path)] == [found.files]
+
+
+def test_the_music_is_never_counted_twice(tmp_path: Path) -> None:
+    song = make_song(tmp_path / "song.wav")
+    separate(song, tmp_path, PretendBand, parts="instruments")
+    found = last_result(song, tmp_path)
+    file = dict(zip(found.names, found.files, strict=True))
+    instruments = found.names[2:]
+    half = dict.fromkeys(instruments, 0.5)
+    halves = [(file["vocals"], 1.0), (file["instrumental"], 0.5)]
+    assert choose(found, {"instrumental": 0.5}) == choose(found, half) == halves
+    assert choose(found, dict.fromkeys(instruments, 0)) == halves[:1]
+    assert choose(found, {"drums": 0}) == [
+        (file[name], 1.0) for name in ("vocals", "bass", "guitar", "piano", "other")
+    ]
+    # Without the file of the music, as the first version left them.
+    file["instrumental"].unlink()
+    older = last_result(song, tmp_path)
+    assert [one for one, _ in choose(older, {})] == older.files
+    for wrong, why in (
+        ({"instrumental": 0.5, "drums": 1}, "sum of the instruments"),
+        (dict.fromkeys(["vocals", *instruments], 0), "Nothing would be heard"),
+        ({"trumpet": 1}, "no trumpet here"),
+        ({"vocals": 2.1}, "from 0 to 200%"),
+    ):
+        with pytest.raises(MediaError, match=why):
+            choose(found, wrong)
+
+
+def test_a_mix_that_is_too_loud_is_lowered(tmp_path: Path) -> None:
+    song = make_song(tmp_path / "song.wav", left=0.8)
+    go(song, tmp_path)
+    done = mix(song, last_result(song, tmp_path), {"vocals": 2})
+    assert "4.1 dB quieter than you asked" in done.notes[0]
+    sound = heard(done.file)
+    assert np.abs(sound[:, 0]).max() == pytest.approx(1, abs=0.001)
+    assert np.abs(sound[:, 1]).max() == pytest.approx(0.3 / 1.6, abs=0.001)
+    assert not done.checked.warnings
+
+
+def test_the_check_of_a_mix_notices_another_volume(tmp_path: Path) -> None:
+    song = make_song(tmp_path / "song.wav")
+    voice, music = go(song, tmp_path).files
+    assert not check_mix([(voice, 1), (music, 1)], song).warnings
+    assert "not sound like" in check_mix([(voice, 1), (music, 0.5)], song).warnings[0]
+    assert "not sound like" in check_mix([(voice, 1)], song).warnings[0]
+    short = tmp_path / "short.wav"
+    samples.ffmpeg("-i", song, "-t", "3", short)
+    assert "short.wav lasts" in check_mix([(voice, 1), (music, 1)], short).warnings[0]
+
+
+def test_stopping_a_mix_leaves_nothing(tmp_path: Path) -> None:
+    song, cancel = make_song(tmp_path / "song.wav"), Event()
+    go(song, tmp_path)
+    before = sorted(tmp_path.iterdir())
+
+    def stop(stage: str, _: float) -> None:
+        if stage == "Writing":
+            cancel.set()
+
+    with pytest.raises(Cancelled):
+        mix(song, last_result(song, tmp_path), {}, on_stage=stop, cancel=cancel)
+    assert sorted(tmp_path.iterdir()) == before
+
+
+def test_the_command_to_mix(tmp_path: Path) -> None:
+    song = make_song(tmp_path / "song.wav")
+
+    def ask(*options: str) -> tuple[int, str]:
+        result = CliRunner().invoke(cli.app, ["remix", str(song), *options])
+        return result.exit_code, result.output.replace("\n", "")
+
+    code, said = ask("--without", "vocals")
+    assert code == 1 and "Separate it first" in said
+    go(song, tmp_path)
+    code, said = ask("--without", "Vocals", "--volume", "instrumental=50%", "--format", "flac")
+    assert code == 0 and "song_mix.flac" in said
+    assert np.abs(heard(tmp_path / "song_mix.flac")).max() == pytest.approx(0.15, abs=0.001)
+    for wrong in ([], ["--volume", "vocals"], ["--volume", "vocals=300"]):
+        assert ask(*wrong)[0] == 2
+    assert ask("--without", "vocals", "--volume", "vocals=30")[0] == 2

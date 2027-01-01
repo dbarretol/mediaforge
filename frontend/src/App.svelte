@@ -6,6 +6,7 @@ import CutoutPanel from './components/CutoutPanel.svelte';
 import CutoutView from './components/CutoutView.svelte';
 import Icon from './components/Icon.svelte';
 import KeysDialog from './components/KeysDialog.svelte';
+import MixerView from './components/MixerView.svelte';
 import Modal from './components/Modal.svelte';
 import MuxPanel from './components/MuxPanel.svelte';
 import Notice from './components/Notice.svelte';
@@ -23,6 +24,7 @@ import ToolChooser from './components/ToolChooser.svelte';
 import TranscribePanel from './components/TranscribePanel.svelte';
 import { app, type Place } from './state/app.svelte';
 import { neighbour } from './state/marks';
+import { mixed, room, volumes } from './state/mixer';
 import { clock, fileSize } from './state/time';
 import { toolsFor } from './state/tools';
 
@@ -62,18 +64,37 @@ $effect(() => {
     if (key === stemsKey) waves = found;
   });
 });
+const mixing = $derived(Boolean(app.stems && app.options.stems.mixing));
+/** What the mix has, and how loud. Apart from the sound, which does not start again with them. */
+const mix = $derived(mixed(app.stems?.names ?? []));
+const levels = $derived(volumes(mix, app.options.stems.faders));
+const lowered = $derived.by(() => {
+  if (!mixing || !waves || !app.stems) return [];
+  const { names } = app.stems;
+  const drawn = waves.sounds;
+  const less = room(
+    mix.map((name) => drawn[names.indexOf(name) + 1] ?? []),
+    levels,
+  );
+  return levels.map((level) => level * less);
+});
 /** Heard instead of the sound of the file, if it is not that one. */
 const stem = $derived.by(() => {
   if (!app.video || !app.stems || !waves) return null;
   const { path, duration, sounds } = app.video;
+  if (mixing) {
+    const { names, files } = app.stems;
+    const tracks = mix.map((name) => ({ path: files[names.indexOf(name)], stream: 0 }));
+    return { tracks, duration, offset: 0 };
+  }
   if (part) {
     // Another result can have fewer parts, for a moment before going back to the song.
     const file = app.stems.files[part - 1];
-    return file ? { path: file, stream: 0, duration, offset: 0 } : null;
+    return file ? { tracks: [{ path: file, stream: 0 }], duration, offset: 0 } : null;
   }
   return waves.stream === sounds[0]?.index
     ? null
-    : { path, stream: waves.stream, duration, offset: 0 };
+    : { tracks: [{ path, stream: waves.stream }], duration, offset: 0 };
 });
 
 const added = $derived(
@@ -81,8 +102,7 @@ const added = $derived(
     ? stem
     : track && app.audio && hear !== 'own'
       ? {
-          path: app.audio.path,
-          stream: track.index,
+          tracks: [{ path: app.audio.path, stream: track.index }],
           duration: track.duration,
           offset: app.draft.offset,
         }
@@ -132,6 +152,8 @@ function onkeydown(e: KeyboardEvent) {
   if (!app.video || app.video.still || e.altKey) return; // a picture has no player
   // The controls keep the keys they already use.
   if (e.key === ' ' && at.matches('button, a, summary, input:not([type=range])')) return;
+  // Those of the mixer move with the arrows, as the position has its own slider.
+  if (at.closest('.mixer') && at.matches('input') && /^(Arrow|Home|End)/.test(e.key)) return;
   if (at.matches('input[type=radio]') && e.key.startsWith('Arrow')) return;
   const action = PLAIN[e.key.length === 1 ? e.key.toLowerCase() : e.key];
   if (action) {
@@ -199,7 +221,8 @@ function drop(e: DragEvent) {
 </script>
 
 {#snippet drawn(playing: boolean)}
-  <StemsView files={app.stems?.files ?? []} {waves} {playing} length={app.video?.duration ?? 1} bind:heard={part} />
+  {#if mixing}<MixerView names={app.stems?.names ?? []} {mix} {levels} {waves} length={app.video?.duration ?? 1} />
+  {:else}<StemsView names={app.stems?.names ?? []} {waves} {playing} length={app.video?.duration ?? 1} bind:heard={part} />{/if}
 {/snippet}
 
 <svelte:window
@@ -257,7 +280,7 @@ function drop(e: DragEvent) {
     <div class={['work', { review: app.review }]}>
       {#key app.video}
         {#if app.video.still}<CutoutView media={app.video} />{:else}
-        <Player media={app.video} {added} own={!stem && (!track || hear !== 'new')} marks={app.marks} waves={app.stems && drawn} />{/if}
+        <Player media={app.video} {added} levels={lowered} own={!stem && (!track || hear !== 'new')} marks={app.marks} waves={app.stems && drawn} />{/if}
         <aside>
           {#if app.review}{#key app.review}<ReviewPanel review={app.review} />{/key}{:else}
           <nav aria-label="Tools">

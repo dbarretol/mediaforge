@@ -1,6 +1,7 @@
 /** What is chosen in the tools that work on several files. It lasts while the video is open, so
  * that a look at another tool loses nothing. */
 import type { CutoutModel, Parts, SpeakModel, SpeechModel, Voice } from '../api';
+import type { Faders } from './mixer';
 import type { Outline } from './outline';
 
 export const freshOptions = () => ({
@@ -29,6 +30,10 @@ export const freshOptions = () => ({
     format: 'wav' as 'wav' | 'flac' | 'm4a',
     track: 1,
     outputDir: null as string | null,
+    /** All the parts at once, each with its volume, instead of one alone. */
+    mixing: false,
+    faders: {} as Faders,
+    mixFormat: 'wav' as 'wav' | 'flac' | 'm4a',
   },
   cutout: {
     more: [] as string[],
