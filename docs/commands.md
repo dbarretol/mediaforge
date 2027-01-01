@@ -303,7 +303,7 @@ all of them, in a few seconds and without downloading them:
 uv run mediaforge stems song.m4a                  # writes song_vocals.wav and song_instrumental.wav
 uv run mediaforge stems song.mp4 --format m4a     # from a video, and several times smaller
 uv run mediaforge stems C:\Music -r -o C:\Parts   # every song, with the folders inside
-uv run mediaforge stems song.m4a --keep-both     # again, as song_vocals_2.wav and song_instrumental_2.wav
+uv run mediaforge stems song.m4a --keep-both      # again, as song_vocals_2.wav and song_instrumental_2.wav
 ```
 
 It takes audio or video. `vocals` has who sings, and `instrumental` all the rest. Both are as long as
