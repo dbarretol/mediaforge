@@ -209,3 +209,18 @@ sha256 = "409b69248798fcdc2542330c76953d230710f19b057e59cb82fdc3c4cf71265c"
 path = "tokenizer.json"
 size = 3_497
 sha256 = "77a02c8e164413299b4b4c403b14f8e0e1c1b727db4d46a09d6327b861060a34"
+
+[[model]]
+title = "HTDemucs 6s"
+tool = "stems"
+use = "To separate the voice of a song from its music"
+folder = "htdemucs-6s"
+page = "https://github.com/adefossez/demucs"
+license = "None declared for the model. Its code is MIT"
+source = "Ryan5453/unblend"
+revision = "6a39938a4d3bf16e243ce826f2b9e76a8a18a4f7"
+
+[[model.file]]
+path = "htdemucs_6s_fp32.onnx"
+size = 110_395_774
+sha256 = "4d22f22858ee831f9165ecc8ee63439666e4d0a99ff9088770508b94896437e9"

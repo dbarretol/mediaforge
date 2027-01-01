@@ -23,7 +23,13 @@ from mediaforge.cutout.run import Format, cut_out
 from mediaforge.cutout.tools import CutoutTools
 from mediaforge.errors import MediaError
 from mediaforge.history import recorded
-from mediaforge.media.files import find_pictures, find_recordings, find_texts, find_videos
+from mediaforge.media.files import (
+    find_pictures,
+    find_recordings,
+    find_songs,
+    find_texts,
+    find_videos,
+)
 from mediaforge.media.packets import Checked, try_to_check
 from mediaforge.mux import run as muxing
 from mediaforge.mux.check import check_mux
@@ -46,6 +52,10 @@ from mediaforge.split import run as splitting
 from mediaforge.split.check import check_parts
 from mediaforge.split.cuts import read_cuts
 from mediaforge.split.plan import SplitPlan, output_folder
+from mediaforge.stems import models as stem_models
+from mediaforge.stems.run import Format as StemFormat
+from mediaforge.stems.run import separate
+from mediaforge.stems.tools import StemTools
 from mediaforge.times import format_time, parse_time
 from mediaforge.transcribe import models
 from mediaforge.transcribe.run import Options, hear, transcribe
@@ -336,7 +346,7 @@ def snapshots_command(
     _for_each(videos, output_dir, make, deep=recursive)
 
 
-AnyModel = Literal["parakeet", "cohere", "birefnet", "rmbg", "piper", "kokoro"]
+AnyModel = Literal["parakeet", "cohere", "birefnet", "rmbg", "piper", "kokoro", "demucs"]
 
 _MODEL_HELP = (
     "parakeet: the usual one. It copes better with mixed languages, and marks doubtful words. "
@@ -426,7 +436,7 @@ def cutout_command(
     work is done on this computer. The first time, the model is downloaded. Glass and
     other transparent things often come out wrong."""
     tools = CutoutTools(model, graphics=not processor)
-    _say_licence(model, tools)
+    _say_licence(cutout_models.LICENCE_NOTES[model], tools)
 
     def make(path: Path, folder: Path, progress: Progress) -> tuple[Path, Checked]:
         show = _stages(path, progress)
@@ -446,6 +456,52 @@ def cutout_command(
         return done.file, done.checked
 
     _for_each(pictures, output_dir, make, deep=recursive, find=find_pictures)
+
+
+@app.command("stems")
+def stems_command(
+    songs: Annotated[
+        list[Path],
+        typer.Argument(exists=True, help="Songs or videos, or folders with them inside."),
+    ],
+    kind: Annotated[
+        StemFormat,
+        typer.Option("--format", help="flac takes less, and m4a much less, losing a little."),
+    ] = "wav",
+    track: Annotated[int, typer.Option(min=1, help="Which audio track, if there are many.")] = 1,
+    recursive: Recursive = False,
+    output_dir: Annotated[
+        Path | None,
+        typer.Option("--output-dir", "-o", help="Folder for the results. By default, each one's."),
+    ] = None,
+    overwrite: Overwrite = False,
+) -> None:
+    """Separate the voice of a song from its music: <name>_vocals.wav and <name>_instrumental.wav.
+
+    All the work is done on this computer. The first time, the model is downloaded. A little of
+    one part can be heard in the other."""
+    tools = StemTools()
+    _say_licence(stem_models.LICENCE_NOTES[tools.choice], tools)
+
+    def make(path: Path, folder: Path, progress: Progress) -> tuple[str, Checked]:
+        show = _stages(path, progress)
+        with recorded("stems", path, model=tools.choice, format=kind, track=track) as diary:
+            done = separate(
+                path,
+                folder,
+                lambda: tools.load(show),
+                kind=kind,
+                track=track,
+                overwrite=overwrite,
+                on_stage=show,
+            )
+            diary.append(done.checked)
+        for note in done.notes:
+            progress.console.print(f"- {path.name}: {note}", markup=False, highlight=False)
+        voice, music = done.files
+        return f"{voice} and {music.name}", done.checked
+
+    _for_each(songs, output_dir, make, deep=recursive, find=find_songs)
 
 
 VoiceOption = Annotated[
@@ -662,9 +718,9 @@ def _agreed[Source: Path | str](
     return typer.confirm(f"With {model} it may take about {clock(work)} or more. Go on?")
 
 
-def _say_licence(model: cutout_models.Choice, tools: CutoutTools) -> None:
+def _say_licence(note: str, tools: CutoutTools | StemTools) -> None:
     """Before the download, for the person to stop it if the model is not for them."""
-    if tools.to_download() and (note := cutout_models.LICENCE_NOTES[model]):
+    if note and tools.to_download():
         typer.echo(f"- {note}")
 
 
@@ -686,14 +742,15 @@ def models_command(context: typer.Context) -> None:
     cutouts = [(choice, (model,)) for choice, model in cutout_models.FOR_CUTOUT.items()]
     voices = [(choice, voice_models.of(choice)) for choice in voice_models.FOR_SPEECH]
     speech = (*uses, ("any", models.FOR_ANY), ("speakers", models.FOR_SPEAKERS))
-    for use, group in (*speech, *cutouts, *voices):
+    stems = [(choice, (model,)) for choice, model in stem_models.FOR_STEMS.items()]
+    for use, group in (*speech, *cutouts, *voices, *stems):
         for model in group:
             here = not downloads.missing((model,), root)
             state = "on this computer" if here else "not downloaded"
             typer.echo(f"{use:9} {model.folder:29} {file_size(model.size):>9}  {state}")
     size = downloads.on_disk(models.every(), root)
     size += cutout_models.on_disk(cutout_models.every(), root)
-    size += downloads.on_disk(voice_models.every(), root)
+    size += downloads.on_disk((*voice_models.every(), *stem_models.every()), root)
     typer.echo(f"They take {file_size(size)} in {root}")
     last = availability.last_check()
     if last is None:
@@ -745,7 +802,8 @@ def models_download_command(
     model: Annotated[
         AnyModel,
         typer.Option(
-            help=f"To transcribe: {_MODEL_HELP} For cutout: {_CUTOUT_HELP} To speak: {_VOICE_HELP}"
+            help=f"To transcribe: {_MODEL_HELP} For cutout: {_CUTOUT_HELP} To speak: {_VOICE_HELP} "
+            "To separate songs: demucs."
         ),
     ] = "parakeet",
     speakers: Annotated[
@@ -759,10 +817,17 @@ def models_download_command(
     with _errors():
         if model == "birefnet" or model == "rmbg":
             tools = CutoutTools(model)
-            _say_licence(model, tools)
+            _say_licence(cutout_models.LICENCE_NOTES[model], tools)
             with _progress() as progress:
                 tools.download(_stages(Path("Models"), progress))
             typer.echo("The cutout model is ready.")
+            return
+        if model == "demucs":
+            separator = StemTools(model)
+            _say_licence(stem_models.LICENCE_NOTES[model], separator)
+            with _progress() as progress:
+                separator.download(_stages(Path("Models"), progress))
+            typer.echo("The model that separates songs is ready.")
             return
         if model == "piper" or model == "kokoro":
             with _progress() as progress:
@@ -783,10 +848,15 @@ def models_remove_command(
 ) -> None:
     """Delete the models to free their space. They are downloaded again when needed."""
     root = downloads.models_folder()
-    one = {**models.FOR_TEXT, **cutout_models.FOR_CUTOUT}
+    one = {**models.FOR_TEXT, **cutout_models.FOR_CUTOUT, **stem_models.FOR_STEMS}
     named = {name: (each,) for name, each in one.items()}
     named |= {choice: voice_models.of(choice) for choice in voice_models.FOR_SPEECH}
-    every_one = (*models.every(), *cutout_models.every(), *voice_models.every())
+    every_one = (
+        *models.every(),
+        *cutout_models.every(),
+        *voice_models.every(),
+        *stem_models.every(),
+    )
     chosen = named[model] if model else every_one
     size = cutout_models.on_disk(chosen, root)
     if not size:
@@ -940,7 +1010,7 @@ def ui_command(
 def _for_each(
     sources: list[Path],
     folder: Path | None,
-    make: Callable[[Path, Path, Progress], tuple[Path, Checked]],
+    make: Callable[[Path, Path, Progress], tuple[Path | str, Checked]],
     *,
     deep: bool,
     find: Callable[..., list[Path]] = find_videos,

@@ -12,7 +12,7 @@ from mediaforge.errors import Cancelled, MediaError
 from mediaforge.media.ffmpeg import run_ffmpeg
 from mediaforge.media.output import check_output, finished_file
 from mediaforge.media.packets import Checked, try_to_check
-from mediaforge.media.probe import Media, Stream, probe
+from mediaforge.media.probe import Media, Stream, audio_track, probe
 from mediaforge.times import format_time
 from mediaforge.transcribe.check import check_transcript
 from mediaforge.transcribe.speakers import assign
@@ -81,7 +81,7 @@ def transcribe(
     files = files_of(path, folder)
     check_not_corrected(files)
     media = probe(path)
-    stream = _track(media, options.track)
+    stream = audio_track(media, options.track)
     tools = load()
 
     sound = read_sound(media, stream, report, cancel)
@@ -149,15 +149,6 @@ def read_sound(media: Media, stream: Stream, report: Stage, cancel: Event | None
 def hear(path: Path, load: Callable[[], Tools], report: Stage, cancel: Event | None = None) -> str:
     """Only the words, for a tool that wants to check a speech that it wrote."""
     engine, media = load().engine, probe(path)
-    sound = read_sound(media, _track(media, 1), report, cancel)
+    sound = read_sound(media, audio_track(media, 1), report, cancel)
     report("Listening to the result", 0)
     return " ".join(word.text for word in engine.words(sound))
-
-
-def _track(media: Media, number: int) -> Stream:
-    tracks = media.of_kind("audio")
-    if not tracks:
-        raise MediaError(f"{media.path.name} has no audio.")
-    if number > len(tracks):
-        raise MediaError(f"{media.path.name} has {len(tracks)} audio track(s), not {number}.")
-    return tracks[number - 1]

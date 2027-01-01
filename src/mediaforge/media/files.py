@@ -27,6 +27,9 @@ CUTOUT_ENDING = "_cutout"
 _CUTOUT = re.compile(rf"{CUTOUT_ENDING}(_(rmbg|birefnet)(_\d+)?)?$")
 
 
+STEM_ENDINGS = ("_vocals", "_instrumental")
+"""In the names of the parts of a song."""
+
 # A folder with both holds the archive of a video, and its summary is not one more video.
 ARCHIVE_MARKS = frozenset({"archive.json", "fingerprint.npz"})
 
@@ -49,6 +52,22 @@ def find_pictures(sources: list[Path], *, deep: bool = False) -> list[Path]:
     if not wanted:
         raise MediaError("There are no pictures there, except for cutouts.")
     return wanted
+
+
+def find_songs(sources: list[Path], *, deep: bool = False) -> list[Path]:
+    """Like find_recordings. The parts that are beside their song are results: skipped."""
+    given = {source.resolve() for source in sources}
+    found = find_recordings(sources, deep=deep)
+    songs = {path.with_suffix("") for path in found}
+
+    def is_part(path: Path) -> bool:
+        name = path.stem
+        return any(
+            name.endswith(ending) and path.with_name(name.removesuffix(ending)) in songs
+            for ending in STEM_ENDINGS
+        )
+
+    return [path for path in found if path in given or not is_part(path)]
 
 
 def find_texts(sources: list[Path], *, deep: bool = False) -> list[Path]:
