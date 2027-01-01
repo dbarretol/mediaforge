@@ -16,9 +16,14 @@ _BLOCK = 1 << 20
 
 @dataclass(frozen=True)
 class ModelFile:
-    name: str
+    path: str
+    """In the repository. Here it is kept without its folders."""
     size: int
     sha256: str
+
+    @property
+    def name(self) -> str:
+        return self.path.rpartition("/")[2]
 
 
 @dataclass(frozen=True)
@@ -27,6 +32,7 @@ class Model:
     source: str
     """A repository in Hugging Face, with the exact revision."""
     files: tuple[ModelFile, ...]
+    title: str = ""
 
     @property
     def size(self) -> int:
@@ -46,6 +52,10 @@ def models_folder() -> Path:
     if local := os.environ.get("LOCALAPPDATA"):
         return Path(local) / "mediaforge" / "models"
     return Path.home() / ".cache" / "mediaforge" / "models"
+
+
+def address(model: Model, file: ModelFile) -> str:
+    return f"https://huggingface.co/{model.source}/{file.path}"
 
 
 def missing(models: tuple[Model, ...], root: Path) -> list[tuple[Model, ModelFile]]:
@@ -105,7 +115,7 @@ def download(
         digest = hashlib.sha256()
         with finished_file(out, overwrite=True) as part:
             try:
-                url = f"https://huggingface.co/{model.source}/{file.name}"
+                url = address(model, file)
                 with urllib.request.urlopen(url, timeout=30) as answer, part.open("wb") as target:
                     while block := answer.read(_BLOCK):
                         if cancel is not None and cancel.is_set():

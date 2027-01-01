@@ -41,7 +41,7 @@ class VoiceTools:
         return sum(file.size for _, file in self._missing())
 
     def _missing(self) -> list[tuple[downloads.Model, downloads.ModelFile]]:
-        return downloads.missing(models.FOR_SPEECH[self.choice], downloads.models_folder())
+        return downloads.missing((models.FOR_SPEECH[self.choice],), downloads.models_folder())
 
     def download(self, report: Stage, cancel: Event | None = None) -> None:
         """Fetch what is not here yet."""

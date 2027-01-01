@@ -10,7 +10,7 @@ import onnxruntime
 from piper_tts.phonemize_espeak import EspeakPhonemizer
 
 from mediaforge.speak.engine import ACCENT, Sound
-from mediaforge.speak.models import KOKORO, KOKORO_SYMBOLS, KOKORO_VOICE
+from mediaforge.speak.models import KOKORO
 
 MOST = 500
 """Symbols at once. The model takes 510."""
@@ -28,15 +28,13 @@ class Kokoro:
     rate = 24_000
 
     def __init__(self, root: Path) -> None:
-        folder = root / KOKORO.folder
-        symbols = (folder / KOKORO_SYMBOLS.files[0].name).read_text(encoding="utf-8")
+        model, voice_file, symbols_file = (root / KOKORO.folder / one.name for one in KOKORO.files)
+        symbols = symbols_file.read_text(encoding="utf-8")
         self._symbols: dict[str, int] = json.loads(symbols)["model"]["vocab"]
         # One style for each length of text.
-        voice = np.fromfile(folder / KOKORO_VOICE.files[0].name, np.float32)
+        voice = np.fromfile(voice_file, np.float32)
         self._styles = voice.reshape(-1, 256)
-        self._session = onnxruntime.InferenceSession(
-            str(folder / KOKORO.files[0].name), providers=["CPUExecutionProvider"]
-        )
+        self._session = onnxruntime.InferenceSession(str(model), providers=["CPUExecutionProvider"])
         self._phonemizer = EspeakPhonemizer()
 
     def say(self, paragraph: str) -> Iterator[tuple[Sound, float]]:

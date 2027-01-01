@@ -6,33 +6,14 @@ from pathlib import Path
 from typing import Any, Literal
 
 from mediaforge import downloads
-from mediaforge.downloads import Model, ModelFile
+from mediaforge.downloads import Model
+from mediaforge.inventory import model
 
 Choice = Literal["birefnet", "rmbg"]
 """Which model cuts out the picture. RMBG is lighter, and BiRefNet a little more precise."""
 
-BIREFNET = Model(
-    "birefnet-lite",
-    "onnx-community/BiRefNet_lite-ONNX/resolve/de15b22ba131738a16dff04aab8bdf8dc32e3ac1/onnx",
-    (
-        ModelFile(
-            "model.onnx",
-            224_005_088,
-            "5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333",
-        ),
-    ),
-)
-RMBG = Model(
-    "rmbg-1.4",
-    "briaai/RMBG-1.4/resolve/da1d078376e6691105a5530a374a010627fc60b5/onnx",
-    (
-        ModelFile(
-            "model.onnx",
-            176_153_355,
-            "8cafcf770b06757c4eaced21b1a88e57fd2b66de01b8045f35f01535ba742e0f",
-        ),
-    ),
-)
+BIREFNET = model("birefnet-lite")
+RMBG = model("rmbg-1.4")
 FOR_CUTOUT: dict[Choice, Model] = {"birefnet": BIREFNET, "rmbg": RMBG}
 
 LICENCE_NOTES: dict[Choice, str] = {
