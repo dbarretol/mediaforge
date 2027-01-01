@@ -1,7 +1,7 @@
 # mediaforge
 
 **Everyday work with audio, video and pictures, on your own computer:** replace the sound of a video,
-cut it into parts, see it at a glance, turn speech into text, remove the background of a picture, and
+cut it into parts, see it at a glance, turn speech into text and text into speech, remove the background of a picture, and
 keep the essence of the videos that take too much space. In the browser or from the command line, built on [FFmpeg](https://ffmpeg.org).
 
 ![The Split tool: a video, three marks on its timeline, and the list of the parts that they make](docs/images/split.png)
@@ -23,6 +23,7 @@ keep the essence of the videos that take too much space. In the browser or from 
 | **Snapshots** | Save single pictures at full size, loose or in a ZIP file | `talk_snapshots/` |
 | **Transcribe** | Turn speech in English or Spanish into text, say who speaks, and correct it beside the video | `talk_transcript.md` and `.json`, `talk.srt` |
 | **Cutout** | Remove the background of pictures | `photo_cutout_rmbg.png`, or `.webp` |
+| **Speak** | Read a text in Spanish aloud, for up to 2 minutes. Only from the command line for now | `notes_speech_piper.wav`, or `.m4a` |
 | **Archive** | Keep a summary, pictures and a fingerprint of a heavy video, and recognise it later | A folder, usually of 1 to 5 MB |
 
 What you can count on:
@@ -35,7 +36,7 @@ What you can count on:
   looks for speech left without text. `cutout` checks the size and the colours. `sheet` and `snapshots` check that they show the
   right moments. All of them say what they [found](docs/commands.md#what-is-checked).
 - **Private.** Everything runs on your computer, and your files are never uploaded. The network is
-  only used to download the models, the first time that you transcribe or cut out a picture.
+  only used to download the models, the first time that you transcribe, cut out a picture or read a text aloud.
 
 ## Get started
 
@@ -88,6 +89,19 @@ uv run mediaforge sheet talk.mkv
 
 `start.py` builds the interface the first time, and after each change to `frontend/`. After that,
 `uv run mediaforge ui` starts it as well.
+
+### To read texts aloud
+
+`speak` needs a part that is installed only if you ask for it. It uses
+[espeak-ng](https://github.com/espeak-ng/espeak-ng) and [Piper](https://github.com/OHF-Voice/piper1-gpl),
+whose licence is the GPL, not the MIT of mediaforge:
+
+```bash
+uv sync --extra speak          # in a clone of the repository
+```
+
+If you installed mediaforge, repeat the command of [Install it](#install-it) with `"mediaforge[speak] @ URL"` instead of the
+URL. It needs a release later than 0.2.0.
 
 ## In the browser
 
@@ -153,6 +167,7 @@ uv run mediaforge split talk.mkv --at 00:10:00 --at 00:20:00   # three parts
 uv run mediaforge sheet C:\Videos -r                           # a sheet of every video in there
 uv run mediaforge snapshots talk.mkv --every 5:00 --zip        # a picture every 5 minutes
 uv run mediaforge transcribe meeting.m4a --speakers 4 --srt    # text and subtitles
+uv run mediaforge speak notes.txt                              # read it aloud
 uv run mediaforge archive talk.mkv                             # keep its essence
 uv run mediaforge lookup downloaded.mp4                        # was it archived already?
 ```
@@ -167,9 +182,9 @@ The browser and the command line are two doors to the same tools, so both give t
 flowchart TD
     browser["Browser<br/>Svelte"] --> server["Local server<br/>FastAPI, 127.0.0.1 only"]
     terminal["Command line<br/>Typer"] --> tools
-    server --> tools["Tools<br/>mux · split · sheet · snapshots<br/>transcribe · archive"]
+    server --> tools["Tools<br/>mux · split · sheet · snapshots<br/>transcribe · speak · archive"]
     tools --> ffmpeg["FFmpeg"]
-    tools --> models["Speech models<br/>only to transcribe"]
+    tools --> models["Models<br/>to transcribe, cut out and speak"]
     originals[("Your files")] -. "only read" .-> tools
     tools --> results[("New files")]
 ```

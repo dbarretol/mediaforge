@@ -1,0 +1,69 @@
+"""Getting the model ready: downloaded the first time, and loaded once."""
+
+from collections.abc import Callable
+from importlib.util import find_spec
+from threading import Event
+
+from mediaforge import downloads
+from mediaforge.errors import MediaError
+from mediaforge.speak import models
+from mediaforge.speak.engine import Engine
+
+Stage = Callable[[str, float], None]
+"""Called with what is being done, and the part of it that is finished, from 0 to 1."""
+
+
+def check_installed() -> None:
+    """The libraries to speak are apart: one of them, espeak-ng, has another licence (GPL)."""
+    if any(find_spec(name) is None for name in ("piper_tts", "num2words")):
+        raise MediaError(
+            "The part that speaks is not installed. In a clone of the repository: "
+            "uv sync --extra speak\n"
+            "If you installed mediaforge, repeat the command of the release, with "
+            '"mediaforge[speak] @ URL" instead of the URL.'
+        )
+
+
+class VoiceTools:
+    """Shared by all the texts of one request, so that the model is loaded only once."""
+
+    def __init__(self, choice: models.Choice = "piper") -> None:
+        self.choice: models.Choice = choice
+        self._engine: Engine | None = None
+
+    def load(self, report: Stage, cancel: Event | None = None) -> Engine:
+        if self._engine is None:
+            self._engine = self._open(report, cancel)
+        return self._engine
+
+    def to_download(self) -> int:
+        """Bytes that are still to be downloaded."""
+        return sum(file.size for _, file in self._missing())
+
+    def _missing(self) -> list[tuple[downloads.Model, downloads.ModelFile]]:
+        return downloads.missing(models.FOR_SPEECH[self.choice], downloads.models_folder())
+
+    def download(self, report: Stage, cancel: Event | None = None) -> None:
+        """Fetch what is not here yet."""
+        if files := self._missing():
+            size = sum(file.size for _, file in files)
+            stage = f"Downloading the voice ({size / 1e6:.0f} MB)"
+            downloads.download(
+                files,
+                downloads.models_folder(),
+                on_progress=lambda done: report(stage, done / size),
+                cancel=cancel,
+            )
+
+    def _open(self, report: Stage, cancel: Event | None) -> Engine:
+        self.download(report, cancel)
+        report("Loading the voice", 0)
+        # These libraries take a while to load, and the other tools do not need them.
+        root = downloads.models_folder()
+        if self.choice == "kokoro":
+            from mediaforge.speak.kokoro import Kokoro
+
+            return Kokoro(root)
+        from mediaforge.speak.piper import Piper
+
+        return Piper(root)

@@ -10,6 +10,7 @@ Everything that `mediaforge` does from the command line, with all its options. T
 - [What is checked](#what-is-checked): how you know that a result is right
 - [transcribe](#transcribe-speech-to-markdown): speech to Markdown and subtitles
 - [cutout](#cutout-remove-the-background-of-pictures): remove the background of pictures
+- [speak](#speak-read-a-text-aloud): read a text aloud
 - [archive and lookup](#archive-and-lookup-keep-the-essence-of-a-heavy-video): keep the essence of
   a heavy video, and recognise it later
 - [ui](#ui-open-the-interface): open the interface in the browser
@@ -106,7 +107,7 @@ those places empty, and a warning says how many are missing.
 
 ## Many files at once
 
-`sheet`, `snapshots`, `transcribe`, `cutout`, `archive` and `lookup` take any number of files and folders:
+`sheet`, `snapshots`, `transcribe`, `cutout`, `speak`, `archive` and `lookup` take any number of files and folders:
 
 ```bash
 uv run mediaforge sheet C:\Videos -r                 # with the folders inside it
@@ -138,6 +139,7 @@ Checked: all 219771 pictures, identical; all 171696 packets of sound, identical;
 | `archive` | That the summary, the sheet and the fingerprint cover the picture from start to end |
 | `sheet`, `snapshots` | That the pictures cover the video from start to end, and that the first, the middle and the last one, read again, are of the moment that they say |
 | `cutout` | That it has the size of the picture, that the subject has its colours (or almost, in a WebP), and that something was found, but not everything |
+| `speak` | That it is not silent, that it lasts what so many words usually take, and that it has no long silences. With `--listen`, that every part of the text is heard |
 | `transcribe` | That the sound was read to its end, that there is no speech without text, and that every word reached the files |
 
 - If something does not match, a line starts with `Warning:`, the exit code is 1, and the result is
@@ -316,6 +318,63 @@ computers. A card can give a wrong result without any error, so the first pictur
 processor too, and the card is only used if both agree. That first time takes about a minute, and
 almost all the memory of a computer with 16 GB: close what you do not need. It is done again when
 OpenVINO changes. What is prepared for the card takes 290 MB more, beside the model.
+
+## speak: read a text aloud
+
+In Spanish, with the voice of a man and a Latin American pronunciation. It is
+[installed apart](../README.md#to-read-texts-aloud).
+
+```bash
+uv run mediaforge speak notes.txt                       # writes notes_speech_piper.wav
+uv run mediaforge speak notes.md --model kokoro         # slower, more natural
+uv run mediaforge speak --text "Hola a todos." -o C:\Audio
+uv run mediaforge speak notes.txt --say "OTI=oficina de tecnología" --overwrite
+```
+
+| Option | What it does |
+|---|---|
+| `--text TEXT` | Read this instead of a file. The result goes to the current folder, or to that of `-o` |
+| `--model piper\|kokoro` | Which voice. See below |
+| `--say WORD=SOUND` | How to say a word. It can be repeated |
+| `--format wav\|m4a` | `m4a` takes several times less space. By default, `wav` |
+| `--listen` | Transcribe the result, to find words that are missing. Slower, and it downloads the usual model of `transcribe` (660 MB) |
+| `--overwrite` | Replace the result if it exists |
+
+### Which voice to choose
+
+Measured on a laptop without a graphics card for this (Intel i5-1135G7), with a text of a minute and
+a half:
+
+| | Piper, the usual one | Kokoro |
+|---|---|---|
+| Work for each minute of sound | 3 seconds | 30 seconds |
+| Most memory | 380 MB | 920 MB |
+| Download | 63 MB | 326 MB |
+| How it sounds | Clear, with a very light accent of Spain | Clear, more neutral and natural |
+
+Start with Piper, and try Kokoro if it does not convince you. The results have different names, so
+both stay.
+
+### The text
+
+- **Up to 2 minutes**, some 370 words. A longer one is refused before starting, and no speech is ever
+  cut.
+- An empty line separates two paragraphs, and is heard as a pause. The marks of Markdown are not read.
+- **Figures are said in words:** dates, times, percentages, prices and numbers, with `1.250` and
+  `1,250` as the same number. `$` is read as “dólares”: for another currency, write its name. The
+  figures of a name, such as F10, are left for the voice.
+- **Words that it says wrong** can be written as they sound, with `--say` or, for always, in
+  `%LOCALAPPDATA%\mediaforge\pronunciations.txt`, one in each line:
+
+  ```text
+  # Word = how it is said
+  OTI = oficina de tecnología
+  Wi-Fi = uaifai
+  ```
+
+  Some usual ones, such as “software” and “marketing”, are already there.
+
+The voice was made by a computer: say so when someone could take it for a person.
 
 ## archive and lookup: keep the essence of a heavy video
 

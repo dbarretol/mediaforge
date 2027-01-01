@@ -20,6 +20,8 @@ PICTURE_SUFFIXES = frozenset(
     {".jpg", ".jpeg", ".png", ".webp", ".avif", ".bmp", ".gif", ".tif", ".tiff", ".heic", ".heif"}
 )
 
+TEXT_SUFFIXES = frozenset({".txt", ".md", ".markdown"})
+
 CUTOUT_ENDING = "_cutout"
 """In the names of the pictures without background, before the model and the number."""
 _CUTOUT = re.compile(rf"{CUTOUT_ENDING}(_(rmbg|birefnet)(_\d+)?)?$")
@@ -47,6 +49,11 @@ def find_pictures(sources: list[Path], *, deep: bool = False) -> list[Path]:
     if not wanted:
         raise MediaError("There are no pictures there, except for cutouts.")
     return wanted
+
+
+def find_texts(sources: list[Path], *, deep: bool = False) -> list[Path]:
+    """Like find_videos, with texts."""
+    return _find(sources, TEXT_SUFFIXES, "texts (.txt or .md)", deep)
 
 
 def _find(sources: list[Path], suffixes: frozenset[str], what: str, deep: bool) -> list[Path]:

@@ -1,0 +1,309 @@
+"""Text to speech, with a pretend voice: the real models are too big for the tests."""
+
+import json
+import subprocess
+import sys
+import wave
+from collections.abc import Iterator
+from pathlib import Path
+from threading import Event
+
+import numpy as np
+import pytest
+from typer.testing import CliRunner
+
+from mediaforge import cli, downloads
+from mediaforge.errors import Cancelled, MediaError
+from mediaforge.history import history_file
+from mediaforge.media.files import find_texts
+from mediaforge.media.probe import probe
+from mediaforge.speak import models, tools
+from mediaforge.speak.check import check_speech, not_heard
+from mediaforge.speak.engine import Sound
+from mediaforge.speak.kokoro import pack, trimmed
+from mediaforge.speak.numbers import say_numbers
+from mediaforge.speak.run import LONGEST, Spoken, speak
+from mediaforge.speak.text import (
+    paragraphs,
+    pronunciations_file,
+    read_pronunciations,
+    read_text,
+    to_say,
+    words,
+)
+from mediaforge.speak.tools import VoiceTools, check_installed
+
+TEXT = "Hola, esta es una prueba de voz.\n\nTiene dos párrafos, y cada uno se dice aparte."
+
+
+class Pretend:
+    """A tone for each word, a third of a second long."""
+
+    name = "Pretend"
+    rate = 8000
+
+    def __init__(self, seconds: float = 1 / 3, loud: float = 0.5) -> None:
+        self.seconds, self.loud = seconds, loud
+        self.said: list[str] = []
+
+    def say(self, paragraph: str) -> Iterator[tuple[Sound, float]]:
+        self.said.append(paragraph)
+        count = len(words(paragraph))
+        for number in range(1, count + 1):
+            time = np.arange(int(self.seconds * self.rate)) / self.rate
+            yield (self.loud * np.sin(time * 2764)).astype(np.float32), number / count
+
+
+def do(
+    source: Path | str, folder: Path, engine: Pretend | None = None, **options: object
+) -> Spoken:
+    return speak(source, folder, lambda: engine or Pretend(), model="piper", **options)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("written", "said"),
+    [
+        ("el 15 de marzo de 2026", "el quince de marzo de dos mil veintiséis"),
+        ("el 1 de mayo", "el primero de mayo"),
+        ("15/03/2026 y 2026-03-15", " y ".join(["quince de marzo de dos mil veintiséis"] * 2)),
+        ("a las 9:30 y a la 1:00", "a las nueve y treinta y a la una"),
+        ("1.250 y 1,250", "mil doscientos cincuenta y mil doscientos cincuenta"),
+        (
+            "el 47,5 % y el 3.05",
+            "el cuarenta y siete coma cinco por ciento y el tres punto cero cinco",
+        ),
+        ("0.125", "cero punto uno dos cinco"),
+        ("200 personas, 300 problemas", "doscientas personas, trescientos problemas"),
+        ("21 casas, 21 días, 21.000", "veintiuna casas, veintiún días, veintiún mil"),
+        ("1 año, 1 hora, página 1", "un año, una hora, página uno"),
+        ("$1, 50 € y US$ 3 millones", "un dólar, cincuenta euros y tres millones de dólares"),
+        ("1.º y 3ª", "primero y tercera"),
+        ("-5 grados", "menos cinco grados"),
+        ("en 1999. Luego", "en mil novecientos noventa y nueve. Luego"),
+        ("007", "cero cero siete"),
+        ("F10, mp3 y 4K", "F10, mp3 y 4K"),  # a name, which espeak-ng knows how to spell
+    ],
+)
+def test_figures_are_said_in_words(written: str, said: str) -> None:
+    assert say_numbers(written) == said
+
+
+def test_what_is_not_a_date_is_not_said_as_one() -> None:
+    assert "febrero" not in say_numbers("31/02/2026")
+
+
+def test_words_are_written_as_they_sound() -> None:
+    said = to_say("La ONU usa Software y PDF. La onu no.", {"pdf": "pedeefe", "ONU": "O ene u"})
+    assert said == "La O ene u usa sófuer y pedeefe. La onu no."
+
+
+def test_a_word_inside_another_is_left_alone() -> None:
+    assert to_say("Los emails y el PDFs.", {}) == "Los emails y el PDFs."
+
+
+def test_own_pronunciations_are_read(tmp_path: Path) -> None:
+    file = tmp_path / "own.txt"
+    assert read_pronunciations(file) == {}
+    file.write_text("# mine\n\nOTI = oficina\n", encoding="utf-8")
+    assert read_pronunciations(file) == {"OTI": "oficina"}
+    file.write_text("OTI oficina\n", encoding="utf-8")
+    with pytest.raises(MediaError, match="Line 1"):
+        read_pronunciations(file)
+
+
+def test_markdown_is_read_without_its_marks(tmp_path: Path) -> None:
+    file = tmp_path / "notes.md"
+    file.write_text(
+        "---\ntitle: x\n---\n# Título\nUn **texto** con [enlace](https://a.b) y `código`.\n\n"
+        "- uno\n- dos\n\n![foto](a.png)\n\nsnake_case_name sigue\n",
+        encoding="utf-8",
+    )
+    assert paragraphs(read_text(file)) == [
+        "Título.",
+        "Un texto con enlace y código.",
+        "uno.",
+        "dos.",
+        "snake_case_name sigue.",
+    ]
+
+
+def test_a_text_in_another_encoding_says_what_to_do(tmp_path: Path) -> None:
+    (tmp_path / "old.txt").write_bytes("mañana".encode("latin-1"))
+    with pytest.raises(MediaError, match="UTF-8"):
+        do(tmp_path / "old.txt", tmp_path)
+
+
+def test_a_text_is_spoken_with_a_pause_between_paragraphs(tmp_path: Path) -> None:
+    source = tmp_path / "hello.txt"
+    source.write_text(TEXT, encoding="utf-8")
+    engine, stages = Pretend(), []
+    done = do(source, tmp_path, engine, on_stage=lambda text, part: stages.append(part))
+    assert done.file == tmp_path / "hello_speech_piper.wav"
+    assert len(engine.said) == 2
+    assert done.checked.warnings == []
+    with wave.open(str(done.file)) as sound:
+        seconds = sound.getnframes() / sound.getframerate()
+    assert seconds == pytest.approx(len(words(TEXT)) / 3 + 0.6, abs=0.05)
+    assert stages == sorted(stages)
+    assert source.read_text(encoding="utf-8") == TEXT
+
+
+def test_it_can_be_written_as_m4a(tmp_path: Path) -> None:
+    done = do(TEXT, tmp_path, kind="m4a")
+    assert done.file == tmp_path / "speech_piper.m4a"
+    assert probe(done.file).of_kind("audio")[0].codec == "aac"
+
+
+def test_an_existing_result_is_kept(tmp_path: Path) -> None:
+    do(TEXT, tmp_path)
+    with pytest.raises(MediaError, match="--overwrite"):
+        do(TEXT, tmp_path)
+    do(TEXT, tmp_path, overwrite=True)
+
+
+@pytest.mark.parametrize("text", ["", " \n\n ", "***"])
+def test_an_empty_text_is_refused(tmp_path: Path, text: str) -> None:
+    with pytest.raises(MediaError, match="empty"):
+        do(text, tmp_path)
+
+
+def test_a_text_that_is_too_long_is_refused_before_loading(tmp_path: Path) -> None:
+    def load() -> Pretend:
+        raise AssertionError("the voice was loaded")
+
+    with pytest.raises(MediaError, match="02:00"):
+        speak("palabra " * 400, tmp_path, load, model="piper")
+    # Figures count as what they are said in, not as what they take on the page.
+    with pytest.raises(MediaError, match="02:00"):
+        speak("1999 " * 100, tmp_path, load, model="piper")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_one_slower_than_expected_is_not_cut(tmp_path: Path) -> None:
+    done = do("palabra " * 300, tmp_path, Pretend(seconds=0.45))
+    assert probe(done.file).duration > LONGEST
+    assert any("Nothing was cut" in note for note in done.notes)
+
+
+def test_stopping_leaves_nothing(tmp_path: Path) -> None:
+    cancel = Event()
+
+    def stop(text: str, done: float) -> None:
+        if text == "Speaking" and done > 0.3:
+            cancel.set()
+
+    with pytest.raises(Cancelled):
+        do(TEXT, tmp_path, on_stage=stop, cancel=cancel)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_silent_or_short_result_is_noticed(tmp_path: Path) -> None:
+    assert "silent" in do(TEXT, tmp_path, Pretend(loud=0)).checked.warnings[0]
+    short = do(TEXT, tmp_path, Pretend(seconds=0.05), overwrite=True)
+    assert "missing" in short.checked.warnings[0]
+
+
+def test_a_long_silence_is_noticed(tmp_path: Path) -> None:
+    file = tmp_path / "gap.wav"
+    tone = np.full(16_000 * 2, 9000, "<i2")
+    with wave.open(str(file), "wb") as sound:
+        sound.setnchannels(1)
+        sound.setsampwidth(2)
+        sound.setframerate(16_000)
+        sound.writeframes(np.concatenate([tone, np.zeros(48_000, "<i2"), tone]).tobytes())
+    warnings = check_speech(file, "una dos tres", tmp_path).warnings
+    assert warnings == ["There is a silence of 3.0 s at 00:00:02."]
+
+
+def test_what_was_not_heard_is_found() -> None:
+    text = "Pagó 1.250 dólares por el equipo. Luego volvió a su casa muy contento."
+    assert not_heard(text, "pagó mil doscientos cincuenta dólares por el equipo luego volvió") == [
+        "a su casa muy contento"
+    ]
+    # A name that was understood in another way was said.
+    assert (
+        not_heard("La doctora Ximena Echeverría habló", "la doctora simena echevaría habló") == []
+    )
+
+
+def test_what_was_not_heard_does_not_reach_the_history(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    done = do(TEXT, tmp_path, listen=lambda _: "Hola")
+    assert any("párrafos" in note for note in done.notes)
+    assert "párrafos" not in " ".join(done.checked.warnings)
+
+    monkeypatch.setattr(VoiceTools, "_open", lambda *_: Pretend())
+    given = ["speak", "--text", "Un secreto muy bien guardado.", "-o", str(tmp_path / "new")]
+    result = CliRunner().invoke(cli.app, given)
+    assert result.exit_code == 0, result.output
+    assert "--model kokoro" in result.output
+    entry = json.loads(history_file().read_text(encoding="utf-8").splitlines()[-1])
+    assert entry["tool"] == "speak"
+    assert "secreto" not in json.dumps(entry, ensure_ascii=False)
+
+
+def test_the_command_reads_folders_and_the_own_list(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    engine = Pretend()
+    monkeypatch.setattr(VoiceTools, "_open", lambda *_: engine)
+    pronunciations_file().parent.mkdir(parents=True, exist_ok=True)
+    pronunciations_file().write_text("OTI = de la lista\nTIC = tic\n", encoding="utf-8")
+    (tmp_path / "a.txt").write_text("La OTI y las TIC.", encoding="utf-8")
+    (tmp_path / "b.md").write_text("# Otro", encoding="utf-8")
+    result = CliRunner().invoke(cli.app, ["speak", str(tmp_path), "--say", "OTI=de la orden"])
+    assert result.exit_code == 0, result.output
+    assert engine.said == ["La de la orden y las tic.", "Otro."]
+    assert [path.name for path in find_texts([tmp_path])] == ["a.txt", "b.md"]
+
+
+@pytest.mark.parametrize("given", [[], ["--text", "Hola", "--say", "PDF"]])
+def test_the_command_says_what_is_missing(given: list[str]) -> None:
+    assert CliRunner().invoke(cli.app, ["speak", *given]).exit_code == 2
+
+
+def test_without_its_libraries_it_says_how_to_get_them(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(tools, "find_spec", lambda _: None)
+    with pytest.raises(MediaError, match="uv sync --extra speak"):
+        check_installed()
+
+
+def test_the_other_commands_do_not_need_its_libraries() -> None:
+    code = (
+        "import sys; sys.modules['num2words'] = sys.modules['piper_tts'] = None; "
+        "import mediaforge.cli, mediaforge.server.app"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_sentences_are_joined_in_pieces_of_a_similar_length() -> None:
+    assert pack([], 10) == []
+    assert pack(["aaaa", "bbbb", "cccc", "dddd"], 15) == ["aaaa bbbb", "cccc dddd"]
+    long = "uno, dos tres cuatro cinco"
+    pieces = pack([long], 12)
+    assert all(len(piece) <= 12 for piece in pieces)
+    assert " ".join(pieces) == long
+
+
+def test_the_silence_around_a_piece_goes() -> None:
+    quiet, loud = np.zeros(1000, np.float32), np.ones(500, np.float32)
+    assert len(trimmed(np.concatenate([quiet, loud, quiet]), 1000)) == 500 + 2 * 30 - 1
+    assert len(trimmed(quiet, 1000)) == 0
+
+
+def test_the_voices_are_listed_and_removed(monkeypatch: pytest.MonkeyPatch) -> None:
+    small = tuple(
+        downloads.Model(one.folder, "", (downloads.ModelFile(one.files[0].name, 3, ""),))
+        for one in models.FOR_SPEECH["kokoro"]
+    )
+    monkeypatch.setitem(models.FOR_SPEECH, "kokoro", small)
+    folder = downloads.models_folder() / "kokoro-82m"
+    folder.mkdir(parents=True)
+    for one in small:
+        (folder / one.files[0].name).write_bytes(b"abc")
+    listed = CliRunner().invoke(cli.app, ["models"]).output.splitlines()
+    assert [line.endswith("on this computer") for line in listed if "kokoro" in line] == [True]
+    result = CliRunner().invoke(cli.app, ["models", "remove", "--model", "kokoro", "--yes"])
+    assert result.exit_code == 0, result.output
+    assert not folder.exists()

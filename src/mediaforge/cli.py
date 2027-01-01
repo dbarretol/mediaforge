@@ -22,21 +22,27 @@ from mediaforge.cutout.run import Format, cut_out
 from mediaforge.cutout.tools import CutoutTools
 from mediaforge.errors import MediaError
 from mediaforge.history import recorded
-from mediaforge.media.files import find_pictures, find_recordings, find_videos
+from mediaforge.media.files import find_pictures, find_recordings, find_texts, find_videos
 from mediaforge.media.packets import Checked, try_to_check
+from mediaforge.media.probe import probe
 from mediaforge.mux import run as muxing
 from mediaforge.mux.check import check_mux
 from mediaforge.mux.plan import Mode, MuxOptions, default_output
 from mediaforge.sheet.moments import chosen, every, spread
 from mediaforge.sheet.sheet import SheetOptions, file_size, make_sheet
 from mediaforge.sheet.snapshots import make_snapshots
+from mediaforge.speak import models as voice_models
+from mediaforge.speak.run import Format as SoundFormat
+from mediaforge.speak.run import Spoken, speak
+from mediaforge.speak.text import pronunciation, pronunciations_file, read_pronunciations
+from mediaforge.speak.tools import VoiceTools, check_installed
 from mediaforge.split import run as splitting
 from mediaforge.split.check import check_parts
 from mediaforge.split.cuts import read_cuts
 from mediaforge.split.plan import SplitPlan, output_folder
 from mediaforge.times import format_time, parse_time
 from mediaforge.transcribe import models
-from mediaforge.transcribe.run import Options, transcribe
+from mediaforge.transcribe.run import Options, read_sound, transcribe
 from mediaforge.transcribe.tools import SpeechTools
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
@@ -324,7 +330,7 @@ def snapshots_command(
     _for_each(videos, output_dir, make, deep=recursive)
 
 
-AnyModel = Literal["parakeet", "cohere", "birefnet", "rmbg"]
+AnyModel = Literal["parakeet", "cohere", "birefnet", "rmbg", "piper", "kokoro"]
 
 _MODEL_HELP = (
     "parakeet: the usual one. It copes better with mixed languages, and marks doubtful words. "
@@ -335,6 +341,12 @@ _MODEL_HELP = (
 _CUTOUT_HELP = (
     "rmbg: the usual one, light and quick, for non-commercial use only. "
     "birefnet: a little better at hair and fine edges, but it needs up to 7 GB of memory."
+)
+
+
+_VOICE_HELP = (
+    "piper: the usual one, very light: about 3 seconds of work for each minute of sound. "
+    "kokoro: more natural and neutral, but about 10 times slower, with up to 1 GB of memory."
 )
 
 
@@ -430,6 +442,107 @@ def cutout_command(
     _for_each(pictures, output_dir, make, deep=recursive, find=find_pictures)
 
 
+@app.command("speak")
+def speak_command(
+    texts: Annotated[
+        list[Path] | None,
+        typer.Argument(exists=True, help="Texts (.txt or .md), or folders with them inside."),
+    ] = None,
+    text: Annotated[
+        str | None, typer.Option("--text", help="Read this, instead of a file.")
+    ] = None,
+    model: Annotated[voice_models.Choice, typer.Option(help=_VOICE_HELP)] = "piper",
+    say: Annotated[
+        list[str] | None,
+        typer.Option(metavar="WORD=SOUND", help="How to say a word, such as “PDF=pe de efe”."),
+    ] = None,
+    kind: Annotated[
+        SoundFormat, typer.Option("--format", help="m4a takes several times less space.")
+    ] = "wav",
+    listen: Annotated[
+        bool,
+        typer.Option(
+            "--listen",
+            help="Transcribe the result to find missing words. Slower, and the model "
+            "of transcribe is downloaded.",
+        ),
+    ] = False,
+    recursive: Recursive = False,
+    output_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--output-dir",
+            "-o",
+            help="Folder for the results. By default, each text's, or this one with --text.",
+        ),
+    ] = None,
+    overwrite: Overwrite = False,
+) -> None:
+    """Read texts in Spanish aloud, with the voice of a man: <name>_speech_<model>.wav.
+
+    Up to 2 minutes, some 370 words. All the work is done on this computer. The first time, the
+    model is downloaded."""
+    if bool(texts) == (text is not None):
+        raise typer.BadParameter("Give some texts, or one with --text.")
+    try:
+        ways = dict(map(pronunciation, say or []))
+    except ValueError as error:
+        raise typer.BadParameter(str(error)) from error
+    with _errors():
+        check_installed()
+        ways = {**read_pronunciations(pronunciations_file()), **ways}
+    tools, ears = VoiceTools(model), SpeechTools()
+
+    def read(source: Path | str, folder: Path, progress: Progress) -> Spoken:
+        files = [source] if isinstance(source, Path) else []
+        show = _stages(Path(files[0].name if files else "Text"), progress)
+
+        def hear(path: Path) -> str:
+            engine, media = ears.load(show).engine, probe(path)
+            show("Listening to the result", 0)
+            sound = read_sound(media, media.of_kind("audio")[0], show)
+            return " ".join(word.text for word in engine.words(sound))
+
+        with recorded("speak", *files, model=model, format=kind, listen=listen) as diary:
+            done = speak(
+                source,
+                folder,
+                lambda: tools.load(show),
+                model=model,
+                kind=kind,
+                pronunciations=ways,
+                listen=hear if listen else None,
+                overwrite=overwrite,
+                on_stage=show,
+            )
+            diary.append(done.checked)
+        for note in done.notes:
+            progress.console.print(f"- {note}", markup=False, highlight=False)
+        return done
+
+    def make(path: Path, folder: Path, progress: Progress) -> tuple[Path, Checked]:
+        done = read(path, folder, progress)
+        return done.file, done.checked
+
+    if text is None:
+        _for_each(texts or [], output_dir, make, deep=recursive, find=find_texts)
+    else:
+        with _errors():
+            folder = (output_dir or Path()).resolve()
+            folder.mkdir(parents=True, exist_ok=True)
+            with _progress() as progress:
+                done = read(text, folder, progress)
+        typer.echo(f"Written: {done.file}")
+        if done.checked.text:
+            typer.echo(done.checked.text)
+        for warning in done.checked.warnings:
+            typer.echo(f"Warning: {warning}")
+        if done.checked.warnings:
+            raise typer.Exit(1)
+    if model == "piper":
+        typer.echo("If the voice does not convince you, try --model kokoro: slower, more natural.")
+
+
 def _say_licence(model: cutout_models.Choice, tools: CutoutTools) -> None:
     """Before the download, for the person to stop it if the model is not for them."""
     if tools.to_download() and (note := cutout_models.LICENCE_NOTES[model]):
@@ -452,20 +565,29 @@ def models_command(context: typer.Context) -> None:
     root = downloads.models_folder()
     uses = [(choice, (model,)) for choice, model in models.FOR_TEXT.items()]
     cutouts = [(choice, (model,)) for choice, model in cutout_models.FOR_CUTOUT.items()]
-    for use, group in (*uses, ("any", models.FOR_ANY), ("speakers", models.FOR_SPEAKERS), *cutouts):
+    speech = (*uses, ("any", models.FOR_ANY), ("speakers", models.FOR_SPEAKERS))
+    for use, group in (*speech, *cutouts):
         for model in group:
             here = not downloads.missing((model,), root)
             state = "on this computer" if here else "not downloaded"
             typer.echo(f"{use:9} {model.folder:29} {file_size(model.size):>9}  {state}")
+    for use, group in voice_models.FOR_SPEECH.items():  # one voice, though in several files
+        state = "not downloaded" if downloads.missing(group, root) else "on this computer"
+        weight = file_size(sum(model.size for model in group))
+        typer.echo(f"{use:9} {group[0].folder:29} {weight:>9}  {state}")
     size = downloads.on_disk(models.every(), root)
     size += cutout_models.on_disk(cutout_models.every(), root)
+    size += downloads.on_disk(voice_models.every(), root)
     typer.echo(f"They take {file_size(size)} in {root}")
 
 
 @models_app.command("download")
 def models_download_command(
     model: Annotated[
-        AnyModel, typer.Option(help=f"To transcribe: {_MODEL_HELP} For cutout: {_CUTOUT_HELP}")
+        AnyModel,
+        typer.Option(
+            help=f"To transcribe: {_MODEL_HELP} For cutout: {_CUTOUT_HELP} To speak: {_VOICE_HELP}"
+        ),
     ] = "parakeet",
     speakers: Annotated[
         bool, typer.Option("--speakers", help="Also the ones that tell speakers apart.")
@@ -482,6 +604,11 @@ def models_download_command(
                 tools.download(_stages(Path("Models"), progress))
             typer.echo("The cutout model is ready.")
             return
+        if model == "piper" or model == "kokoro":
+            with _progress() as progress:
+                VoiceTools(model).download(_stages(Path("Models"), progress))
+            typer.echo("The voice is ready.")
+            return
         with _progress() as progress:
             SpeechTools(model, tell_apart=speakers).download(_stages(Path("Models"), progress))
         typer.echo("The speech models are ready.")
@@ -496,8 +623,13 @@ def models_remove_command(
 ) -> None:
     """Delete the models to free their space. They are downloaded again when needed."""
     root = downloads.models_folder()
-    named = {**models.FOR_TEXT, **cutout_models.FOR_CUTOUT}
-    chosen = (named[model],) if model else (*models.every(), *cutout_models.every())
+    one = {
+        name: (each,)
+        for name, each in (*models.FOR_TEXT.items(), *cutout_models.FOR_CUTOUT.items())
+    }
+    named = {**one, **voice_models.FOR_SPEECH}
+    every_one = (*models.every(), *cutout_models.every(), *voice_models.every())
+    chosen = named[model] if model else every_one
     size = cutout_models.on_disk(chosen, root)
     if not size:
         typer.echo("There are no models to delete on this computer.")
