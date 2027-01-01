@@ -4,6 +4,15 @@ What changes for the people who use mediaforge. Versions follow
 [Semantic Versioning](https://semver.org); before 1.0, a new minor version can change how something
 works.
 
+## Unreleased
+
+- **`stems` separates the voice of a song from its music**, in the browser, where it is called Separate, and from
+  the command line. It takes songs and videos, and writes two files as long as the original, in WAV, FLAC or
+  M4A. Its model takes 110 MB, and [declares no license](docs/commands.md#stems-separate-the-voice-of-a-song-from-its-music):
+  that is said before downloading it. `mediaforge models` lists it, downloads it and removes it too.
+- A recording without picture now opens the page that asks what to do with it, as it can be transcribed
+  or separated.
+
 ## 0.3.1 - 2026-12-31
 
 `speak` and `dialogue` read these better:

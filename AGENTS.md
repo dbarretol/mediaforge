@@ -44,6 +44,10 @@
   `transcript.py` saves and corrects the result: its JSON file is the source, and the Markdown and the
   subtitles are made from it. What a person corrected is never replaced by transcribing again.
   An engine that cannot say something, such as its confidence, returns None and warns in `caution`.
+- `stems/` separates the voice of a song from its music. `demucs.py` is the only file that loads the model's
+  library, always on the processor: a graphics card gave results that were not numbers, without any error.
+  It also turns off the telemetry of OpenVINO. `pieces.py` goes through the song in pieces that overlap, so that a
+  long one does not fill the memory, and `check.py` listens to the results again.
 - `cutout/` removes the background of pictures. `birefnet.py` and `rmbg.py` are the only files that load
   the models' libraries, and `picture.py` reads the picture and cleans its edge. `birefnet.py` compares
   the graphics card with the processor before trusting it, because a card can be wrong without any

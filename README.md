@@ -2,7 +2,7 @@
 
 **Everyday work with audio, video and pictures, on your own computer:** replace the sound of a video,
 cut it into parts, see it at a glance, turn speech into text and text into speech, remove the
-background of a picture, and keep the essence of the videos that take too much space. In the browser
+background of a picture, separate the voice of a song from its music, and keep the essence of the videos that take too much space. In the browser
 or from the command line, built on [FFmpeg](https://ffmpeg.org).
 
 ![The Split tool: a video, three marks on its timeline, and the list of the parts that they make](docs/images/split.png)
@@ -23,6 +23,7 @@ or from the command line, built on [FFmpeg](https://ffmpeg.org).
 | **Sheet** | See a whole video in one picture | `talk_sheet.jpg` |
 | **Snapshots** | Save single pictures at full size, loose or in a ZIP file | `talk_snapshots/` |
 | **Transcribe** | Turn speech in English or Spanish into text, say who speaks, and correct it beside the video | `talk_transcript.md` and `.json`, `talk.srt` |
+| **Separate** | Get the voice of a song and its music, each in a file. On the command line, it is `stems` | `song_vocals.wav` and `song_instrumental.wav` |
 | **Cutout** | Remove the background of pictures | `photo_cutout_rmbg.png`, or `.webp` |
 | **Speak** | Read a text in Spanish aloud | `notes_speech_piper.wav`, or `.m4a` |
 | **Dialogue** | Read a conversation in Spanish with two voices, a man and a woman. On the page, it is part of Speak | `script_dialogue_piper.wav`, or `.m4a` |
@@ -35,12 +36,13 @@ What you can count on:
 - **No half-made files.** An unfinished result never gets the final name. If something fails or you
   stop it, nothing is left.
 - **Checked.** `mux`, `split` and `archive` compare each result with the original, and `transcribe`
-  looks for speech left without text. `cutout` checks the size and the colours, and `speak` the length
+  looks for speech left without text. `stems` checks that the voice and the music make the song
+  together. `cutout` checks the size and the colours, and `speak` the length
   and the silences. `sheet` and `snapshots` check that they show the right moments. All of them say
   what they [found](docs/commands.md#what-is-checked).
 - **Private.** Everything runs on your computer, and your files are never uploaded. The network is
-  only used to download the models, the first time that you transcribe, cut out a picture or read a
-  text aloud, and to see whether they are still there, if you ask.
+  only used to download the models, the first time that you transcribe, separate a song, cut out a picture
+  or read a text aloud, and to see whether they are still there, if you ask.
 
 ## Get started
 
@@ -112,7 +114,7 @@ uv tool install --python 3.13 "mediaforge[speak] @ https://github.com/dbarretol/
 
 ## In the browser
 
-Open a video and say what to do with it. A recording goes straight to Transcribe, a picture to
+Open a video and say what to do with it. A picture goes straight to
 Cutout, and a text to Speak. The list at the top of the panel changes to another tool, and **All
 tools** goes back to this page:
 
@@ -140,6 +142,10 @@ are two models to choose from, and the page says
 [when each one is better](docs/commands.md#which-model-to-choose).
 
 ![A transcript beside its video: the word that is heard is lit up, and a doubtful one is marked](docs/images/transcribe.png)
+
+**Separate:** songs or videos with music. You get the voice and the music in two files, and listen to both
+on the page. The page says what to know about [its model](docs/commands.md#stems-separate-the-voice-of-a-song-from-its-music)
+before downloading it.
 
 **Cutout:** open a picture, or several, and slide a line over each one to compare it with its cutout, on
 white, on dark or on any colour. If the background is full of things, and some of them stay, draw
@@ -180,6 +186,7 @@ uv run mediaforge split talk.mkv --at 00:10:00 --at 00:20:00   # three parts
 uv run mediaforge sheet C:\Videos -r                           # a sheet of every video in there
 uv run mediaforge snapshots talk.mkv --every 5:00 --zip        # a picture every 5 minutes
 uv run mediaforge transcribe meeting.m4a --speakers 4 --srt    # text and subtitles
+uv run mediaforge stems song.m4a                               # its voice and its music, apart
 uv run mediaforge speak notes.txt                              # read it aloud
 uv run mediaforge dialogue script.txt                          # a conversation, with two voices
 uv run mediaforge archive talk.mkv                             # keep its essence
@@ -197,9 +204,9 @@ results.
 flowchart TD
     browser["Browser<br/>Svelte"] --> server["Local server<br/>FastAPI, 127.0.0.1 only"]
     terminal["Command line<br/>Typer"] --> tools
-    server --> tools["Tools<br/>mux · split · sheet · snapshots<br/>transcribe · cutout · speak · archive"]
+    server --> tools["Tools<br/>mux · split · sheet · snapshots<br/>transcribe · stems · cutout · speak · archive"]
     tools --> ffmpeg["FFmpeg"]
-    tools --> models["Models<br/>to transcribe, cut out and speak"]
+    tools --> models["Models<br/>to transcribe, separate,<br/>cut out and speak"]
     originals[("Your files")] -. "only read" .-> tools
     tools --> results[("New files")]
 ```
@@ -233,6 +240,7 @@ The pictures on this page come from a video made for them, with a synthetic voic
 [MIT](LICENSE). The models are downloaded apart and have their own licenses, which are in
 [the list of all of them](src/mediaforge/models.toml). More about those
 [to transcribe](docs/commands.md#which-model-to-choose),
+[to separate songs](docs/commands.md#stems-separate-the-voice-of-a-song-from-its-music), which declares none,
 [to cut out](docs/commands.md#cutout-remove-the-background-of-pictures), one of them for non-commercial
 use only, and [to speak](docs/commands.md#which-voice-to-choose). `speak` also uses GPL libraries,
 [installed only if you ask for them](#to-read-texts-aloud).

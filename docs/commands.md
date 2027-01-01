@@ -9,6 +9,7 @@ Everything that `mediaforge` does from the command line, with all its options. T
 - [Many files at once](#many-files-at-once)
 - [What is checked](#what-is-checked): how you know that a result is right
 - [transcribe](#transcribe-speech-to-markdown): speech to Markdown and subtitles
+- [stems](#stems-separate-the-voice-of-a-song-from-its-music): separate the voice of a song from its music
 - [cutout](#cutout-remove-the-background-of-pictures): remove the background of pictures
 - [speak](#speak-read-a-text-aloud): read a text aloud
 - [dialogue](#dialogue-a-conversation-with-two-voices): a conversation with two voices
@@ -108,7 +109,7 @@ those places empty, and a warning says how many are missing.
 
 ## Many files at once
 
-`sheet`, `snapshots`, `transcribe`, `cutout`, `speak`, `dialogue`, `archive` and `lookup` take any
+`sheet`, `snapshots`, `transcribe`, `stems`, `cutout`, `speak`, `dialogue`, `archive` and `lookup` take any
 number of files and folders:
 
 ```bash
@@ -140,6 +141,7 @@ Checked: all 219771 pictures, identical; all 171696 packets of sound, identical;
 | `mux` | The picture, the new audio, where it starts, and where the result ends |
 | `archive` | That the summary, the sheet and the fingerprint cover the picture from start to end |
 | `sheet`, `snapshots` | That the pictures cover the video from start to end, and that the first, the middle and the last one, read again, are of the moment that they say |
+| `stems` | That the voice and the music last as the song, that neither is silent, and that together they make the song. Not whether each sound is in its file |
 | `cutout` | That it has the size of the picture, that the subject has its colours (or almost, in a WebP), and that something was found, but not everything |
 | `speak`, `dialogue` | That it is not silent, that it lasts what so many words usually take, and that it has no long silences. With `--listen`, that every part of the text is heard |
 | `transcribe` | That the sound was read to its end, that there is no speech without text, and that every word reached the files |
@@ -260,6 +262,7 @@ uv run mediaforge models download               # now, instead of at the first t
 uv run mediaforge models download --speakers    # with the ones that tell speakers apart
 uv run mediaforge models download --model cohere
 uv run mediaforge models download --model birefnet   # or rmbg, for cutout
+uv run mediaforge models download --model demucs     # for stems
 uv run mediaforge models download --model kokoro     # or piper, for speak. Also --voice woman
 uv run mediaforge models remove --model cohere  # deletes only that one, after asking
 uv run mediaforge models remove                 # deletes them all, after asking
@@ -267,9 +270,9 @@ uv run mediaforge models remove                 # deletes them all, after asking
 
 - `remove` does not use the Recycle Bin, so the space is free at once. `--yes` (`-y`) does not ask.
 - It only deletes the files of the models, not others that may be in that folder.
-- They can be deleted at any time, except while something is being transcribed, archived, cut out,
+- They can be deleted at any time, except while something is being transcribed, archived, separated, cut out,
   read aloud or downloaded.
-- The next time, each tool downloads again what it needs. In Transcribe, in Cutout and in Speak, the interface shows
+- The next time, each tool downloads again what it needs. In Transcribe, Separate, Cutout and Speak, the interface shows
   which ones are here, with a button to download or delete each one.
 
 #### Where they come from, and whether they are still there
@@ -293,6 +296,38 @@ all of them, in a few seconds and without downloading them:
 - The exit code is 0 only if all can be downloaded.
 - `mediaforge models` says when the last check was, and when it is time to repeat it: after 30 days. It
   never asks by itself. `models remove` warns before deleting one that was gone in the last check.
+
+## stems: separate the voice of a song from its music
+
+```bash
+uv run mediaforge stems song.m4a                  # writes song_vocals.wav and song_instrumental.wav
+uv run mediaforge stems song.mp4 --format m4a     # from a video, and several times smaller
+uv run mediaforge stems C:\Music -r -o C:\Parts   # every song, with the folders inside
+```
+
+It takes audio or video. `vocals` has who sings, and `instrumental` all the rest. Both are as long as
+the original, so the music can go back in a video with `mux`. The song never leaves your computer: the
+network is only used to download the model, the first time.
+
+- **The separation is not perfect.** A little of one part can be heard in the other, above all choirs and
+  effects. Listen to the result.
+- It is for songs. With someone who speaks over a song with lyrics, the singer and the speaker both go to
+  `vocals`.
+- `--format` is `wav`, `flac`, which loses nothing either and takes less, or `m4a`, which loses a little.
+- The results are in stereo, at 44,100 Hz and, in WAV and FLAC, with 16 bits. A note says when the
+  original had more.
+- If a part would be distorted, both are made quieter by the same amount, and a note says it.
+- `--track` chooses the audio track when there are several.
+- In a folder, the parts of a song that is beside them are skipped, as they are results.
+- A warning says when a part is almost silent, as the voice of a song without singer.
+
+A song of 2:47 took 68 seconds on an Intel i5-1135G7, without a graphics card, and about 1.4 GB of
+memory. The model is [HTDemucs 6s](https://github.com/adefossez/demucs), by Meta, 110 MB, in the
+[version](https://huggingface.co/Ryan5453/unblend) for ONNX of Ryan5453.
+
+**Its license is not clear.** The code of HTDemucs is MIT, but its authors declare no license for the model
+itself, which learnt from songs that are not public. mediaforge says it before downloading it. Bear it in
+mind before using it for more than yourself.
 
 ## cutout: remove the background of pictures
 
