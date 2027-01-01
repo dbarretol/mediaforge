@@ -101,26 +101,37 @@ def test_the_voice_and_the_music_make_the_song(tmp_path: Path) -> None:
 def test_each_instrument_has_its_file(tmp_path: Path) -> None:
     song = make_song(tmp_path / "song.wav")
     done = separate(song, tmp_path, PretendBand, parts="instruments")
-    names = ["vocals", "drums", "bass", "guitar", "piano", "other"]
+    names = ["vocals", "instrumental", "drums", "bass", "guitar", "piano", "other"]
     assert [file.stem for file in done.files] == [f"song_{name}" for name in names]
     sounds = dict(zip(names, map(heard, done.files), strict=True))
-    np.testing.assert_allclose(sum(sounds.values()), heard(song), atol=5e-4)
+    voice, music = sounds.pop("vocals"), sounds.pop("instrumental")
+    np.testing.assert_allclose(voice + music, heard(song), atol=5e-4)
+    np.testing.assert_allclose(sum(sounds.values()), music, atol=5e-4)
     loud = {name: float(np.abs(sound[:, 1]).max()) for name, sound in sounds.items()}
     assert loud["guitar"] == pytest.approx(0.3 * 0.4, abs=0.01)
     assert loud["bass"] == pytest.approx(0.3 * 0.2, abs=0.01)
     # A song without piano is not a problem, but it is said.
     assert not done.checked.warnings
     assert "almost silent" in done.checked.text and "song_piano.wav" in done.checked.text
-    assert "all last" in done.checked.text
+    assert "all last" in done.checked.text and "together they make" in done.checked.text
 
 
-def test_both_ways_of_separating_can_share_the_voice(tmp_path: Path) -> None:
+def test_both_ways_of_separating_are_one_result(tmp_path: Path) -> None:
     song = make_song(tmp_path / "song.wav")
     separate(song, tmp_path, PretendBand)
     with pytest.raises(MediaError, match=r"song_vocals\.wav already exists"):
         separate(song, tmp_path, PretendBand, parts="instruments")
     separate(song, tmp_path, PretendBand, parts="instruments", overwrite=True)
-    assert sorted(one.parts for one in find_results(song, tmp_path)) == ["instruments", "voice"]
+    [found] = find_results(song, tmp_path)
+    assert found.parts == "instruments" and len(found.files) == 7
+    # Without the music, as the first version left them.
+    found.files[1].unlink()
+    [older] = find_results(song, tmp_path)
+    assert older.parts == "instruments" and older.files == [found.files[0], *found.files[2:]]
+    # The voice and the music again, beside the instruments that were there.
+    separate(song, tmp_path, PretendBand, overwrite=True)
+    [again] = find_results(song, tmp_path)
+    assert again.files == found.files and again.modified >= found.modified
     second = separate(song, tmp_path, PretendBand, parts="instruments", keep=True)
     assert second.files == outputs(song, tmp_path, "wav", 2, "instruments")
     assert find_results(song, tmp_path)[0].files == second.files
@@ -187,6 +198,11 @@ def test_the_check_notices_other_sounds_and_lengths(tmp_path: Path) -> None:
     samples.ffmpeg("-f", "lavfi", "-i", f"anoisesrc=d={SECONDS}:r={RATE}", "-ac", "2", noise)
     assert "do not sound like" in check_stems(song, stream, [noise, other]).warnings[0]
     assert "short.wav lasts" in check_stems(song, stream, [short, other]).warnings[0]
+    # The music and the instruments are looked at apart: one cannot hide what is wrong in the other.
+    for music, one in ((other, noise), (noise, other)):
+        found = check_stems(song, stream, [song.path, music], instruments=[one])
+        assert any("do not sound like" in warning for warning in found.warnings)
+    assert not check_stems(song, stream, [song.path, other], instruments=[other]).warnings
 
 
 def test_a_result_that_is_not_a_sound_is_not_kept(tmp_path: Path) -> None:

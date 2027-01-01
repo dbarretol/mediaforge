@@ -559,15 +559,16 @@ def test_a_song_is_separated_by_instrument(
     assert done["state"] == "done", done["error"]
     names = [Path(file).stem for file in done["outputs"]]
     assert names == [
-        f"talk_{part}" for part in ("vocals", "drums", "bass", "guitar", "piano", "other")
+        f"talk_{part}"
+        for part in ("vocals", "instrumental", "drums", "bass", "guitar", "piano", "other")
     ]
-    assert client.get(f"/api/jobs/{job['id']}/stem/5").status_code == 200
-    # The voice is shared, so the other way needs an answer too.
+    assert client.get(f"/api/jobs/{job['id']}/stem/6").status_code == 200
+    # The voice and the music are shared, so the other way needs an answer too.
     [found] = client.post("/api/stems/found", json={**body, "parts": "voice"}).json()
     assert found["number"] == 2 and [one["parts"] for one in found["results"]] == ["instruments"]
     client.post("/api/open", json={"path": str(talk)})
     drawn = client.post("/api/stems/waves", json={"song": str(talk), "files": done["outputs"]})
-    assert len(drawn.json()["sounds"]) == 7
+    assert len(drawn.json()["sounds"]) == 8
 
 
 def test_a_song_is_separated_and_heard(
