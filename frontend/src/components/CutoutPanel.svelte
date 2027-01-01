@@ -60,7 +60,7 @@ async function pickFolder() {
   });
 }
 
-/** The cutout on the screen, if there is a more precise model to try. */
+/** The last cutout of this picture, which may not be good enough. */
 const made = $derived(
   app.jobs.findLast(
     (j) => j.tool === 'cutout' && j.source === app.video?.path && j.state === 'done',
@@ -74,9 +74,15 @@ const again = ({ source, outputs: [result] }: Job) =>
     model: 'birefnet',
     processor: options.processor,
     format: result.endsWith('.webp') ? 'webp' : 'png',
+    outlines: made?.cutout?.drawn ? options.outlines : [],
     output_dir: result.slice(0, -baseName(result).length - 1),
     overwrite: false,
   });
+
+async function cutDrawn(body: object) {
+  options.drawing = false;
+  await app.run('cutout', body);
+}
 
 $effect(() => {
   const body = {
@@ -87,6 +93,15 @@ $effect(() => {
     output_dir: options.outputDir,
     overwrite: options.overwrite,
   };
+  if (options.drawing) {
+    const { outlines } = options;
+    const drawn = { ...body, pictures: [app.video?.path], outlines, overwrite: false };
+    return app.offer({
+      label: download ? 'Download and keep only this' : 'Keep only this',
+      run: outlines.length ? () => void cutDrawn(drawn) : null,
+      why: outlines.length ? undefined : 'Draw around what you want to keep.',
+    });
+  }
   return app.offer({
     label: several(
       download ? 'Download and cut out' : files.length > 1 ? 'Cut out' : 'Remove the background',
@@ -98,13 +113,18 @@ $effect(() => {
 });
 </script>
 
-{#if made?.model === 'rmbg'}
+{#if made && !options.drawing}
   <section>
     <h2>Not good enough?</h2>
-    <p class="hint">BiRefNet lite is a little more precise, above all with hair.
+    <p class="hint">Draw around what you want to keep. The model looks at the original again, but only there, and
+      the rest goes. It helps most when the background is full of things. This cutout stays, and you can compare them.</p>
+    <button type="button" onclick={() => (options.drawing = true)}><Icon name="pencil" /> {made.cutout?.drawn ? 'Change what you drew' : 'Draw around it'}</button>
+    {#if made.cutout?.model === 'rmbg'}
+    <p class="hint">Or try the other model. BiRefNet lite is a little more precise, above all with hair.
       {#if found?.birefnet.to_download}It is downloaded first ({fileSize(found.birefnet.to_download)}).{/if}
-      The first time takes about a minute, and up to 7 GB of memory. This cutout stays, and you can compare them.</p>
+      The first time takes about a minute, and up to 7 GB of memory.</p>
     <button type="button" onclick={() => again(made)} disabled={busy}>Try with BiRefNet lite</button>
+    {/if}
   </section>
 {/if}
 

@@ -3,6 +3,8 @@
  * The cutout can be seen on several backgrounds. */
 import { baseName, cutoutUrl, type Media, stillUrl } from '../api';
 import { app } from '../state/app.svelte';
+import { isUseful, type Outline, toPath, withPoint } from '../state/outline';
+import Icon from './Icon.svelte';
 
 let { media }: { media: Media } = $props();
 
@@ -18,6 +20,34 @@ let colour = $state('#2f9e5b');
 let how = $state<'slider' | 'sides'>('slider');
 /** Where the line is, from 0 to 100: the original is on its left. */
 let line = $state(50);
+
+const options = app.options.cutout;
+/** The one that the hand is drawing. */
+let current = $state.raw<Outline | null>(null);
+const outlines = $derived(current ? [...options.outlines, current] : options.outlines);
+
+function draw(e: PointerEvent, first = false) {
+  if (first) {
+    if (e.button) return;
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    current = [];
+  }
+  if (!current) return;
+  const { left, top, width, height } = (e.currentTarget as Element).getBoundingClientRect();
+  current = withPoint(current, (e.clientX - left) / width, (e.clientY - top) / height);
+}
+function lift() {
+  if (current && isUseful(current)) options.outlines = [...options.outlines, current];
+  current = null;
+}
+const undo = () => {
+  options.outlines = options.outlines.slice(0, -1);
+};
+function onkeydown(e: KeyboardEvent) {
+  if (!options.drawing || document.querySelector('dialog[open]')) return;
+  if (e.key === 'Escape') options.drawing = false;
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') undo();
+}
 
 const own = $derived(app.jobs.filter((j) => j.tool === 'cutout' && j.source === media.path));
 const last = $derived(own.at(-1));
@@ -38,8 +68,32 @@ const plain = $derived({ checkers: '', white: '#ffffff', dark: '#15191b', colour
 const shape = $derived(media.picture ? media.picture.width / media.picture.height : 1);
 </script>
 
+<svelte:window {onkeydown} />
+
 <div class="view">
-  {#if result && how === 'slider'}
+  {#if options.drawing}
+    <figure class="both">
+      <figcaption>Draw around what you want to keep, with a little room around it. The rest goes.</figcaption>
+      <div class="frame">
+        <div class="stack" style:--shape={shape}>
+          <img class="checkers" src={stillUrl(media.path)} alt="Original" />
+          <svg viewBox="0 0 1 1" preserveAspectRatio="none" role="img" aria-label="{outlines.length} drawn"
+            onpointerdown={(e) => draw(e, true)} onpointermove={(e) => draw(e)} onpointerup={lift} onpointercancel={() => (current = null)}>
+            <!-- A subject cut by the border is easier to draw from a little further out. -->
+            <rect class="reach" x="-0.06" y="-0.06" width="1.12" height="1.12" />
+            <mask id="outside" maskUnits="userSpaceOnUse" x="0" y="0" width="1" height="1">
+              <rect width="1" height="1" fill="#fff" />
+              {#each outlines as outline, i (i)}<path d={toPath(outline)} fill="#000" />{/each}
+            </mask>
+            {#if outlines.length}<rect class="shade" width="1" height="1" mask="url(#outside)" />{/if}
+            {#each outlines as outline, i (i)}
+              <path class="halo" d={toPath(outline)} /><path class="ink" d={toPath(outline)} />
+            {/each}
+          </svg>
+        </div>
+      </div>
+    </figure>
+  {:else if result && how === 'slider'}
     <figure class="both">
       <figcaption><span>Original</span><span>Cutout {@render full(result.id)}</span></figcaption>
       <div class="frame">
@@ -68,12 +122,25 @@ const shape = $derived(media.picture ? media.picture.width / media.picture.heigh
       </div>
     </figure>
   {/if}
-  {#if result}
+  {#if options.drawing}
+    <div class="controls">
+      <button type="button" class="primary" onclick={() => app.action?.run?.()} disabled={!app.action?.run}>{app.action?.label}</button>
+      <button type="button" onclick={undo} disabled={!options.outlines.length} title="Ctrl+Z"><Icon name="undo" /> Undo</button>
+      <button type="button" onclick={() => (options.outlines = [])} disabled={!options.outlines.length}>Clear</button>
+      <button type="button" class="quiet" onclick={() => (options.drawing = false)}>Cancel</button>
+      <span class="hint">Draw again to add another thing.</span>
+    </div>
+  {:else if !result}
+    <div class="controls">
+      <button type="button" onclick={() => (options.drawing = true)}><Icon name="pencil" /> Draw around what to keep</button>
+      <span class="hint">Only if there are many things in the background.</span>
+    </div>
+  {:else}
     <div class="controls">
       {#if made.length > 1}
         <label class="check which"><strong>Cutout</strong>
           <select value={result.id} onchange={(e) => (chosen = { id: Number(e.currentTarget.value), newest: newest?.id ?? 0 })}>
-            {#each made as { id, outputs } (id)}<option value={id}>{baseName(outputs[0])}</option>{/each}
+            {#each made as { id, outputs, cutout } (id)}<option value={id}>{baseName(outputs[0])}{cutout?.drawn ? ' (drawn)' : ''}</option>{/each}
           </select></label>
       {/if}
       <fieldset>
@@ -118,7 +185,16 @@ const shape = $derived(media.picture ? media.picture.width / media.picture.heigh
   .line::after { content: '‹ ›'; position: absolute; top: 50%; left: 50%; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: #fff; color: var(--ink); font-weight: 700; box-shadow: 0 0 0 1px rgb(30 43 47 / 0.45), var(--paper-shadow); translate: -50% -50%; }
   .stack input:focus-visible + .line::after { outline: 3px solid var(--accent); outline-offset: 2px; }
 
-  .controls { display: flex; flex-wrap: wrap; gap: var(--space-2) 2.5rem; }
+  /* It is drawn beyond the border too: what falls out follows it. */
+  .stack svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; cursor: crosshair; touch-action: none; }
+  .reach { fill: transparent; pointer-events: all; }
+  .controls { position: relative; z-index: 1; }
+  .shade { fill: rgb(30 43 47 / 0.6); }
+  .halo, .ink { fill: none; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .halo { stroke: #fff; stroke-width: 5px; }
+  .ink { stroke: var(--danger); stroke-width: 2.5px; }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) 2.5rem; }
   fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
   .which { align-items: center; flex-basis: 100%; }
   .which select { min-width: 0; }

@@ -36,6 +36,13 @@ const ROWS: [string, [keys: string[], what: string][]][] = [
     ],
   ],
   [
+    'Cutout, while drawing',
+    [
+      [['Ctrl+Z'], 'Remove the last outline'],
+      [['Esc'], 'Stop drawing'],
+    ],
+  ],
+  [
     'File',
     [
       [['Ctrl+O'], 'Open a video, a recording or a picture'],

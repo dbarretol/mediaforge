@@ -40,8 +40,8 @@ export interface Job {
   checked: string;
   /** What a person should look at in the result. */
   warnings: string[];
-  /** What made a cutout. */
-  model: CutoutModel | null;
+  /** How a cutout was made: `drawn` if only what a person drew around was looked at. */
+  cutout: { model: CutoutModel; drawn: boolean } | null;
   /** The archived video, while it can still be deleted. */
   original: { path: string; size: number } | null;
 }

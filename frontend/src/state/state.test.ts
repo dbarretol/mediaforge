@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Media, Word } from '../api';
 import { neighbour, withMark } from './marks';
+import { isUseful, type Outline, toPath, withPoint } from './outline';
 import { channels, median, piecesAt } from './sound';
 import { clock, parseClock } from './time';
 import { toolAfterOpening, toolsFor } from './tools';
@@ -193,4 +194,18 @@ test('another video goes on with the tool in use, unless one is asked for', () =
   expect(toolAfterOpening(film, undefined, 'split')).toBe('split');
   expect(toolAfterOpening(film, null, 'split')).toBeNull();
   expect(toolAfterOpening(film, 'mux', 'split')).toBe('mux');
+});
+
+test('an outline follows the border, and a click is not one', () => {
+  const draw = (...points: [number, number][]) =>
+    points.reduce<Outline>((outline, [x, y]) => withPoint(outline, x, y), []);
+  expect(draw([0.5, 0.5], [0.501, 0.5], [1.3, -0.2])).toEqual([
+    [0.5, 0.5],
+    [1, 0],
+  ]);
+  expect(isUseful(draw([0.1, 0.1], [0.4, 0.1], [0.4, 0.5]))).toBe(true);
+  expect(isUseful(draw([0.1, 0.1], [0.4, 0.1], [0.7, 0.1]))).toBe(false);
+  expect(isUseful(draw([0.1, 0.1]))).toBe(false);
+  expect(toPath(draw([0, 0], [1, 0], [1, 1]))).toBe('M0 0L1 0L1 1Z');
+  expect(toPath([])).toBe('');
 });
