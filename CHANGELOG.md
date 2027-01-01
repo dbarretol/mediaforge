@@ -4,19 +4,20 @@ What changes for the people who use mediaforge. Versions follow
 [Semantic Versioning](https://semver.org); before 1.0, a new minor version can change how something
 works.
 
-## Unreleased
+## 0.3.0 - 2026-12-31
+
+Texts and conversations read aloud, and pictures without their background.
 
 - **`speak` reads a text aloud**, in Spanish and with the voice of a man or of a woman,
   in the browser and from the command line. It has
   [two models](docs/commands.md#speak-read-a-text-aloud): Piper, the
   usual one, which takes about 3 seconds for each minute of sound, and Kokoro, slower and more
   natural. Figures, dates and prices are said in words, and you can teach it how to say a name. The page
-  says how long a text takes while you write it, and lets you compare the voices, and makes a smaller M4A of a WAV. For more than 2 minutes, it asks
-  first. It is
-  installed apart: see [Get started](README.md#to-read-texts-aloud).
+  says how long a text takes while you write it, lets you compare the voices, and makes a
+  smaller M4A of a WAV. For more than 2 minutes, it asks first. It is installed apart: see [Get started](README.md#to-read-texts-aloud).
 - **`dialogue` reads a conversation** with both voices, a man and a woman, in the browser and from the
-  command line. On the page you say who has each turn, move them, hear one by itself, or write it all as a text. Changing a turn makes only that one again. The script
-  says [who speaks](docs/commands.md#dialogue-a-conversation-with-two-voices) above each turn, such as
+  command line. On the page you say who has each turn, move them, hear one by itself, or write
+  it all as a text. Changing a turn makes only that one again. The script says [who speaks](docs/commands.md#dialogue-a-conversation-with-two-voices) above each turn, such as
   `=== Ana ===`.
 - **`cutout` removes the background of pictures**, in the browser and from the command line, and
   writes a transparent PNG or, much smaller, a WebP. The page compares it with the original, and

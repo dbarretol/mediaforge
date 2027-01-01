@@ -419,6 +419,7 @@ Open a text, or press **Write or paste a text**. What you type is kept in your b
 - **Words that it says wrong** changes the same list, `pronunciations.txt`, and **What the voice reads**
   shows the text after the figures and that list.
 - **Look for missing words** is the same as `--listen`.
+- **Save also as M4A**, beside a result in WAV, makes a smaller copy without making the speech again.
 
 The voice was made by a computer: say so when someone could take it for a person.
 
@@ -465,7 +466,7 @@ uv run mediaforge dialogue script.txt --pause 0.8       # a slower conversation
 
 Open a text, or press **Write or paste a text**, and choose **Conversation**.
 
-![Five turns of a conversation, each one with its voice, and two results to listen to](images/dialogue.png)
+![Five turns of a conversation, each one with its voice, and four results to listen to](images/dialogue.png)
 
 - **The button with the voice** of each turn changes it. The arrows move the turn, and **Listen** plays
   only that one, without writing anything.
@@ -474,8 +475,7 @@ Open a text, or press **Write or paste a text**, and choose **Conversation**.
   write it or paste one. **Show the turns** goes back. Both are the same conversation: what you change in one is in the
   other. The text of a file that is a script becomes turns by itself.
 - If the voices are the wrong way round, press **Swap the voices**.
-- **Save also as M4A**, beside a result in WAV, makes a smaller copy without making the speech again. It is there for a
-  single voice too.
+- **Save also as M4A**, beside a result in WAV, makes a smaller copy of the whole conversation.
 - The last turns made are kept in memory until you close mediaforge, so changing one makes only that one again.
 - The turns are kept in your browser, apart from the text for one voice, until you press **Forget them**.
 
