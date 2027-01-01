@@ -22,6 +22,7 @@ _KINDS = {
     ),
     "videos": ("Choose videos", VIDEO_SUFFIXES),
     "recordings": ("Choose videos or audio files", VIDEO_SUFFIXES | AUDIO_SUFFIXES),
+    "songs": ("Choose songs or videos", VIDEO_SUFFIXES | AUDIO_SUFFIXES),
     "pictures": ("Choose pictures", PICTURE_SUFFIXES),
     "sound": ("Choose the new audio", AUDIO_SUFFIXES | VIDEO_SUFFIXES),
     "text": ("Open a text", TEXT_SUFFIXES),
@@ -86,7 +87,7 @@ def _dialog(kind: str) -> list[str]:
         }.get(kind, "Media")
         types = [(name, " ".join(f"*{s}" for s in suffixes))]
         types.append(("All files", "*.*"))
-        if kind in {"videos", "recordings", "pictures"}:
+        if kind in {"videos", "recordings", "songs", "pictures"}:
             chosen = filedialog.askopenfilenames(parent=root, title=title, filetypes=types)
         else:
             chosen = [filedialog.askopenfilename(parent=root, title=title, filetypes=types)]
