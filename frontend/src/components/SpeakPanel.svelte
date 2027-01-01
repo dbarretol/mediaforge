@@ -1,8 +1,9 @@
 <script lang="ts">
-import { api, type Defaults, type SpeakModel, type SpeakPlan } from '../api';
+import { api, type Defaults, type SpeakModel, type SpeakPlan, type Voice } from '../api';
 import { app } from '../state/app.svelte';
 import type { Script } from '../state/script.svelte';
 import { clock, fileSize } from '../state/time';
+import { isBlank } from '../state/turns';
 import Icon from './Icon.svelte';
 import Modal from './Modal.svelte';
 import ModelStatus from './ModelStatus.svelte';
@@ -26,7 +27,8 @@ let lists = $state(0);
 // Again when a job ends: by then the voice may be here.
 const ended = $derived(
   app.jobs.filter(
-    (j) => ['speak', 'models'].includes(j.tool) && !['waiting', 'working'].includes(j.state),
+    (j) =>
+      ['speak', 'dialogue', 'models'].includes(j.tool) && !['waiting', 'working'].includes(j.state),
   ).length,
 );
 $effect(() => {
@@ -42,16 +44,23 @@ $effect(() => {
   });
 });
 
+function planner(): () => Promise<SpeakPlan> {
+  const { talking, text, said } = script;
+  const { pause } = options;
+  return () => (talking ? api.dialoguePlan(said, pause) : api.speakPlan(text));
+}
+
 // How long it takes, a moment after the last key.
 $effect(() => {
-  const { text } = script;
+  // Read here, and not inside the timer, so that a change of any of them starts this again.
+  const ask = planner();
   void lists;
   if (!defaults?.can_speak) return;
   let old = false;
   const timer = setTimeout(
     () =>
       app.attempt(async () => {
-        const plan = await api.speakPlan(text);
+        const plan = await ask();
         if (!old) app.plan = plan;
       }),
     WAIT,
@@ -66,31 +75,41 @@ $effect(() => () => {
 });
 
 const active = $derived(app.jobs.filter((j) => ['waiting', 'working'].includes(j.state)));
-const busy = $derived(active.some((j) => ['models', 'speak'].includes(j.tool)));
-const mouth = $derived(defaults?.voices[options.model][options.voice].to_download ?? 0);
+const busy = $derived(active.some((j) => ['models', 'speak', 'dialogue'].includes(j.tool)));
+/** Those that are used. Kokoro has both in the same files, so it counts once. */
+const voicesOf = (model: SpeakModel): Voice[] =>
+  script.talking && model === 'piper' ? ['man', 'woman'] : [options.voice];
+const onDisk = (model: SpeakModel) => {
+  const all = voicesOf(model).map((voice) => defaults?.voices[model][voice]);
+  const sum = (what: 'to_download' | 'size') => all.reduce((n, one) => n + (one?.[what] ?? 0), 0);
+  return { to_download: sum('to_download'), size: sum('size') };
+};
+const mouth = $derived(onDisk(options.model).to_download);
 const ears = $derived(options.listen ? (defaults?.models.parakeet.to_download ?? 0) : 0);
 const home = $derived(script.file?.folder ?? defaults?.speech_dir);
 
 /** The last one, which may not be good enough. */
-const last = $derived(app.jobs.findLast((j) => j.tool === 'speak' && j.state === 'done'));
+const tool = $derived(script.talking ? 'dialogue' : 'speak');
+const last = $derived(app.jobs.findLast((j) => j.tool === tool && j.state === 'done'));
 
 const body = $derived({
-  text: script.text,
+  ...(script.talking
+    ? { turns: script.said, pause: options.pause }
+    : { text: script.text, voice: options.voice }),
   file: script.file?.path ?? null,
   model: options.model,
-  voice: options.voice,
   format: options.format,
   listen: options.listen,
   output_dir: options.outputDir,
   overwrite: options.overwrite,
 });
 
-const start = (model: SpeakModel) => app.run('speak', { ...body, model });
+const start = (model: SpeakModel) => app.run(tool, { ...body, model });
 
 /** Asked again here, as the last keys may not be in the plan on the screen. */
 async function read(model: SpeakModel) {
   await app.attempt(async () => {
-    const plan = await api.speakPlan(script.text);
+    const plan = await planner()();
     if (plan.long) asking = { model, plan };
     else await start(model);
   });
@@ -109,7 +128,9 @@ function withKokoro() {
 
 async function getModel(which: SpeakModel) {
   await app.attempt(async () => {
-    await api.downloadVoice(which, options.voice);
+    for (const voice of voicesOf(which)) {
+      if (defaults?.voices[which][voice].to_download) await api.downloadVoice(which, voice);
+    }
     await app.refresh();
   });
 }
@@ -119,7 +140,12 @@ async function removeModel() {
   removing = null;
   if (!which) return;
   await app.attempt(async () => {
-    const { size, freed } = await api.removeVoice(which, options.voice);
+    let [size, freed] = [0, 0];
+    for (const voice of voicesOf(which)) {
+      const one = await api.removeVoice(which, voice);
+      size += one.size;
+      freed += one.freed;
+    }
     const rest = freed < size ? ` Another copy still uses ${fileSize(size - freed)}.` : '';
     app.say(`${NAMES[which]} deleted. Space freed: ${fileSize(freed)}.${rest}`);
   });
@@ -144,14 +170,22 @@ async function pickFolder() {
 
 const missing = $derived.by(() => {
   if (defaults && !defaults.can_speak) return 'The part that speaks is not installed.';
-  if (!script.text.trim()) return 'Write or paste a text.';
+  if (script.talking && isBlank(script.turns)) return 'Write what one of them says.';
+  if (!script.talking && !script.text.trim()) return 'Write or paste a text.';
+  if (script.talking && !(options.pause >= 0 && options.pause <= 2))
+    return 'The pause goes from 0 to 2 seconds.';
   return undefined;
 });
 
 $effect(() => {
   const { model } = options;
   return app.offer({
-    label: mouth || ears ? 'Download and read aloud' : 'Read it aloud',
+    label:
+      mouth || ears
+        ? 'Download and read aloud'
+        : script.talking
+          ? 'Make the conversation'
+          : 'Read it aloud',
     run: defaults && !missing ? () => void read(model) : null,
     why: missing,
   });
@@ -172,7 +206,7 @@ $effect(() => {
   <section>
     <h2>Not convinced by the voice?</h2>
     <p class="hint">Kokoro sounds more natural, and more neutral. It takes about 10 times longer: half a minute for each minute of sound.
-      {#if defaults?.voices.kokoro[options.voice].to_download}It is downloaded first ({fileSize(defaults.voices.kokoro[options.voice].to_download)}).{/if}
+      {#if onDisk('kokoro').to_download}It is downloaded first ({fileSize(onDisk('kokoro').to_download)}).{/if}
       This result stays, and you can compare them.</p>
     <button type="button" onclick={withKokoro} disabled={busy}>Try with Kokoro</button>
   </section>
@@ -180,6 +214,11 @@ $effect(() => {
 
 <section>
   <h2>Voice</h2>
+  {#if script.talking}
+  <p class="hint">A man and a woman, equally loud. Each turn says which one.</p>
+  <label class="field"><span>Pause between turns, in seconds</span>
+    <input type="number" min="0" max="2" step="0.1" bind:value={options.pause} /></label>
+  {:else}
   <fieldset>
     <legend class="visually-hidden">Voice</legend>
     <div class="row who">
@@ -187,6 +226,7 @@ $effect(() => {
       <label class="check"><input type="radio" value="woman" bind:group={options.voice} />Woman</label>
     </div>
   </fieldset>
+  {/if}
   <fieldset>
     <legend>Model</legend>
     <div class="choice"><label class="check"><input type="radio" value="piper" bind:group={options.model} />
@@ -218,7 +258,7 @@ $effect(() => {
 
 <section>
   <h2>How it is said</h2>
-  <p class="hint">Dates, times, prices and other figures are said in words. An empty line is a pause.</p>
+  <p class="hint">Dates, times, prices and other figures are said in words. {script.talking ? '' : 'An empty line is a pause.'}</p>
   <details>
     <summary>Words that it says wrong</summary>
     <label class="field"><span>One in each line: the word, = and how it sounds</span>
@@ -257,7 +297,7 @@ $effect(() => {
 
 {#snippet status(which: SpeakModel)}
   {#if defaults}
-    <ModelStatus name={NAMES[which]} state={defaults.voices[which][options.voice]} {busy}
+    <ModelStatus name={NAMES[which]} state={onDisk(which)} {busy}
       job={active.find((j) => j.tool === 'models' && j.title === NAMES[which])}
       onDownload={() => getModel(which)} onRemove={() => (removing = which)} />
   {/if}
@@ -272,8 +312,8 @@ $effect(() => {
 {/if}
 
 {#if removing && defaults}
-  <Modal title="Delete {NAMES[removing]}{removing === 'piper' ? `, voice of the ${options.voice}` : ''}?" onClose={() => (removing = null)} onSubmit={removeModel}>
-    <p>This frees {fileSize(defaults.voices[removing][options.voice].size)}. What you made with it stays.</p>
+  <Modal title="Delete {NAMES[removing]}{removing === 'kokoro' ? '' : script.talking ? ', both voices' : `, voice of the ${options.voice}`}?" onClose={() => (removing = null)} onSubmit={removeModel}>
+    <p>This frees {fileSize(onDisk(removing).size)}. What you made with it stays.</p>
     <p class="hint">It is downloaded again when you need it.</p>
     {#snippet buttons()}<button type="submit" class="danger solid">Delete</button>{/snippet}
   </Modal>

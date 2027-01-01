@@ -4,17 +4,24 @@ import { api, baseName, speechUrl } from '../api';
 import { app } from '../state/app.svelte';
 import type { Script } from '../state/script.svelte';
 import { clock } from '../state/time';
+import TurnsEditor from './TurnsEditor.svelte';
 
 let { script }: { script: Script } = $props();
 
 const SHOWN = 4;
 const made = $derived(
   app.jobs
-    .filter((j) => j.tool === 'speak' && j.state === 'done')
+    .filter((j) => ['speak', 'dialogue'].includes(j.tool) && j.state === 'done')
     .slice(-SHOWN)
     .reverse(),
 );
 const plan = $derived(app.plan);
+$effect(() => script.keepTurns());
+
+async function converse() {
+  const note = await script.converse();
+  if (note) app.say(note);
+}
 
 /** One at a time, to compare them. */
 function alone(e: Event) {
@@ -23,14 +30,25 @@ function alone(e: Event) {
 </script>
 
 <main>
+  <fieldset>
+    <legend class="visually-hidden">Who reads it</legend>
+    <div class="row who">
+      <label class="check"><input type="radio" name="who" checked={!script.talking} onchange={() => (script.talking = false)} />One voice</label>
+      <label class="check"><input type="radio" name="who" checked={script.talking} onchange={converse} />Conversation</label>
+    </div>
+  </fieldset>
+  {#if script.talking}
+  <TurnsEditor {script} />
+  {:else}
   <label for="script">Text in Spanish</label>
   <textarea id="script" lang="es" value={script.text} oninput={(e) => script.write(e.currentTarget.value)}
     placeholder="Escribe o pega aquí el texto…" aria-describedby="length"></textarea>
+  {/if}
   <div class="row">
     <span id="length" class={['length', { long: plan?.long }]}>
       {#if plan}{plan.words} {plan.words === 1 ? 'word' : 'words'}, about {clock(plan.seconds, 0)}.{plan.long ? ' It is long: you will be asked before it starts.' : ''}{/if}
     </span>
-    {#if script.edited}
+    {#if script.edited && !script.talking}
       <span class="muted">Changed here. {script.file?.name} stays as it was.</span>
       <button type="button" class="link" onclick={() => script.restore()}>Go back to the file</button>
     {/if}
@@ -54,6 +72,7 @@ function alone(e: Event) {
 <style>
   main { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; min-height: 0; padding: var(--space-4); overflow-y: auto; background: var(--canvas); }
   label { font-size: var(--text-sm); font-weight: 600; }
+  .who { gap: var(--space-4); }
   textarea { flex: 1; min-height: 10rem; padding: var(--space-4); resize: none; font: inherit; font-size: var(--text-md); line-height: 1.6; color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
   .length { min-height: 1.25rem; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
   .long { color: var(--warn); font-weight: 600; }

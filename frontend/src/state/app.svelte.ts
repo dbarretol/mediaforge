@@ -378,7 +378,7 @@ class AppState {
     if (job.source && this.video?.path !== job.source) await this.open(job.source);
   }
 
-  async run(tool: Tool | 'speak' | 'lookup', body: object): Promise<void> {
+  async run(tool: Tool | 'speak' | 'dialogue' | 'lookup', body: object): Promise<void> {
     await this.attempt(async () => {
       await api.run(tool, body);
       this.notice = null;

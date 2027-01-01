@@ -16,6 +16,21 @@ import {
   setSpeaker,
   splitAt,
 } from './transcript';
+import { addAfter, isBlank, move, swap, turnOf } from './turns';
+
+test('the turns of a conversation alternate, move and swap their voices', () => {
+  const one = [turnOf('man', 'Hola')];
+  const three = addAfter(addAfter(one, 0), 1);
+  expect(three.map((turn) => turn.voice)).toEqual(['man', 'woman', 'man']);
+  expect(new Set(three.map((turn) => turn.id)).size).toBe(3);
+  expect(addAfter([], -1)[0].voice).toBe('man');
+  expect(move(three, 0, 1).map((turn) => turn.text)).toEqual(['', 'Hola', '']);
+  expect(move(three, 0, -1)).toBe(three);
+  expect(move(three, 2, 1)).toBe(three);
+  expect(swap(three).map((turn) => turn.voice)).toEqual(['woman', 'man', 'woman']);
+  expect(isBlank(three)).toBe(false);
+  expect(isBlank([turnOf('man', '  ')])).toBe(true);
+});
 
 test('times are written and read back', () => {
   expect(clock(3723.45)).toBe('1:02:03.450');

@@ -25,7 +25,7 @@ export type Tool = 'mux' | 'split' | 'sheet' | 'snapshots' | 'transcribe' | 'arc
 
 export interface Job {
   id: number;
-  tool: Tool | 'speak' | 'lookup' | 'models' | 'preview';
+  tool: Tool | 'speak' | 'dialogue' | 'lookup' | 'models' | 'preview';
   title: string;
   /** The file it works on. */
   source: string | null;
@@ -42,8 +42,8 @@ export interface Job {
   warnings: string[];
   /** How a cutout was made: `drawn` if only what a person drew around was looked at. */
   cutout: { model: CutoutModel; drawn: boolean } | null;
-  /** What read a text aloud. */
-  speech: { model: SpeakModel; voice: Voice } | null;
+  /** What read a text aloud. A conversation has both voices. */
+  speech: { model: SpeakModel; voice: Voice | null } | null;
   /** The archived video, while it can still be deleted. */
   original: { path: string; size: number } | null;
 }
@@ -91,6 +91,12 @@ export interface SpeakPlan {
   said: string[];
 }
 
+/** Who says what, in a conversation. */
+export interface Said {
+  voice: Voice;
+  text: string;
+}
+
 export interface MuxPlan {
   out: string;
   exists: boolean;
@@ -135,7 +141,7 @@ export interface Transcript {
 export type FileKind = 'videos' | 'recordings' | 'pictures';
 export type PickKind = FileKind | 'any' | 'sound' | 'cuts' | 'transcript' | 'folder';
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function ask(method: string, path: string, body?: unknown): Promise<Response> {
   let answer: Response;
   try {
     answer = await fetch(`/api/${path}`, {
@@ -146,13 +152,16 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   } catch {
     throw new Error('The server does not answer. Start mediaforge again.');
   }
+  if (answer.ok) return answer;
   const data = await answer.json().catch(() => null);
-  if (answer.ok) return data as T;
   // A list, instead of a sentence, is FastAPI saying that a value is out of its limits.
   const detail = data?.detail;
   if (typeof detail === 'string') throw new Error(detail);
   throw new Error(detail?.[0]?.msg ?? 'The server had an unexpected problem.');
 }
+
+const call = async <T>(method: string, path: string, body?: unknown): Promise<T> =>
+  (await ask(method, path, body)).json().catch(() => null);
 
 export const api = {
   pick: (kind: PickKind) => call<string[]>('POST', 'pick', { kind }),
@@ -175,9 +184,17 @@ export const api = {
   openCuts: (path: string) => call<Cuts>('POST', 'cuts/open', { path }),
   openText: (path: string) => call<TextFile>('POST', 'text/open', { path }),
   speakPlan: (text: string) => call<SpeakPlan>('POST', 'speak/plan', { text }),
+  dialoguePlan: (turns: Said[], pause: number) =>
+    call<SpeakPlan>('POST', 'dialogue/plan', { turns, pause }),
+  /** `speakers` has the voice of each name, if the script has names. */
+  readScript: (text: string) =>
+    call<{ turns: Said[]; speakers: Record<string, Voice> }>('POST', 'dialogue/script', { text }),
+  sayTurn: async (model: SpeakModel, voice: Voice, text: string) =>
+    (await ask('POST', 'dialogue/turn', { model, voice, text })).blob(),
   pronunciations: () => call<{ text: string }>('GET', 'pronunciations'),
   savePronunciations: (text: string) => call<null>('POST', 'pronunciations', { text }),
-  run: (tool: Tool | 'speak' | 'lookup', body: object) => call<Job | Job[]>('POST', tool, body),
+  run: (tool: Tool | 'speak' | 'dialogue' | 'lookup', body: object) =>
+    call<Job | Job[]>('POST', tool, body),
   defaults: () => call<Defaults>('GET', 'defaults'),
   downloadModels: (model: SpeechModel | CutoutModel, speakers = false) =>
     call<Job>('POST', 'models/download', { model, speakers }),

@@ -16,6 +16,7 @@ const PATHS = {
   prev: 'M17 6v12l-8-6zM6.500 6v12',
   redo: 'm15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13',
   trash: 'M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7',
+  up: 'M12 19V5M6 11l6-6 6 6',
   undo: 'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
 } as const;
 
