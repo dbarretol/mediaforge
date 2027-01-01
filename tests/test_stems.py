@@ -16,7 +16,7 @@ from mediaforge.stems import demucs, pieces, tools
 from mediaforge.stems.check import check_stems
 from mediaforge.stems.engine import CHANNELS, RATE, Sound
 from mediaforge.stems.pieces import Song, separated
-from mediaforge.stems.run import Format, Separated, separate
+from mediaforge.stems.run import Format, Separated, find_results, outputs, separate
 
 SECONDS = 5.0
 
@@ -192,6 +192,26 @@ def test_in_a_folder_the_parts_are_not_separated_again(tmp_path: Path) -> None:
         file.touch()
     assert find_songs([tmp_path]) == [files[0], files[3]]  # nobody knows where b comes from
     assert find_songs([files[1]]) == [files[1]]
+
+
+def test_earlier_results_are_found_and_can_stay(tmp_path: Path) -> None:
+    song = make_song(tmp_path / "a [1].wav")
+    first = go(song, tmp_path).files
+    assert [one.files for one in find_results(song, tmp_path)] == [first]
+    before = first[0].read_bytes()
+    second = separate(song, tmp_path, Pretend, keep=True).files
+    assert [file.name for file in second] == ["a [1]_vocals_2.wav", "a [1]_instrumental_2.wav"]
+    assert first[0].read_bytes() == before
+    # A name that is half taken is not free, and is not a result either.
+    half = outputs(song, tmp_path, "wav", 3)[0]
+    half.touch()
+    assert separate(song, tmp_path, Pretend, keep=True).files == outputs(song, tmp_path, "wav", 4)
+    assert sorted(one.number for one in find_results(song, tmp_path)) == [1, 2, 4]
+    # Without an earlier one in that format, there is no number.
+    other = separate(song, tmp_path, Pretend, kind="flac", keep=True).files
+    assert other == outputs(song, tmp_path, "flac")
+    assert find_songs([tmp_path]) == [song]
+    assert find_results(song, tmp_path / "nowhere") == []
 
 
 def test_the_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

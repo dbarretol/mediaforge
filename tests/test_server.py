@@ -558,15 +558,23 @@ def test_a_song_is_separated_and_heard(
         heard = client.get(f"/api/jobs/{job['id']}/stem/{number}")
         assert heard.content == (tmp_path / name).read_bytes()
     assert client.get(f"/api/jobs/{job['id']}/stem/2").status_code == 404
-    drawn = client.get(f"/api/jobs/{job['id']}/waves").json()
+
+    client.post("/api/open", json={"path": str(talk)})
+    [found] = client.post("/api/stems/found", json=body).json()
+    assert found["number"] == 2 and found["results"][0]["files"] == done["outputs"]
+    asked = {"song": str(talk), "files": done["outputs"]}
+    drawn = client.post("/api/stems/waves", json=asked).json()
     song, voice, music = (np.array(one) for one in drawn["sounds"])
     assert drawn["stream"] == 1 and len(song) == len(voice) == len(music) and song.max() > 0.01
     assert np.allclose(voice, song / 2, atol=0.01) and np.allclose(music, song / 2, atol=0.01)
+    # Only the results of that song are drawn.
+    wrong = {**asked, "files": [str(talk), str(talk)]}
+    assert client.post("/api/stems/waves", json=wrong).status_code == 404
 
-    (tmp_path / names[1]).rename(tmp_path / "kept.flac")
-    assert client.get(f"/api/jobs/{job['id']}/waves").status_code == 404
-    (tmp_path / "kept.flac").rename(tmp_path / names[1])
-
+    [both] = client.post("/api/stems", json={**body, "keep": True}).json()
+    assert finish(client, both["id"])["outputs"][0].endswith("talk_vocals_2.flac")
+    [found] = client.post("/api/stems/found", json=body).json()
+    assert [one["number"] for one in found["results"]] == [2, 1] and found["number"] == 3
     [again] = client.post("/api/stems", json=body).json()
     assert "Replace existing results" in finish(client, again["id"])["error"]
     twin = shutil.copy(talk, tmp_path / "talk.mkv")
