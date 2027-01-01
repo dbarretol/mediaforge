@@ -21,6 +21,10 @@ Everything that `mediaforge` does from the command line, with all its options. T
 `uv run mediaforge COMMAND --help` lists the options of each one. If you
 [installed](../README.md#get-started) it, leave `uv run` out: `mediaforge COMMAND`.
 
+*Since 0.4.0* means that 0.4.0 is the first version that has it. Commands that do not say it were already in
+0.2.0, the first release. *Experimental* is for what often comes out wrong: try it, and look at the result before you
+count on it. `mediaforge --version` says which one you have.
+
 ## mux: put an audio track into a video
 
 ```bash
@@ -190,7 +194,7 @@ flowchart LR
 
 - `==Marked words==` are the ones that Parakeet was least sure of. They help you review, but most
   mistakes are not marked: listen again to anything that matters.
-- `--speakers auto` is good with clear recordings, such as online meetings, and often wrong with
+- `--speakers auto` is *experimental*. It is good with clear recordings, such as online meetings, and often wrong with
   others. If it is, give the number.
 - With Parakeet, in talks in Spanish, now and then a sentence can come out in English. Most are
   detected and done again, not all.
@@ -283,7 +287,7 @@ uv run mediaforge models remove                 # deletes them all, after asking
 license, where it is downloaded from, its exact version, and the size and SHA-256 of each file. The
 application reads that same file.
 
-They belong to other people, who could take them down one day. `models check` asks Hugging Face about
+They belong to other people, who could take them down one day. `models check` (*since 0.3.0*) asks Hugging Face about
 all of them, in a few seconds and without downloading them:
 
 | It says | What it means |
@@ -300,6 +304,8 @@ all of them, in a few seconds and without downloading them:
   never asks by itself. `models remove` warns before deleting one that was gone in the last check.
 
 ## stems: separate the voice of a song from its music
+
+*Since 0.4.0.*
 
 ```bash
 uv run mediaforge stems song.m4a                  # writes song_vocals.wav and song_instrumental.wav
@@ -324,10 +330,10 @@ uv run mediaforge stems song.m4a --parts instruments --format flac
 | `song_vocals` | Who sings, with the choirs |
 | `song_instrumental` | The music without the voice: it is the sum of the files below |
 | `song_drums`, `song_bass`, `song_guitar` | That instrument |
-| `song_piano` | The piano. **It is the least reliable**: it often has bits of others, or lacks notes |
+| `song_piano` | The piano. *Experimental*, and **the least reliable**: it often has bits of others, or lacks notes |
 | `song_other` | All the rest together: trumpets, violins, synthesizers… They cannot be told apart |
 
-If nobody sings, use `--parts no-voice`. The model can take a violin or a flute for a voice, and even change its
+If nobody sings, use `--parts no-voice` (*since 0.5.0*). The model can take a violin or a flute for a voice, and even change its
 mind in the middle of the song, so that half of the melody is in `vocals` and half in `other`:
 
 ```bash
@@ -366,6 +372,8 @@ mind before using it for more than yourself.
 
 ## remix: join the parts of a song again
 
+*Since 0.5.0.*
+
 ```bash
 uv run mediaforge remix song.m4a --without guitar                      # to play it yourself: song_mix.wav
 uv run mediaforge remix song.m4a --volume vocals=30 --volume bass=150  # the voice low, and more bass
@@ -389,6 +397,8 @@ choose **All at once, as a mixer**, and hear each change while the song plays.
 - To put the mix in the video that it came from, use `mux`.
 
 ## cutout: remove the background of pictures
+
+*Since 0.3.0.*
 
 ```bash
 uv run mediaforge cutout photo.jpg                    # writes photo_cutout_rmbg.png, transparent
@@ -440,6 +450,8 @@ almost all the memory of a computer with 16 GB: close what you do not need. It i
 OpenVINO changes. What is prepared for the card takes 290 MB more, beside the model.
 
 ## speak: read a text aloud
+
+*Since 0.3.0.*
 
 In Spanish, with the voice of a man or of a woman and a Latin American pronunciation. It is
 [installed apart](../README.md#to-read-texts-aloud).
@@ -524,6 +536,8 @@ Open a text, or press **Write or paste a text**. What you type is kept in your b
 The voice was made by a computer: say so when someone could take it for a person.
 
 ## dialogue: a conversation with two voices
+
+*Since 0.3.0.*
 
 A man and a woman, in Spanish, in a single file. It uses the models of
 [speak](#speak-read-a-text-aloud), and it is installed in the same way.
