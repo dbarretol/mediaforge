@@ -4,7 +4,9 @@ What changes for the people who use mediaforge. Versions follow
 [Semantic Versioning](https://semver.org); before 1.0, a new minor version can change how something
 works.
 
-## Unreleased
+## 0.3.0 - 2026-12-31
+
+Texts and conversations read aloud, and pictures without their background.
 
 - **`speak` reads a text aloud**, in Spanish and with the voice of a man or of a woman,
   in the browser and from the command line. It has
