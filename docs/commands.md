@@ -310,7 +310,8 @@ It takes audio or video. `vocals` has who sings, and `instrumental` all the rest
 the original, so the music can go back in a video with `mux`. The song never leaves your computer: the
 network is only used to download the model, the first time.
 
-With `--parts instruments`, each instrument has its file:
+With `--parts instruments`, each instrument has its file too. It takes almost the same time, as the model always finds
+them all:
 
 ```bash
 uv run mediaforge stems song.m4a --parts instruments --format flac
@@ -319,6 +320,7 @@ uv run mediaforge stems song.m4a --parts instruments --format flac
 | File | What it has |
 |---|---|
 | `song_vocals` | Who sings, with the choirs |
+| `song_instrumental` | The music without the voice: it is the sum of the files below |
 | `song_drums`, `song_bass`, `song_guitar` | That instrument |
 | `song_piano` | The piano. **It is the least reliable**: it often has bits of others, or lacks notes |
 | `song_other` | All the rest together: trumpets, violins, synthesizers… They cannot be told apart |
@@ -336,11 +338,11 @@ uv run mediaforge stems song.m4a --parts instruments --format flac
 - `--track` chooses the audio track when there are several.
 - If there are results in the same format, `--overwrite` replaces them, and `--keep-both` gives a number to the
   new ones. The interface asks which, and shows the earlier ones when you open the song. Both ways of
-  separating write a `_vocals`, so doing one after the other asks for this too.
+  separating write a `_vocals` and an `_instrumental`, so doing one after the other asks for this too.
 - In a folder, the parts of a song that is beside them are skipped, as they are results.
 - A warning says when a part is almost silent, as the voice of a song without singer.
   With `--parts instruments` it is only mentioned, since few songs have them all.
-- In WAV, 4 minutes take about 85 MB in two files, and 250 MB in six. FLAC takes half or less.
+- In WAV, 4 minutes take about 85 MB in two files, and 290 MB in seven. FLAC takes half or less.
 
 A song of 2:47 took 68 seconds on an Intel i5-1135G7, without a graphics card, and about 1.4 GB of
 memory; by instrument, 76 seconds. The model is [HTDemucs 6s](https://github.com/adefossez/demucs), by Meta, 110 MB, in the
