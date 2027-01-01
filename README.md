@@ -25,7 +25,7 @@ or from the command line, built on [FFmpeg](https://ffmpeg.org).
 | **Transcribe** | Turn speech in English or Spanish into text, say who speaks, and correct it beside the video | `talk_transcript.md` and `.json`, `talk.srt` |
 | **Cutout** | Remove the background of pictures | `photo_cutout_rmbg.png`, or `.webp` |
 | **Speak** | Read a text in Spanish aloud | `notes_speech_piper.wav`, or `.m4a` |
-| **Dialogue** | Read a conversation in Spanish with two voices, from the command line | `script_dialogue_piper.wav`, or `.m4a` |
+| **Dialogue** | Read a conversation in Spanish with two voices, a man and a woman. On the page, it is part of Speak | `script_dialogue_piper.wav`, or `.m4a` |
 | **Archive** | Keep a summary, pictures and a fingerprint of a heavy video, and recognise it later | A folder, usually of 1 to 5 MB |
 
 What you can count on:

@@ -37,6 +37,8 @@ export const freshOptions = () => ({
   speak: {
     model: 'piper' as SpeakModel,
     voice: 'man' as Voice,
+    /** Seconds between the turns of a conversation. */
+    pause: 0.5,
     format: 'wav' as 'wav' | 'm4a',
     listen: false,
     outputDir: null as string | null,

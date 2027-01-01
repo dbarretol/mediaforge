@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Event
-from typing import Literal
+from typing import BinaryIO, Literal
 
 import numpy as np
 
@@ -15,7 +15,7 @@ from mediaforge.errors import Cancelled, MediaError
 from mediaforge.media.ffmpeg import run_ffmpeg
 from mediaforge.media.output import check_output, finished_file
 from mediaforge.media.packets import Checked, try_to_check
-from mediaforge.speak.check import check_speech, not_heard
+from mediaforge.speak.check import check_copy, check_speech, not_heard
 from mediaforge.speak.engine import Engine, Sound
 from mediaforge.speak.models import WORK, Choice, Voice
 from mediaforge.speak.text import paragraphs, read_text, to_say, words
@@ -90,9 +90,9 @@ def output_name(
     return f"{start}speech_{model}{who}{ending}.{kind}"
 
 
-def _free(folder: Path, name: str, model: Choice, voice: Voice, kind: Format) -> Path:
+def free(folder: Path, named: Callable[[int], str]) -> Path:
     """The first name that is not taken, so that earlier results stay."""
-    paths = (folder / output_name(name, model, voice, kind, n) for n in itertools.count(1))
+    paths = (folder / named(number) for number in itertools.count(1))
     return next(path for path in paths if not path.exists())
 
 
@@ -126,8 +126,11 @@ def speak(
 
     stage = stages(on_stage, cancel)
     name = source.stem if isinstance(source, Path) else name
-    first = folder / output_name(name, model, voice, kind)
-    out = _free(folder, name, model, voice, kind) if numbered and not overwrite else first
+
+    def named(number: int) -> str:
+        return output_name(name, model, voice, kind, number)
+
+    out = free(folder, named) if numbered and not overwrite else folder / named(1)
     files = [source] if isinstance(source, Path) else []
     text = read_text(source) if isinstance(source, Path) else source
     prepared = prepare(text, pronunciations or {})
@@ -148,6 +151,28 @@ def speak(
         stage=stage,
         cancel=cancel,
     )
+
+
+def _encode(sound: Path, part: Path, cancel: Event | None) -> None:
+    run_ffmpeg(["-i", str(sound), "-c:a", "aac", "-b:a", "128k", str(part)], cancel=cancel)
+
+
+def as_m4a(
+    sound: Path, *, on_stage: Stage | None = None, cancel: Event | None = None
+) -> tuple[Path, Checked]:
+    """A smaller copy beside a speech that is already made, which stays."""
+    stage = stages(on_stage, cancel)
+
+    def named(number: int) -> str:
+        return f"{sound.stem}_{number}.m4a" if number > 1 else f"{sound.stem}.m4a"
+
+    out = free(sound.parent, named)
+    check_output(out, [sound], overwrite=False)
+    stage("Writing", 0)
+    with finished_file(out, overwrite=False) as part:
+        _encode(sound, part, cancel)
+    stage("Checking", 0.9)
+    return out, try_to_check(lambda: check_copy(out, sound))
 
 
 def stages(on_stage: Stage | None, cancel: Event | None) -> Stage:
@@ -183,11 +208,10 @@ def write_speech(
         work = Path(temporary)
         with finished_file(out, overwrite=overwrite) as part:
             whole = part if kind == "wav" else work / "speech.wav"
-            _write(whole, rate, sounds)
+            write_wav(whole, rate, sounds)
             if kind == "m4a":
                 stage("Writing", 0.9)
-                args = ["-i", str(whole), "-c:a", "aac", "-b:a", "128k", str(part)]
-                run_ffmpeg(args, cancel=cancel)
+                _encode(whole, part, cancel)
         stage("Checking", 0.95)
         checked = try_to_check(lambda: check_speech(out, text, work))
 
@@ -219,9 +243,9 @@ def _sounds(engine: Engine, said: list[str], stage: Stage) -> Iterator[Sound]:
             yield np.zeros(int(_PAUSE * engine.rate), np.float32)
 
 
-def _write(file: Path, rate: int, sounds: Iterator[Sound]) -> None:
+def write_wav(file: Path | BinaryIO, rate: int, sounds: Iterator[Sound]) -> None:
     """Write each piece as it comes, so that a long speech does not fill the memory."""
-    with wave.open(str(file), "wb") as target:
+    with wave.open(str(file) if isinstance(file, Path) else file, "wb") as target:
         target.setnchannels(1)
         target.setsampwidth(2)
         target.setframerate(rate)

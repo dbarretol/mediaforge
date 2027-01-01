@@ -14,6 +14,7 @@ const NAMES = {
   archive: 'Archive',
   cutout: 'Cutout',
   speak: 'Speech',
+  dialogue: 'Conversation',
   lookup: 'Look up',
   models: 'Download',
   preview: '',
@@ -71,7 +72,7 @@ async function forget() {
             {#if job.tool === 'cutout'}
               <a href={cutoutUrl(job.id)} target="_blank"><img class="checkers" src={cutoutUrl(job.id)} alt="{job.title} without its background" loading="lazy" /></a>
             {/if}
-            {#if job.tool === 'speak' && !app.script}<audio controls preload="metadata" src={speechUrl(job.id)} aria-label={app.jobName(job)}></audio>{/if}
+            {#if (job.tool === 'speak' || job.tool === 'dialogue') && !app.script}<audio controls preload="metadata" src={speechUrl(job.id)} aria-label={app.jobName(job)}></audio>{/if}
             <span class="row">
               {#if job.outputs.length}<button type="button" class="link" onclick={() => app.attempt(async () => { await api.reveal(job.outputs[0]); })}>Show in folder</button>{/if}
               {#if job.outputs.length && (job.tool === 'archive' || job.tool === 'lookup')}<a href={summaryUrl(job.id)} target="_blank">Watch the summary</a>{/if}

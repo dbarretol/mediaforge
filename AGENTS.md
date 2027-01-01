@@ -54,7 +54,7 @@
   only files that load the models' libraries, and `check.py` looks at the result. Its libraries are the
   extra `speak`, since espeak-ng is GPL: nothing outside those two files and `numbers.py` imports them,
   and never at the top of a file that the other commands load. The text never reaches the history.
-  `dialogue.py` joins turns of both voices, and `sound.py` makes them equally loud.
+  `dialogue.py` joins turns of both voices and keeps the last ones in memory, and `sound.py` makes them equally loud.
   Listening to the result again is for `cli.py` and `server/` to hand over, as `transcribe/` is another tool.
 - `archive/` keeps the essence of a video. `fingerprint.py` turns it into votes and compares them,
   `catalog.py` reads, compares and checks the archives, `summary.py` makes the short video,
@@ -67,7 +67,7 @@
   in step with the picture. `state/tools.ts` lists the tools, for the page that asks what to do and for
   the panel; each panel gives the main button its text and its reason with `app.offer`.
   A picture has only one tool, `cutout`, which is therefore not on that page. A text has a page of its
-  own, with `state/script.svelte.ts`, as everything else starts from `app.video`. `state/transcript.ts` has
+  own, with `state/script.svelte.ts` and, for the turns of a conversation, `state/turns.ts`, as everything else starts from `app.video`. `state/transcript.ts` has
   the changes to a transcript, without the page, and `state/review.svelte.ts` saves them. The build goes
   to `server/dist`, which is not in the repository.
 - `benchmarks/` compares speech models on public recordings, which are downloaded and never

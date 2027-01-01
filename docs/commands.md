@@ -425,13 +425,15 @@ The voice was made by a computer: say so when someone could take it for a person
 ## dialogue: a conversation with two voices
 
 A man and a woman, in Spanish, in a single file. It uses the models of
-[speak](#speak-read-a-text-aloud), and it is installed in the same way. For now, only from the command
-line.
+[speak](#speak-read-a-text-aloud), and it is installed in the same way.
 
 ```text
-1: Hola. ¿Cómo va el viaje?
-2: ¡Muy bien! Ya tengo los boletos.
-1: ¿Y cuánto te costó todo?
+=== Luis ===
+Hola. ¿Cómo va el viaje?
+
+=== Ana ===
+¡Muy bien! Ya tengo los boletos.
+Me falta comprar lo siguiente: pan, huevos y café.
 ```
 
 ```bash
@@ -448,14 +450,34 @@ uv run mediaforge dialogue script.txt --pause 0.8       # a slower conversation
 | `--pause SECONDS` | Between one turn and the next, from 0 to 2. By default, 0.5 |
 | `--say`, `--format`, `--listen`, `--yes`, `--overwrite` | As in `speak` |
 
-- **Each turn begins with `1:`, the man, or `2:`, the woman**, or with a name of up to three words,
-  such as `Ana:`. A line without any of them goes on with the turn before.
+- **Above each turn goes who speaks**, between three or more `=`: a name, or `=== 1 ===` for the man and
+  `=== 2 ===` for the woman.
+- **There is a shorter way:** `Ana: Hola.`, `1: Hola.` or `2: Hola.`, at the start of a line, with names of up to three
+  words. A line that begins with something like `Lo siguiente: …` is then taken for a speaker. With a
+  single `=== Ana ===` in the script, only those count.
 - With names, it says which voice each one got, as it does not guess it from the name.
-- There are two voices. With more speakers it stops and names them: often, one is a line such as
-  `Nota: …`, which has to go at the end of the one before.
+- There are two voices. With more speakers, it stops and names them.
 - **Both voices are made equally loud.** Without that, in Kokoro the woman is much louder.
 - Each turn is made apart, so it sounds as a dialogue that is read: nobody interrupts or laughs.
 - Figures, the words that it says wrong and long texts work as in `speak`.
+
+### A conversation on the page
+
+Open a text, or press **Write or paste a text**, and choose **Conversation**.
+
+![Five turns of a conversation, each one with its voice, and two results to listen to](images/dialogue.png)
+
+- **The button with the voice** of each turn changes it. The arrows move the turn, and **Listen** plays
+  only that one, without writing anything.
+- `Enter` adds the next turn, with the other voice, and `Shift+Enter` starts a new line.
+- **Write or paste as text** shows the whole conversation as a script, the same that the command takes, to
+  write it or paste one. **Show the turns** goes back. Both are the same conversation: what you change in one is in the
+  other. The text of a file that is a script becomes turns by itself.
+- If the voices are the wrong way round, press **Swap the voices**.
+- **Save also as M4A**, beside a result in WAV, makes a smaller copy without making the speech again. It is there for a
+  single voice too.
+- The last turns made are kept in memory until you close mediaforge, so changing one makes only that one again.
+- The turns are kept in your browser, apart from the text for one voice, until you press **Forget them**.
 
 ## archive and lookup: keep the essence of a heavy video
 
