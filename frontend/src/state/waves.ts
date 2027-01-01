@@ -8,6 +8,7 @@ const NAMES: Record<string, string> = {
   guitar: 'Guitar',
   piano: 'Piano',
   other: 'Other',
+  rest: 'Other',
 };
 
 export const partName = (name: string): string => NAMES[name] ?? name;

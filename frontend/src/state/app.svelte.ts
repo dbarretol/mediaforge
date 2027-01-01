@@ -387,7 +387,7 @@ class AppState {
 
   /** What there is beside the song or in the folder chosen, the last one first. */
   foundStems = $state.raw<Stems[]>([]);
-  /** The ones on the screen, by their voice. Empty for the last ones made. */
+  /** The ones on the screen, by their first file. Empty for the last ones made. */
   chosenStems = $state('');
   stems = $derived(
     this.tool === 'stems' && this.video
