@@ -543,6 +543,33 @@ class PretendSeparator:
         return np.stack([piece, piece]) * np.float32(0.5)
 
 
+def test_a_song_is_separated_by_instrument(
+    client: TestClient, talk: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Band(PretendSeparator):
+        parts = ("drums", "bass", "other", "vocals", "guitar", "piano")
+
+        def separate(self, piece: Sound) -> Sound:
+            return np.stack([piece] * 6) / np.float32(6)
+
+    monkeypatch.setattr(StemTools, "load", lambda *_: Band())
+    body = {"songs": [str(talk)], "parts": "instruments", "format": "flac"}
+    [job] = client.post("/api/stems", json=body).json()
+    done = finish(client, job["id"])
+    assert done["state"] == "done", done["error"]
+    names = [Path(file).stem for file in done["outputs"]]
+    assert names == [
+        f"talk_{part}" for part in ("vocals", "drums", "bass", "guitar", "piano", "other")
+    ]
+    assert client.get(f"/api/jobs/{job['id']}/stem/5").status_code == 200
+    # The voice is shared, so the other way needs an answer too.
+    [found] = client.post("/api/stems/found", json={**body, "parts": "voice"}).json()
+    assert found["number"] == 2 and [one["parts"] for one in found["results"]] == ["instruments"]
+    client.post("/api/open", json={"path": str(talk)})
+    drawn = client.post("/api/stems/waves", json={"song": str(talk), "files": done["outputs"]})
+    assert len(drawn.json()["sounds"]) == 7
+
+
 def test_a_song_is_separated_and_heard(
     client: TestClient, talk: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
