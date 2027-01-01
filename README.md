@@ -144,7 +144,7 @@ are two models to choose from, and the page says
 ![A transcript beside its video: the word that is heard is lit up, and a doubtful one is marked](docs/images/transcribe.png)
 
 **Separate:** songs or videos with music. You get the voice and the music in two files and, if you
-want, also the drums, bass, guitar, piano and the rest, each in its own. The page draws the waves of the song and of each part, one under the other: change from one to another without losing the
+want, also the drums, bass, guitar, piano and the rest, each in its own. If nobody sings, say so, and no melody is taken for a voice. The page draws the waves of the song and of each part, one under the other: change from one to another without losing the
 moment, or click on a wave to listen from there. Or play all the parts at once, as in
 a mixer: change the volume of each one, mute it or hear it alone, and save the result, such as the song without its guitar. It also says what to know about [its model](docs/commands.md#stems-separate-the-voice-of-a-song-from-its-music)
 before downloading it.

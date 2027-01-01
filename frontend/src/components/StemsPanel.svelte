@@ -1,5 +1,5 @@
 <script lang="ts">
-import { api, baseName, type Defaults, type StemModel, type Stems } from '../api';
+import { api, baseName, type Defaults, type Parts, type StemModel, type Stems } from '../api';
 import { app } from '../state/app.svelte';
 import { LOUDEST, mixed, summary, volumes } from '../state/mixer';
 import { fileSize } from '../state/time';
@@ -95,7 +95,14 @@ async function separate(songs: string[], existing: { overwrite?: boolean; keep?:
 }
 
 const when = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-const WHAT = { voice: 'Voice and music', instruments: 'Each instrument' };
+const WHAT = {
+  voice: 'Voice and music',
+  instruments: 'Each instrument',
+  'no-voice': 'Each instrument, without a voice',
+};
+/** With the instruments there are the voice and the music too. */
+const has = (made: Parts, asked: Parts) =>
+  made === asked || (made === 'instruments' && asked === 'voice');
 function describe({ parts, kind, number, modified }: Stems) {
   const version = number > 1 ? ` (${number})` : '';
   return `${WHAT[parts]}, ${kind.toUpperCase()}${version}, ${when.format(modified * 1000)}`;
@@ -134,8 +141,7 @@ $effect(() => {
     label: several(
       download
         ? 'Download and separate'
-        : files.length === 1 &&
-            app.foundStems.some((one) => options.parts === 'voice' || one.parts === 'instruments')
+        : files.length === 1 && app.foundStems.some((one) => has(one.parts, options.parts))
           ? 'Separate again'
           : 'Separate',
       files.length,
@@ -194,6 +200,8 @@ $effect(() => {
       <span>Voice and music only<span class="hint">Two files: the voice, and all the instruments together.</span></span></label>
     <label class="check"><input type="radio" value="instruments" bind:group={options.parts} />
       <span>Voice, music and each instrument<span class="hint">Seven files: those two, and drums, bass, guitar, piano, and other, which has winds, strings and the rest. The piano is the least reliable. In WAV, 4 minutes take about 290 MB.</span></span></label>
+    <label class="check"><input type="radio" value="no-voice" bind:group={options.parts} />
+      <span>Nobody sings: only the instruments<span class="hint">Five files. Sometimes a melody is taken for a voice: this way it stays in Other.</span></span></label>
   </fieldset>
   <p class="hint">Each file is as long as the song. A little of one can be heard in another.</p>
   <fieldset>
@@ -237,7 +245,7 @@ $effect(() => {
       {#if options.outputDir}<button type="button" class="quiet" onclick={() => (options.outputDir = null)}>Beside each file</button>{/if}
     </div>
     <p class="path">{options.outputDir ?? 'Beside each file.'}</p>
-    <p class="hint">They are called <em>name</em>_vocals.{options.format}, <em>name</em>_instrumental.{options.format}{options.parts === 'voice' ? '.' : '…'}</p>
+    <p class="hint">They are called {#if options.parts === 'no-voice'}<em>name</em>_rest.{options.format}, which is Other, <em>name</em>_drums.{options.format}…{:else}<em>name</em>_vocals.{options.format}, <em>name</em>_instrumental.{options.format}{options.parts === 'voice' ? '.' : '…'}{/if}</p>
   </details>
 </section>
 {/if}

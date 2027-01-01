@@ -327,6 +327,16 @@ uv run mediaforge stems song.m4a --parts instruments --format flac
 | `song_piano` | The piano. **It is the least reliable**: it often has bits of others, or lacks notes |
 | `song_other` | All the rest together: trumpets, violins, synthesizers… They cannot be told apart |
 
+If nobody sings, use `--parts no-voice`. The model can take a violin or a flute for a voice, and even change its
+mind in the middle of the song, so that half of the melody is in `vocals` and half in `other`:
+
+```bash
+uv run mediaforge stems song.m4a --parts no-voice
+```
+
+It writes five files: `song_rest`, with that melody and all that would be in `other`, and the same drums, bass,
+guitar and piano. Without a singer there is no voice to take out, so the whole music is the song itself.
+
 - **The separation is not perfect.** A little of one part can be heard in another, above all choirs and
   effects. Listen to the result.
 - The voice comes out with the effects it has in the song, such as echo or a voice recorded twice. They are
@@ -339,8 +349,8 @@ uv run mediaforge stems song.m4a --parts instruments --format flac
 - If a part would be distorted, all are made quieter by the same amount, and a note says it.
 - `--track` chooses the audio track when there are several.
 - If there are results in the same format, `--overwrite` replaces them, and `--keep-both` gives a number to the
-  new ones. The interface asks which, and shows the earlier ones when you open the song. Both ways of
-  separating write a `_vocals` and an `_instrumental`, so doing one after the other asks for this too.
+  new ones. The interface asks which, and shows the earlier ones when you open the song. The ways of
+  separating share some files, so doing one after the other asks for this too.
 - In a folder, the parts of a song that is beside them are skipped, as they are results.
 - A warning says when a part is almost silent, as the voice of a song without singer.
   With `--parts instruments` it is only mentioned, since few songs have them all.
@@ -366,7 +376,7 @@ It uses the files that `stems` left, without the model, so it takes seconds. On 
 choose **All at once, as a mixer**, and hear each change while the song plays.
 
 - The parts are `vocals` and `instrumental`. After `stems --parts instruments`, they are also `drums`, `bass`,
-  `guitar`, `piano` and `other`.
+  `guitar`, `piano` and `other`. After `--parts no-voice`, they are `rest`, `drums`, `bass`, `guitar` and `piano`.
 - `--without` leaves a part out, and `--volume` says how loud it is: 100 is as in the song, and 200, twice as much,
   is the most. Both can be repeated. The parts that you do not name stay as in the song.
 - `instrumental` is the sum of the instruments, so give its volume, or that of some of them, but not both.

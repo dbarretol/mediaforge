@@ -24,6 +24,7 @@ test('the music is mixed only when its instruments are not there', () => {
   const all = ['vocals', 'instrumental', 'drums', 'bass'];
   expect(mixed(all)).toEqual(['vocals', 'drums', 'bass']);
   expect(mixed(['vocals', 'instrumental'])).toEqual(['vocals', 'instrumental']);
+  expect(mixed(['rest', 'drums'])).toEqual(['rest', 'drums']);
 });
 
 test('each part of a mix has its volume, and solo leaves the others out', () => {

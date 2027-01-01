@@ -569,6 +569,12 @@ def test_a_song_is_separated_by_instrument(
     drawn = client.post("/api/stems/waves", json={"song": str(talk), "files": done["outputs"]})
     assert len(drawn.json()["sounds"]) == 8
 
+    unsung = client.post("/api/stems", json={**body, "parts": "no-voice", "overwrite": True})
+    made = finish(client, unsung.json()[0]["id"])
+    assert made["outputs"][0].endswith("talk_rest.flac") and not made["warnings"]
+    [found] = client.post("/api/stems/found", json=body).json()
+    assert {one["parts"] for one in found["results"]} == {"instruments", "no-voice"}
+
     asked = {"song": str(talk), "files": done["outputs"], "volumes": {"vocals": 0, "drums": 0.5}}
     mixed = finish(client, client.post("/api/remix", json=asked).json()["id"])
     assert mixed["state"] == "done", mixed["error"]

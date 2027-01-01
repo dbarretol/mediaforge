@@ -37,11 +37,14 @@ def check_stems(
     instruments: Sequence[Path] = (),
 ) -> Checked:
     """``halves`` are the voice and the music. The music has the ``instruments`` already, so the
-    voice makes the song with either of them, and both are looked at. Few songs have them all."""
+    voice makes the song with either of them, and both are looked at. Without ``halves``, the
+    instruments make it alone. Few songs have them all."""
     checked = Checked()
     files = [*halves, *instruments]
     # As positions in the sources, where the song is 0.
-    ways = [[1, 2], *([[1, *range(3, len(files) + 1)]] if instruments else [])]
+    ways = [[1, 2]] if halves else []
+    if instruments:
+        ways.append([*([1] if halves else []), *range(len(halves) + 1, len(files) + 1)])
     filters = f"aresample={RATE}:async=1:first_pts=0"
     sources = [_blocks(media.path, stream.index, filters), *(_blocks(file, 0) for file in files)]
     lengths = [0] * len(sources)

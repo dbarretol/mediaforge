@@ -407,3 +407,27 @@ def test_the_command_to_mix(tmp_path: Path) -> None:
     for wrong in ([], ["--volume", "vocals"], ["--volume", "vocals=300"]):
         assert ask(*wrong)[0] == 2
     assert ask("--without", "vocals", "--volume", "vocals=30")[0] == 2
+
+
+def test_if_nobody_sings_what_seems_a_voice_stays_with_the_rest(tmp_path: Path) -> None:
+    song = make_song(tmp_path / "song.wav")
+    done = separate(song, tmp_path, PretendBand, parts="no-voice")
+    names = ["rest", "drums", "bass", "guitar", "piano"]
+    assert [file.stem for file in done.files] == [f"song_{name}" for name in names]
+    sounds = dict(zip(names, map(heard, done.files), strict=True))
+    np.testing.assert_allclose(sum(sounds.values()), heard(song), atol=5e-4)
+    assert np.abs(sounds["rest"][:, 0]).max() == pytest.approx(0.4, abs=0.01)
+    assert not done.checked.warnings and "together they make the song" in done.checked.text
+    [found] = find_results(song, tmp_path)
+    assert found.parts == "no-voice" and found.names == names and found.files == done.files
+    mixed = mix(song, found, {"rest": 0})
+    assert np.abs(heard(mixed.file)[:, 0]).max() < 1e-3
+    with pytest.raises(MediaError, match="no vocals here"):
+        choose(found, {"vocals": 0})
+    assert find_songs([tmp_path]) == [song]
+    # Both ways can be there at once, and neither is taken for the other.
+    separate(song, tmp_path, PretendBand, parts="instruments", overwrite=True)
+    both = {one.parts: one.files for one in find_results(song, tmp_path)}
+    assert set(both) == {"no-voice", "instruments"} and len(both["instruments"]) == 7
+    done.files[1].unlink()
+    assert all(one.parts != "no-voice" for one in find_results(song, tmp_path))
