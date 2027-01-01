@@ -1,17 +1,27 @@
 """Writing the cutout of a picture."""
 
+import itertools
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Event
+from typing import Literal
 
 from mediaforge.cutout.check import check_cutout
 from mediaforge.cutout.engine import Engine, Stage
+from mediaforge.cutout.models import Choice
 from mediaforge.cutout.picture import cut, for_the_model, read_picture
-from mediaforge.errors import Cancelled
+from mediaforge.errors import Cancelled, MediaError
 from mediaforge.media.files import CUTOUT_ENDING
 from mediaforge.media.output import check_output, finished_file
 from mediaforge.media.packets import Checked, try_to_check
+
+Format = Literal["png", "webp"]
+"""How the result is written. PNG keeps everything, and WebP takes several times less."""
+
+_QUALITY = 90
+_WEBP_SIDE = 16383
+"""Pixels. WebP cannot hold more."""
 
 
 @dataclass(frozen=True)
@@ -21,8 +31,15 @@ class Cutout:
     checked: Checked
 
 
-def output_name(picture: Path) -> str:
-    return f"{picture.stem}{CUTOUT_ENDING}.png"
+def output_name(picture: Path, model: Choice, kind: Format = "png", number: int = 1) -> str:
+    ending = f"_{number}" if number > 1 else ""
+    return f"{picture.stem}{CUTOUT_ENDING}_{model}{ending}.{kind}"
+
+
+def _free(picture: Path, folder: Path, model: Choice, kind: Format) -> Path:
+    """The first name that is not taken, so that earlier cutouts stay."""
+    paths = (folder / output_name(picture, model, kind, n) for n in itertools.count(1))
+    return next(path for path in paths if not path.exists())
 
 
 def cut_out(
@@ -30,11 +47,16 @@ def cut_out(
     folder: Path,
     load: Callable[[], Engine],
     *,
+    model: Choice,
+    kind: Format = "png",
     overwrite: bool = False,
     on_stage: Stage | None = None,
     cancel: Event | None = None,
 ) -> Cutout:
-    """Write the picture in ``folder`` without its background, as PNG and at its own size."""
+    """Write the picture in ``folder`` without its background, at its own size.
+
+    ``model`` is the one that ``load`` gives, for the name. If there is a cutout already, the new
+    one gets a number, unless ``overwrite`` asks to replace the first."""
 
     def stage(text: str, done: float) -> None:
         if cancel is not None and cancel.is_set():
@@ -42,21 +64,28 @@ def cut_out(
         if on_stage is not None:
             on_stage(text, done)
 
-    out = folder / output_name(path)
+    first = folder / output_name(path, model, kind)
+    out = first if overwrite else _free(path, folder, model, kind)
     check_output(out, [path], overwrite=overwrite)
     stage("Reading the picture", 0)
     picture = read_picture(path)
+    if kind == "webp" and max(picture.image.size) > _WEBP_SIDE:
+        raise MediaError(f"{path.name} is too big for WebP. Choose PNG.")
     engine = load()
-    stage("Finding the subject", 0.1)
-    mask = engine.mask(for_the_model(picture))
+    mask = engine.mask(for_the_model(picture), lambda text, done: stage(text, 0.1 + 0.6 * done))
     stage("Cleaning the edge", 0.7)
     result = cut(picture, mask)
     stage("Writing", 0.8)
     with finished_file(out, overwrite=overwrite) as part:
-        result.save(part, "PNG", icc_profile=picture.profile)
+        if kind == "webp":
+            result.save(part, "WEBP", quality=_QUALITY, icc_profile=picture.profile)
+        else:
+            result.save(part, "PNG", icc_profile=picture.profile)
         stage("Writing", 0.9)
     stage("Checking", 0.9)
     checked = try_to_check(lambda: check_cutout(path, out))
     notes = [*picture.notes, *engine.notes]
+    if kind == "webp":
+        notes.append("WebP loses a little of the colours, to take less. The transparency is exact.")
     engine.notes.clear()  # it is shared by many pictures, and says each thing once
     return Cutout(out, notes, checked)

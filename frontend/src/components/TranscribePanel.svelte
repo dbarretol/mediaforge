@@ -174,7 +174,7 @@ $effect(() => {
 
 <section>
   <h2>Files</h2>
-  <FileList bind:files bind:more={options.more} sounds />
+  <FileList bind:files bind:more={options.more} kind="recordings" />
   <label class="check"><input type="checkbox" bind:checked={options.overwrite} />
     <span>Replace existing results<span class="hint">Never those that you corrected.</span></span></label>
   <details open={Boolean(options.outputDir)}>

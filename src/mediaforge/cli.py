@@ -18,7 +18,7 @@ from mediaforge.archive.catalog import ARCHIVE_VARIABLE, archive_folder, read_ca
 from mediaforge.archive.run import Done, Stage, archive, let_go, look_up
 from mediaforge.awake import awake
 from mediaforge.cutout import models as cutout_models
-from mediaforge.cutout.run import cut_out
+from mediaforge.cutout.run import Format, cut_out
 from mediaforge.cutout.tools import CutoutTools
 from mediaforge.errors import MediaError
 from mediaforge.history import recorded
@@ -333,8 +333,8 @@ _MODEL_HELP = (
 
 
 _CUTOUT_HELP = (
-    "birefnet: the usual one, with better edges. "
-    "rmbg: several times faster on the processor, for non-commercial use only."
+    "rmbg: the usual one, light and quick, for non-commercial use only. "
+    "birefnet: a little better at hair and fine edges, but it needs up to 7 GB of memory."
 )
 
 
@@ -387,10 +387,14 @@ def cutout_command(
     pictures: Annotated[
         list[Path], typer.Argument(exists=True, help="Pictures, or folders with them inside.")
     ],
-    model: Annotated[cutout_models.Choice, typer.Option(help=_CUTOUT_HELP)] = "birefnet",
+    model: Annotated[cutout_models.Choice, typer.Option(help=_CUTOUT_HELP)] = "rmbg",
     processor: Annotated[
         bool, typer.Option("--processor", help="Do not use the graphics card. Slower.")
     ] = False,
+    kind: Annotated[
+        Format,
+        typer.Option("--format", help="webp takes several times less, and loses a little colour."),
+    ] = "png",
     recursive: Recursive = False,
     output_dir: Annotated[
         Path | None,
@@ -398,18 +402,25 @@ def cutout_command(
     ] = None,
     overwrite: Overwrite = False,
 ) -> None:
-    """Remove the background of pictures: <name>_cutout.png, transparent and at the same size.
+    """Remove the background of pictures: <name>_cutout_<model>.png, transparent.
 
-    All the work is done on this computer. The first time, the model is downloaded. Glass and
+    It has the size of the picture. If there is one already, the new one gets a number. All the
+    work is done on this computer. The first time, the model is downloaded. Glass and
     other transparent things often come out wrong."""
     tools = CutoutTools(model, graphics=not processor)
     _say_licence(model, tools)
 
     def make(path: Path, folder: Path, progress: Progress) -> tuple[Path, Checked]:
         show = _stages(path, progress)
-        with recorded("cutout", path, model=model, processor=processor) as diary:
+        with recorded("cutout", path, model=model, processor=processor, format=kind) as diary:
             done = cut_out(
-                path, folder, lambda: tools.load(show), overwrite=overwrite, on_stage=show
+                path,
+                folder,
+                lambda: tools.load(show),
+                model=model,
+                kind=kind,
+                overwrite=overwrite,
+                on_stage=show,
             )
             diary.append(done.checked)
         for note in done.notes:

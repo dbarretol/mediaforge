@@ -282,6 +282,11 @@ kbd {
   }
 }
 
+/* Behind what is transparent. */
+.checkers {
+  background: repeating-conic-gradient(#d5dbd9 0 25%, #ffffff 0 50%) 0 0 / 1.25rem 1.25rem;
+}
+
 /* What the side panels share. */
 .panel section {
   display: grid;

@@ -42,9 +42,12 @@ export const GROUPS: { title: string; tools: ToolInfo[] }[] = [
 
 export const TOOLS = GROUPS.flatMap((group) => group.tools);
 
-/** A recording without picture can only be transcribed. */
+/** The only one for pictures, so there is nothing to choose. */
+const CUTOUT: ToolInfo = { id: 'cutout', name: 'Cutout', goal: 'Remove the background.' };
+
+/** A recording without picture can only be transcribed, and a picture only cut out. */
 export const toolsFor = (media: Media | null): ToolInfo[] =>
-  TOOLS.filter(({ id }) => media?.picture || id === 'transcribe');
+  media?.still ? [CUTOUT] : TOOLS.filter(({ id }) => media?.picture || id === 'transcribe');
 
 /** The tool for a file just opened: the one asked for or, while working, the one in use. */
 export function toolAfterOpening(
@@ -52,8 +55,10 @@ export function toolAfterOpening(
   asked: Tool | null | undefined,
   inUse: Tool | null,
 ): Tool | null {
+  if (media.still) return 'cutout';
   if (!media.picture) return 'transcribe';
-  return asked === undefined ? inUse : asked;
+  const tool = asked === undefined ? inUse : asked;
+  return tool === 'cutout' ? null : tool;
 }
 
 /** “Transcribe 3 files”, or “Transcribe” when there is only one. */

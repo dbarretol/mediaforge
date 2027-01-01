@@ -10,11 +10,16 @@ from pathlib import Path
 from threading import Event
 from typing import Any
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 import samples
 from mediaforge import downloads
+from mediaforge.cutout import models as cutout_models
+from mediaforge.cutout.engine import SIDE
+from mediaforge.cutout.tools import CutoutTools
 from mediaforge.errors import Cancelled, MediaError
 from mediaforge.media.probe import probe
 from mediaforge.server import dropped, picker
@@ -190,7 +195,9 @@ def test_transcripts_of_video_and_audio(
     voice = Path(shutil.copy(media / "voice.m4a", talk.parent))
     assert opened(client, voice)["picture"] is None
     assert client.get("/api/recent").json() == [str(voice.resolve())]
-    both = client.post("/api/videos", json={"paths": [str(talk.parent)], "sounds": True}).json()
+    both = client.post(
+        "/api/videos", json={"paths": [str(talk.parent)], "kind": "recordings"}
+    ).json()
     assert [Path(path).name for path in both] == ["talk.mp4", "voice.m4a"]
     body = {"videos": both, "speakers": 2, "subtitles": True, "model": "cohere"}
     jobs = [finish(client, j["id"]) for j in client.post("/api/transcribe", json=body).json()]
@@ -395,6 +402,117 @@ def test_models_are_downloaded_and_removed(
     assert client.get("/api/defaults").json()["models"]["parakeet"]["size"] == 5
     assert client.post("/api/models/remove", json={}).json() == {"size": 5, "freed": 5}
     assert client.get("/api/defaults").json()["models_size"] == 0
+
+
+def draw(path: Path, **options: Any) -> Path:
+    image = Image.new("RGB", (120, 80), (20, 40, 220))
+    image.paste((200, 30, 30), (30, 20, 90, 60))
+    image.save(path, **options)
+    return path
+
+
+def test_a_picture_is_shown_and_cut_out(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Pretend:
+        name = "Pretend"
+        notes: list[str]
+
+        def __init__(self) -> None:
+            self.notes = ["Said once."]
+
+        def mask(self, picture: Image.Image, report: Any) -> Any:
+            return (np.asarray(picture.resize((SIDE, SIDE)))[..., 0] > 110).astype(np.float32)
+
+    engine = Pretend()
+    asked: list[bool] = []
+
+    def load(self: CutoutTools, report: Any, cancel: Any = None) -> Pretend:
+        asked.append(self.graphics)
+        return engine
+
+    monkeypatch.setattr(CutoutTools, "load", load)
+    turned = Image.Exif()
+    turned[0x0112] = 6
+    photo = draw(tmp_path / "photo.tif", exif=turned)
+    assert client.get("/api/still", params={"path": str(photo)}).status_code == 404
+    found = opened(client, photo)
+    assert found["still"] and not found["sounds"]
+    assert (found["picture"]["width"], found["picture"]["height"]) == (80, 120)
+    shown = client.get("/api/still", params={"path": found["path"]})
+    assert shown.headers["content-type"] == "image/jpeg"
+    assert Image.open(io.BytesIO(shown.content)).size == (80, 120)
+
+    body = {"pictures": [str(photo)], "processor": True}
+    [job] = client.post("/api/cutout", json=body).json()
+    done = finish(client, job["id"])
+    assert (done["state"], done["notes"], asked) == ("done", ["Said once."], [False])
+    assert done["outputs"] == [str(tmp_path / "photo_cutout_rmbg.png")]
+    assert done["model"] == "rmbg"
+    result = client.get(f"/api/jobs/{job['id']}/cutout")
+    assert "photo_cutout_rmbg.png" in result.headers["content-disposition"]
+    assert Image.open(io.BytesIO(result.content)).mode == "RGBA"
+
+    [light] = client.post("/api/cutout", json={**body, "format": "webp"}).json()
+    assert finish(client, light["id"])["outputs"] == [str(tmp_path / "photo_cutout_rmbg.webp")]
+    result = client.get(f"/api/jobs/{light['id']}/cutout")
+    assert result.headers["content-type"] == "image/webp"
+
+    [again] = client.post("/api/cutout", json=body).json()
+    assert finish(client, again["id"])["outputs"] == [str(tmp_path / "photo_cutout_rmbg_2.png")]
+    twin = draw(tmp_path / "photo.jpg")
+    both = {"pictures": [str(photo), str(twin)], "overwrite": True}
+    refused = client.post("/api/cutout", json=both)
+    assert refused.status_code == 400 and "same name" in refused.json()["detail"]
+    inside = client.post("/api/videos", json={"paths": [str(tmp_path)], "kind": "pictures"})
+    assert [Path(path).name for path in inside.json()] == ["photo.jpg", "photo.tif"]
+
+
+def test_a_transparent_picture_is_shown_as_it_is(client: TestClient, tmp_path: Path) -> None:
+    path = tmp_path / "logo.png"
+    Image.new("RGBA", (40, 40), (200, 30, 30, 100)).save(path)
+    shown = client.get("/api/still", params={"path": opened(client, path)["path"]})
+    assert shown.headers["content-type"] == "image/png"
+    assert Image.open(io.BytesIO(shown.content)).getpixel((5, 5)) == (200, 30, 30, 100)
+    (tmp_path / "bad.jpg").write_bytes(b"no")
+    bad = client.post("/api/open", json={"path": str(tmp_path / "bad.jpg")})
+    assert bad.status_code == 400 and "cannot be read" in bad.json()["detail"]
+
+
+def test_a_cutout_model_is_downloaded_and_removed_by_itself(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    file = downloads.ModelFile("a.onnx", 5, hashlib.sha256(b"right").hexdigest())
+    speech = downloads.Model("text", "someone/text", (file,))
+    both = {
+        name: downloads.Model(name, f"someone/{name}", (file,)) for name in ("birefnet", "rmbg")
+    }
+    monkeypatch.setattr(models, "FOR_TEXT", {"parakeet": speech})
+    monkeypatch.setattr(cutout_models, "FOR_CUTOUT", both)
+    monkeypatch.setenv("MEDIAFORGE_MODELS", str(tmp_path / "models"))
+    ready = Event()
+
+    def answer(url: str, timeout: float) -> io.BytesIO:
+        assert ready.wait(10)
+        return io.BytesIO(b"right")
+
+    monkeypatch.setattr(downloads.urllib.request, "urlopen", answer)
+    before = client.get("/api/defaults").json()["cutout_models"]
+    assert before["rmbg"]["to_download"] == 5 and "non-commercial" in before["rmbg"]["licence"]
+    assert not before["birefnet"]["licence"]
+    job = client.post("/api/models/download", json={"model": "rmbg"}).json()
+    assert job["title"] == "RMBG 1.4"
+    refused = client.post("/api/models/remove", json={"model": "rmbg"})
+    assert refused.status_code == 400 and "Wait" in refused.json()["detail"]
+    ready.set()
+    assert finish(client, job["id"])["notes"] == ["RMBG 1.4 is ready."]
+    for name in ("birefnet", "parakeet"):
+        finish(client, client.post("/api/models/download", json={"model": name}).json()["id"])
+    gone = client.post("/api/models/remove", json={"model": "rmbg"})
+    assert gone.json() == {"size": 5, "freed": 5}
+    after = client.get("/api/defaults").json()
+    assert (after["cutout_models"]["rmbg"]["size"], after["models_size"]) == (0, 5)
+    assert after["cutout_models"]["birefnet"]["size"] == 5
 
 
 def test_closed_connection_is_a_short_note(

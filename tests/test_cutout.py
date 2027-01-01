@@ -18,9 +18,9 @@ from mediaforge import cli
 from mediaforge.cutout import birefnet, models
 from mediaforge.cutout.birefnet import Birefnet
 from mediaforge.cutout.check import check_cutout
-from mediaforge.cutout.engine import SIDE, Alpha
+from mediaforge.cutout.engine import SIDE, Alpha, Stage
 from mediaforge.cutout.picture import read_picture, without_background
-from mediaforge.cutout.run import Cutout, cut_out
+from mediaforge.cutout.run import Cutout, cut_out, output_name
 from mediaforge.cutout.tools import CutoutTools
 from mediaforge.errors import Cancelled, MediaError
 from mediaforge.media.files import find_pictures
@@ -47,7 +47,8 @@ class Pretend:
         self.given = given
         self.seen: Image.Image | None = None
 
-    def mask(self, picture: Image.Image) -> Alpha:
+    def mask(self, picture: Image.Image, report: Stage) -> Alpha:
+        report("Finding the subject", 0)
         self.seen = picture
         if self.given is not None:
             return self.given
@@ -60,12 +61,12 @@ def flat(value: float) -> Alpha:
 
 
 def do(path: Path, engine: Pretend | None = None, **options: Any) -> Cutout:
-    return cut_out(path, path.parent, lambda: engine or Pretend(), **options)
+    return cut_out(path, path.parent, lambda: engine or Pretend(), model="rmbg", **options)
 
 
 def test_the_background_goes_and_the_subject_stays(tmp_path: Path) -> None:
     done = do(draw(tmp_path / "box.png"))
-    assert done.file == tmp_path / "box_cutout.png"
+    assert done.file == tmp_path / "box_cutout_rmbg.png"
     assert done.checked.warnings == []
     result = Image.open(done.file)
     assert (result.mode, result.size) == ("RGBA", (300, 200))
@@ -169,23 +170,56 @@ def test_nothing_is_left_when_cancelled_or_replaced_without_asking(tmp_path: Pat
         do(original, on_stage=stop, cancel=cancel)
     assert list(tmp_path.iterdir()) == [original]
 
-    (tmp_path / "box_cutout.png").write_text("mine")
 
-    def load() -> Pretend:
-        raise AssertionError("loaded")
-
-    with pytest.raises(MediaError, match="already exists"):
-        cut_out(original, tmp_path, load)
+def test_earlier_cutouts_stay_unless_asked(tmp_path: Path) -> None:
+    original = draw(tmp_path / "box.png")
+    mine = tmp_path / "box_cutout_rmbg.png"
+    mine.write_text("mine")
+    names = [do(original).file.name for _ in range(2)]
+    assert names == ["box_cutout_rmbg_2.png", "box_cutout_rmbg_3.png"]
+    assert mine.read_text() == "mine"
+    other = cut_out(original, tmp_path, Pretend, model="birefnet")
+    assert other.file.name == "box_cutout_birefnet.png"
+    assert do(original, overwrite=True).file == mine
+    assert Image.open(mine).size == (300, 200)
+    assert find_pictures([tmp_path]) == [original.resolve()]
 
 
 def test_cutouts_in_a_folder_are_not_cut_again(tmp_path: Path) -> None:
     one, result = draw(tmp_path / "a.png"), draw(tmp_path / "a_cutout.png")
     (tmp_path / "notes.txt").write_text("no")
+    for model in models.FOR_CUTOUT:
+        draw(tmp_path / output_name(one, model, number=12))
     assert find_pictures([tmp_path]) == [one.resolve()]
     assert find_pictures([result]) == [result.resolve()]
+    mine = draw(tmp_path / "a_cutout_final.png")  # a name that a person gave
+    assert find_pictures([tmp_path]) == [one.resolve(), mine.resolve()]
     one.unlink()
+    mine.unlink()
     with pytest.raises(MediaError, match="except for cutouts"):
         find_pictures([tmp_path])
+
+
+def test_webp_is_smaller_and_says_what_it_loses(tmp_path: Path) -> None:
+    original = tmp_path / "noise.png"
+    pixels = np.random.default_rng(1).normal(120, 8, (200, 300, 3)).clip(0, 255).astype(np.uint8)
+    Image.fromarray(pixels).save(original)
+    half = np.zeros((SIDE, SIDE), np.float32)
+    half[:, : SIDE // 2] = 1
+    png = do(original, Pretend(half))
+    webp = do(original, Pretend(half), kind="webp")
+    assert webp.file == tmp_path / "noise_cutout_rmbg.webp"
+    assert webp.file.stat().st_size < png.file.stat().st_size / 2
+    assert "WebP loses" in webp.notes[-1] and not png.notes
+    assert "almost its colours" in webp.checked.text and not webp.checked.warnings
+    with Image.open(png.file) as one, Image.open(webp.file) as other:
+        assert np.array_equal(np.asarray(one.getchannel("A")), np.asarray(other.getchannel("A")))
+    draw(tmp_path / "wrong.png", (300, 200))
+    assert "colours" in check_cutout(tmp_path / "wrong.png", webp.file).warnings[0]
+
+    wide = draw(tmp_path / "wide.png", (16400, 8))
+    with pytest.raises(MediaError, match="Choose PNG"):
+        do(wide, kind="webp")
 
 
 def test_the_command_says_the_licence_only_before_the_download(
@@ -195,13 +229,14 @@ def test_the_command_says_the_licence_only_before_the_download(
     monkeypatch.setattr(CutoutTools, "_open", lambda *_: Pretend())
     original = draw(tmp_path / "box.png")
     run = CliRunner().invoke
-    first = run(cli.app, ["cutout", str(original), "--model", "rmbg"])
+    first = run(cli.app, ["cutout", str(original)])
     assert first.exit_code == 0, first.output
     assert "non-commercial" in first.output
     assert "Checked: 300x200" in first.output
-    assert "non-commercial" not in run(cli.app, ["cutout", str(original), "--overwrite"]).output
+    other = run(cli.app, ["cutout", str(original), "--model", "birefnet", "--overwrite"])
+    assert "non-commercial" not in other.output
     monkeypatch.setattr(CutoutTools, "to_download", lambda _: 0)
-    again = run(cli.app, ["cutout", str(original), "--model", "rmbg", "--overwrite"])
+    again = run(cli.app, ["cutout", str(original), "--overwrite"])
     assert "non-commercial" not in again.output
 
 
@@ -227,6 +262,8 @@ class PretendCore:
         return "A card"
 
     def compile_model(self, model: Path, device: str, options: dict[str, Any]) -> Any:
+        if "CACHE_DIR" in options:
+            Path(options["CACHE_DIR"], "1.blob").write_bytes(b"prepared")
         votes = np.full((1, 1, SIDE, SIDE), -20.0, np.float32)
         votes[..., : SIDE // 2] = 20
 
@@ -259,15 +296,20 @@ def test_the_graphics_card_is_only_used_while_it_agrees(
     core = PretendCore(card)
     monkeypatch.setattr(birefnet, "ov", SimpleNamespace(Core=lambda: core, __version__="1"))
     picture = Image.new("RGB", (50, 50))
+    said: list[str] = []
 
     def use(engine: Birefnet) -> list[str]:
         core.used.clear()
-        mask = engine.mask(picture)
+        said.clear()
+        mask = engine.mask(picture, lambda text, _: said.append(text))
         assert (mask[0, 0], mask[0, -1]) == (pytest.approx(1), pytest.approx(0, abs=1e-6))
         return list(core.used)
 
     engine = Birefnet(tmp_path)
-    assert (use(engine), use(engine)) == (first, later)
+    assert use(engine) == first
+    assert "only this time" in said[0]  # it takes about a minute
+    assert use(engine) == later
+    assert not any("only this time" in text for text in said)
     assert bool(engine.notes) == (card != "right")
     assert use(Birefnet(tmp_path)) == next_time
     assert use(Birefnet(tmp_path, graphics=False)) == ["CPU"]
@@ -292,3 +334,13 @@ def test_openvino_tells_nobody_that_it_is_used() -> None:
     }
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=clean)
     assert (done.returncode, done.stdout) == (0, ""), done.stderr
+
+
+def test_what_was_prepared_is_removed_though_it_is_read_only(tmp_path: Path) -> None:
+    prepared = models.prepared_folder(tmp_path)
+    prepared.mkdir(parents=True)
+    (prepared / "1.blob").write_bytes(b"12345")
+    (prepared / "1.blob").chmod(0o400)  # as OpenVINO leaves it
+    removed = models.remove((models.BIREFNET,), tmp_path)
+    assert (removed.size, removed.freed) == (5, 5)
+    assert not prepared.exists()

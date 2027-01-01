@@ -12,12 +12,15 @@ _EVERYTHING = 0.995
 _GLASSY = 0.18
 """Part of what is seen that is half transparent. In the tests, glass, smoke and fire were above."""
 _ORIENTATION = 0x0112
+_CLOSE = 6
+"""Levels of 255, on average, that a format with loss can move the colours."""
 
 
 def check_cutout(original: Path, written: Path) -> Checked:
     checked = Checked()
     with Image.open(written) as opened:
         result = np.asarray(opened.convert("RGBA"))
+        exact = opened.format != "WEBP"
     with Image.open(original) as opened:
         turned = opened.getexif().get(_ORIENTATION, 1) >= 5
         size = opened.size[::-1] if turned else opened.size
@@ -35,8 +38,11 @@ def check_cutout(original: Path, written: Path) -> Checked:
     alpha = result[..., 3]
     whole = alpha == 255
     if before is not None and whole.any():
-        if np.array_equal(result[..., :3][whole], before[whole]):
+        now, then = result[..., :3][whole], before[whole]
+        if np.array_equal(now, then):
             checked.facts.append("the subject has its colours")
+        elif not exact and np.abs(now.astype(np.int16) - then).mean() < _CLOSE:
+            checked.facts.append("the subject has almost its colours")
         else:
             checked.warnings.append("The colours of the subject are not those of the picture.")
 

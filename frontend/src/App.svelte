@@ -2,6 +2,8 @@
 import { onMount } from 'svelte';
 import { baseName, type Tool } from './api';
 import ArchivePanel from './components/ArchivePanel.svelte';
+import CutoutPanel from './components/CutoutPanel.svelte';
+import CutoutView from './components/CutoutView.svelte';
 import Icon from './components/Icon.svelte';
 import KeysDialog from './components/KeysDialog.svelte';
 import Modal from './components/Modal.svelte';
@@ -22,9 +24,18 @@ import { toolsFor } from './state/tools';
 
 const tools = $derived(toolsFor(app.video));
 
+const facts = $derived.by(() => {
+  if (!app.video) return '';
+  const { picture, still, duration, size } = app.video;
+  const shape = picture && `${picture.width}×${picture.height}`;
+  return [shape, !still && clock(duration, 0), fileSize(size)].filter(Boolean).join(' · ');
+});
+
 let hear = $state<'new' | 'own' | 'both'>('new');
 let split = $state<ReturnType<typeof SplitPanel> | undefined>();
 let over = $state(false);
+/** While something of the page itself is dragged, such as a result: it is not a file to open. */
+let inside = false;
 
 const track = $derived(app.tool === 'mux' ? app.audio?.sounds[0] : undefined);
 const added = $derived(
@@ -76,7 +87,7 @@ function onkeydown(e: KeyboardEvent) {
   if (at.matches('input:not([type=checkbox], [type=radio], [type=range]), select, textarea'))
     return;
   if (e.key === '?') app.keysShown = true;
-  if (!app.video || e.altKey) return;
+  if (!app.video || app.video.still || e.altKey) return; // a picture has no player
   // The controls keep the keys they already use.
   if (e.key === ' ' && at.matches('button, a, summary, input:not([type=range])')) return;
   if (at.matches('input[type=radio]') && e.key.startsWith('Arrow')) return;
@@ -88,7 +99,7 @@ function onkeydown(e: KeyboardEvent) {
 }
 
 const CONTROL: Record<string, () => void> = {
-  o: () => app.attempt(() => app.pickVideo()),
+  o: () => app.attempt(() => app.pickFile()),
   s: () => {
     if (app.review)
       void app.review.flush().then((saved) => saved && app.say('Everything is saved.'));
@@ -141,7 +152,7 @@ function drop(e: DragEvent) {
   e.preventDefault();
   over = false;
   const file = e.dataTransfer?.files[0];
-  if (file) void app.attempt(() => app.drop(file));
+  if (file && !inside) void app.attempt(() => app.drop(file));
 }
 </script>
 
@@ -149,7 +160,9 @@ function drop(e: DragEvent) {
   {onkeydown}
   {onbeforeunload}
   onpopstate={(e) => app.attempt(() => app.visit(e.state))}
-  ondragover={(e) => { e.preventDefault(); over = true; }}
+  ondragstart={() => (inside = true)}
+  ondragend={() => (inside = false)}
+  ondragover={(e) => { e.preventDefault(); over = !inside; }}
   ondragleave={(e) => { if (!e.relatedTarget) over = false; }}
   ondrop={drop}
 />
@@ -159,13 +172,13 @@ function drop(e: DragEvent) {
     <strong class="brand">mediaforge</strong>
     {#if app.video}
       <span class="title" title={app.video.path}>{app.video.name}</span>
-      <span class="muted facts">{#if app.video.picture}{app.video.picture.width}×{app.video.picture.height} · {/if}{clock(app.video.duration, 0)} · {fileSize(app.video.size)}</span>
+      <span class="muted facts">{facts}</span>
       <button type="button" class="quiet" onclick={() => app.close()}>Close</button>
     {/if}
     <span class="space"></span>
     {#if app.busy}<span class="muted" role="status">Opening…</span>{/if}
     {#if app.action?.why && !app.review}<span class="muted why" title={app.action.why}>{app.action.why}</span>{/if}
-    {#if app.video && app.tool}
+    {#if app.video && app.tool && !app.video.still}
       <button type="button" class="icon quiet" onclick={() => app.undo()} disabled={!app.canUndo} aria-label="Undo" title="Undo (Ctrl+Z)"><Icon name="undo" /></button>
       <button type="button" class="icon quiet" onclick={() => app.redo()} disabled={!app.canRedo} aria-label="Redo" title="Redo (Ctrl+Y)"><Icon name="redo" /></button>
     {/if}
@@ -183,7 +196,8 @@ function drop(e: DragEvent) {
   {#if app.video && app.tool}
     <div class={['work', { review: app.review }]}>
       {#key app.video}
-        <Player media={app.video} {added} own={!track || hear !== 'new'} marks={app.marks} />
+        {#if app.video.still}<CutoutView media={app.video} />{:else}
+        <Player media={app.video} {added} own={!track || hear !== 'new'} marks={app.marks} />{/if}
         <aside>
           {#if app.review}{#key app.review}<ReviewPanel review={app.review} />{/key}{:else}
           <nav aria-label="Tools">
@@ -198,6 +212,7 @@ function drop(e: DragEvent) {
             {#if app.tool === 'mux'}<MuxPanel bind:hear />
             {:else if app.tool === 'split'}<SplitPanel bind:this={split} />
             {:else if app.tool === 'transcribe'}<TranscribePanel />
+            {:else if app.tool === 'cutout'}<CutoutPanel />
             {:else if app.tool === 'archive'}<ArchivePanel />
             {:else}{#key app.tool}<PicturesPanel kind={app.tool} />{/key}{/if}
           </div>

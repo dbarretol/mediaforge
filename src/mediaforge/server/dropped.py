@@ -45,7 +45,7 @@ def find(
 def _likely(near: Iterable[Path], home: Path) -> Iterator[Path]:
     yield from near
     for root in (home, home / "OneDrive"):
-        for name in ("Desktop", "Downloads", "Documents", "Videos", "Music"):
+        for name in ("Desktop", "Downloads", "Documents", "Videos", "Music", "Pictures"):
             folder = root / name
             if folder.is_dir():
                 yield folder

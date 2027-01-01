@@ -261,42 +261,49 @@ uv run mediaforge models remove                 # deletes them all, after asking
 
 - `remove` does not use the Recycle Bin, so the space is free at once. `--yes` (`-y`) does not ask.
 - It only deletes the files of the models, not others that may be in that folder.
-- They can be deleted at any time, except while something is being transcribed, archived or
-  downloaded.
-- The next transcript downloads again what it needs. In Transcribe, the interface shows which ones
-  are here, with a button to download or delete each one.
+- They can be deleted at any time, except while something is being transcribed, archived, cut out
+  or downloaded.
+- The next transcript downloads again what it needs. In Transcribe and in Cutout, the interface shows
+  which ones are here, with a button to download or delete each one.
 
 ## cutout: remove the background of pictures
 
 ```bash
-uv run mediaforge cutout photo.jpg                  # writes photo_cutout.png, transparent
+uv run mediaforge cutout photo.jpg                  # writes photo_cutout_rmbg.png, transparent
 uv run mediaforge cutout C:\Pictures -o C:\Cutouts   # every picture in the folder
-uv run mediaforge cutout photo.jpg --model rmbg     # faster on the processor
+uv run mediaforge cutout photo.jpg --model birefnet     # if the first is not enough
+uv run mediaforge cutout photo.jpg --format webp    # writes photo_cutout_rmbg.webp, much smaller
 ```
 
-The result is a PNG of the same size. The subject keeps its colours, and its edge loses the colour of
+The result is a PNG of the same size, or a WebP with `--format webp`. The subject keeps its colours, and its edge loses the colour of
 the old background, so that it can be put on another one. The pictures never leave your computer: the
 network is only used to download the model, the first time.
 
 - **Glass, smoke, fire and other transparent things often come out wrong.** When much of the subject
   is half transparent, a warning says so. Not all of them are noticed: look at the result.
+- A PNG loses nothing, so it takes more than the JPEG that it comes from: about twice, in 14 photos. A
+  WebP took a third of that JPEG. It is of quality 90, so it loses a little of the colours, but nothing
+  of the transparency. Some older programs do not open it, and it cannot pass 16,383 pixels on a side.
 - It reads JPEG, PNG, WebP, AVIF, BMP, GIF and TIFF. HEIC pictures have to be saved as JPEG first.
 - What was transparent already stays so. Of a file with several pictures, only the first is used.
 - The date, the camera and the place that a photo can have inside are not copied to the result.
-- In a folder, the files that end in `_cutout` are skipped, as they are results.
-- `--processor` does not use the graphics card.
+- The name says the model. If there is a cutout with that name already, the new one gets a number, such
+  as `photo_cutout_rmbg_2.png`. With `--overwrite`, it replaces the one without a number.
+- In a folder, the cutouts are skipped, as they are results.
+- `--processor` does not use the graphics card. Only BiRefNet uses it.
 
-| | `--model birefnet`, the usual one | `--model rmbg` |
+| | `--model rmbg`, the usual one | `--model birefnet` |
 |---|---|---|
-| Error at the edge, in 24 photos | 0.082 | 0.090 |
-| The same, in 4 of glass and fire | 0.25 | 0.28 |
-| Each picture, on an Intel i5-1135G7 | 3 s with its graphics card, 9 s without | 1.5 s |
-| Memory | Up to 7 GB | Up to 2 GB |
-| Model | [BiRefNet lite](https://huggingface.co/ZhengPeng7/BiRefNet_lite), 224 MB | [RMBG 1.4](https://huggingface.co/briaai/RMBG-1.4), by BRIA AI, 176 MB |
-| License | MIT | **Non-commercial use only** |
+| Error at the edge, in 24 photos | 0.090 | 0.082 |
+| The same, in 4 of glass and fire | 0.28 | 0.25 |
+| Each picture, on an Intel i5-1135G7 | 1.5 s | 3 s with its graphics card, 9 s without |
+| Memory | Up to 2 GB | Up to 7 GB |
+| Model | [RMBG 1.4](https://huggingface.co/briaai/RMBG-1.4), by BRIA AI, 176 MB | [BiRefNet lite](https://huggingface.co/ZhengPeng7/BiRefNet_lite), 224 MB |
+| License | **Non-commercial use only** | MIT |
 
 The error goes from 0 to 1, and less is better. It compares the edge with one cut out by hand, in
-photos of [AIM-500](https://github.com/JizhiziLi/AIM). With so few, the two models are about even.
+photos of [AIM-500](https://github.com/JizhiziLi/AIM). With so few, the two models are about even. Start
+with RMBG and, if hair or a fine edge comes out wrong, try BiRefNet. For commercial work, use only BiRefNet.
 
 BiRefNet runs on [OpenVINO](https://docs.openvino.ai), which uses the graphics card of Intel
 computers. A card can give a wrong result without any error, so the first picture is done on the
@@ -357,7 +364,7 @@ flowchart TD
 
 ```bash
 uv run mediaforge ui                 # opens the browser
-uv run mediaforge ui talk.mkv        # with a video open
+uv run mediaforge ui talk.mkv        # with a video, a recording or a picture open
 ```
 
 `--port` changes the port of the local server, which is 8060, and `--no-browser` does not open the

@@ -224,15 +224,15 @@ class AppState {
     return true;
   }
 
-  async pickVideo(): Promise<void> {
-    const [path] = await api.pick('video');
+  async pickFile(): Promise<void> {
+    const [path] = await api.pick('any');
     if (path) await this.open(path);
   }
 
   async drop(file: File): Promise<void> {
     const kind = /\.ya?ml$/i.test(file.name)
       ? 'cuts'
-      : file.type.startsWith('audio/') && this.video?.picture
+      : file.type.startsWith('audio/') && this.video?.picture && !this.video.still
         ? 'sound'
         : 'video';
     const use = (path: string) =>
@@ -339,6 +339,11 @@ class AppState {
   }
 
   // --- Jobs ---
+
+  /** Show a cutout beside its picture. */
+  async compare(job: Job): Promise<void> {
+    if (job.source && this.video?.path !== job.source) await this.open(job.source);
+  }
 
   async run(tool: Tool | 'lookup', body: object): Promise<void> {
     await this.attempt(async () => {

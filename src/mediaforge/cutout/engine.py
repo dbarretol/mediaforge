@@ -22,8 +22,10 @@ class Engine(Protocol):
     notes: list[str]
     """What to know about how it worked, such as why the graphics card is not used."""
 
-    def mask(self, picture: Image.Image) -> Alpha:
-        """The subject of an RGB picture, in a square of SIDE pixels."""
+    def mask(self, picture: Image.Image, report: Stage) -> Alpha:
+        """The subject of an RGB picture, in a square of SIDE pixels.
+
+        ``report`` is told what takes long. It can stop the work, by raising Cancelled."""
         ...
 
 
