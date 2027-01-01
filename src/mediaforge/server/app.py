@@ -5,6 +5,7 @@ Files are given as paths and read where they are: nothing is uploaded or copied.
 import io
 import re
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
 from threading import Event, Lock
@@ -33,7 +34,8 @@ from mediaforge.media.files import (
     find_videos,
 )
 from mediaforge.media.packets import Checked, try_to_check
-from mediaforge.media.probe import Media, probe
+from mediaforge.media.probe import Media, audio_track, probe
+from mediaforge.media.waves import waves
 from mediaforge.mux import run as muxing
 from mediaforge.mux.check import check_mux
 from mediaforge.mux.plan import Mode, MuxOptions, default_output
@@ -98,6 +100,8 @@ from mediaforge.transcribe.transcript import (
 )
 
 APP_ID = "mediaforge"
+WAVE_COLUMNS = 1200
+"""Of the drawing of a sound: about one for each dot of the screen."""
 DIST = Path(__file__).parent / "dist"
 
 # The tools name their options as on the command line; on the page they are boxes to tick.
@@ -937,7 +941,7 @@ def create_app(workspace: Workspace) -> FastAPI:
                         cancel=cancel,
                     )
                     diary.append(done.checked)
-                return Outcome(done.files, done.notes, done.checked)
+                return Outcome(done.files, done.notes, done.checked, body)
 
             return jobs.add("stems", path.name, work, path)
 
@@ -1207,15 +1211,35 @@ def create_app(workspace: Workspace) -> FastAPI:
     def speech_sound(job_id: int) -> FileResponse:
         return result(job_id, {".wav", ".m4a"}, "")
 
+    def stems_of(job_id: int) -> Job:
+        made = next((j for j in jobs.all() if j.id == job_id and j.tool == "stems"), None)
+        if made is None or not made.outputs:
+            raise HTTPException(404, "There is no such result.")
+        if not all(file.is_file() for file in made.outputs):
+            raise HTTPException(404, "The voice or the music is no longer there.")
+        return made
+
     @app.get("/api/jobs/{job_id}/stem/{number}")
     def stem_sound(job_id: int, number: int) -> FileResponse:
         """One of the parts of a song, in the order of the results."""
-        made = next((j for j in jobs.all() if j.id == job_id and j.tool == "stems"), None)
-        if made is None or not 0 <= number < len(made.outputs):
+        made = stems_of(job_id)
+        if not 0 <= number < len(made.outputs):
             raise HTTPException(404, "There is no such result.")
-        if not made.outputs[number].is_file():
-            raise HTTPException(404, "That file is no longer there.")
         return FileResponse(made.outputs[number], headers={"Cache-Control": "no-cache"})
+
+    @app.get("/api/jobs/{job_id}/waves")
+    def stem_waves(job_id: int) -> dict[str, Any]:
+        """How loud the song and its parts are along its time, and the track they come from."""
+        made = stems_of(job_id)
+        assert isinstance(made.kept, StemsIn)
+        media = probe(made.sources[0])
+        track = audio_track(media, made.kept.track).index
+        sounds = [(media.path, track), *((file, 0) for file in made.outputs)]
+        with ThreadPoolExecutor(len(sounds)) as pool:
+            drawn = pool.map(
+                lambda one: waves(one[0], one[1], media.duration, WAVE_COLUMNS), sounds
+            )
+            return {"stream": track, "sounds": list(drawn)}
 
     @app.post("/api/jobs/{job_id}/m4a")
     def smaller(job_id: int) -> dict[str, Any]:
