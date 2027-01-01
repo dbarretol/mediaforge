@@ -15,6 +15,7 @@ from mediaforge import availability, cli, downloads, inventory
 from mediaforge.cutout import models as cutout_models
 from mediaforge.downloads import Model, ModelFile
 from mediaforge.speak import models as voice_models
+from mediaforge.stems import models as stem_models
 from mediaforge.transcribe import models as speech_models
 
 BIG = 5_000_000
@@ -22,7 +23,12 @@ SHA = "a" * 64
 
 
 def test_the_inventory_has_exactly_what_the_tools_use() -> None:
-    used = (*speech_models.every(), *cutout_models.every(), *voice_models.every())
+    used = (
+        *speech_models.every(),
+        *cutout_models.every(),
+        *voice_models.every(),
+        *stem_models.every(),
+    )
     assert sorted(one.folder for one in used) == sorted(one.folder for one in inventory.every())
     assert set(used) == set(inventory.every())
 
@@ -32,7 +38,7 @@ def test_every_model_is_pinned_and_explained() -> None:
     for entry in entries:
         assert re.fullmatch(r"[0-9a-f]{40}", entry["revision"]), entry["title"]
         assert entry["page"].startswith("https://") and entry["license"] and entry["use"]
-        assert entry["tool"] in ("transcribe", "cutout", "speak")
+        assert entry["tool"] in ("transcribe", "cutout", "speak", "stems")
         names = [one["path"].rpartition("/")[2] for one in entry["file"]]
         assert len(set(names)) == len(names), "two files would have the same name here"
         for one in entry["file"]:
