@@ -400,8 +400,8 @@ both stay.
   name, such as F10, are left for the voice.
 - **`$` alone is read as “dólares”**, and it says so. For pesos, write `MX$500`, `$500 MXN` or `$500 pesos`.
   For soles, `S/ 50`, `S/. 50` or `50 PEN`, with the `s` in capitals or not.
-- **Less than one** is said in cents, in every currency: `S/ 0.50` is “cincuenta céntimos”. `S/ 12.50` is “doce punto
-  cincuenta soles”.
+- **Decimals of a price are cents,** in every currency: `S/ 12.50` is “doce soles con cincuenta céntimos”, and
+  `S/ 0.50` “cincuenta céntimos”.
 - **Words that it says wrong** can be written as they sound, with `--say` or, for always, in
   `%LOCALAPPDATA%\mediaforge\pronunciations.txt`, one in each line:
 

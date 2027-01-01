@@ -99,8 +99,8 @@ def do(
         ("MX$500, $500 MXN, $500 pesos", ", ".join(["quinientos pesos"] * 3)),
         ("$2 millones de pesos, 20 EUR", "dos millones de pesos, veinte euros"),
         ("S/ 5, s/5, S/. 5, s/.5, 5 PEN, PEN 5", ", ".join(["cinco soles"] * 6)),
-        ("S/1, 1 PEN y S/. 12.50", "un sol, un sol y doce punto cincuenta soles"),
-        ("s/10-15 y S/10-S/15", "diez soles a quince y diez soles a quince soles"),
+        ("S/1, 1 PEN y S/. 12.50", "un sol, un sol y doce soles con cincuenta céntimos"),
+        ("s/10-15 y S/10-S/15", "diez soles a quince soles y diez soles a quince soles"),
         ("S/ 2 millones, S/50 soles", "dos millones de soles, cincuenta soles"),
         ("En PEN o USD 20. Un PENdiente s/n", "En soles o veinte dólares. Un PENdiente s/n"),
         ("0.5 PEN, S/ 0.50, s/. 0,5, 0.50 soles", ", ".join(["cincuenta céntimos"] * 4)),
@@ -108,9 +108,15 @@ def do(
         ("S/ 0.21, $0.99, 0,20 €", "veintiún céntimos, noventa y nueve centavos, veinte céntimos"),
         (
             "$1,250 y MX$1.250,50",
-            "mil doscientos cincuenta dólares y mil doscientos cincuenta coma cincuenta pesos",
+            "mil doscientos cincuenta dólares y "
+            "mil doscientos cincuenta pesos con cincuenta centavos",
         ),
         ("$1,250 pesos, 1,250 €", "mil doscientos cincuenta pesos, mil doscientos cincuenta euros"),
+        ("1.50 soles, 12,5 €", "un sol con cincuenta céntimos, doce euros con cincuenta céntimos"),
+        ("£21.01, 2.125 $", "veintiuna libras con un penique, dos mil ciento veinticinco $"),
+        ("S/ 1.50-2.50", "un sol con cincuenta céntimos a dos soles con cincuenta céntimos"),
+        ("$10-15 pesos, $10-15 MXN", "diez a quince pesos, diez a quince pesos"),
+        ("S/ 1,000,000.50", "un millón de soles con cincuenta céntimos"),
         ("S/ 1.00, 1.0 PEN, S/ 50.00", "un sol, un sol, cincuenta soles"),
         ("S/ 1,250.00 y S/ 0.00", "mil doscientos cincuenta soles y cero soles"),
         (

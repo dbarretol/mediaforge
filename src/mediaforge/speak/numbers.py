@@ -56,10 +56,6 @@ _FRACTION = re.compile(
     r"(?<![\w.,/-])(?:(?P<whole>\d{1,3}) )?(?P<up>[1-7])/(?P<down>[23458])(?![\w/-]|[.,]\d)"
     r"(?= ?(?P<next>\w*))"
 )
-_RANGE = re.compile(
-    rf"(?<![\w.,/-])(?P<a>{_NUMBER})(?P<sign> ?%)?(?:[-\u2013]| [-\u2013] )"
-    rf"(?=(?:(?:[$€£]|[Ss]/\.?) ?)?(?P<b>{_NUMBER})(?![\w/\u2013-]))"
-)
 _FIRST = re.compile(rf"\b1(?= de (?:{'|'.join(_MONTHS)})\b)", re.IGNORECASE)
 _CLOCK = re.compile(r"(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])")
 _COINS = "|".join(re.escape(sign) for sign in _MONEY)
@@ -75,10 +71,15 @@ _PRICE = re.compile(
 _WORDED = re.compile(
     rf"{_ALONE}(?P<n>{_NUMBER}) (?P<word>{'|'.join(w for m in _MONEY.values() for w in m[:2])})\b"
 )
-_CENTS = re.compile(r"0+[.,](\d{1,2})")
+_CENTS = re.compile(r"(.+)[.,](\d{1,2})")
+_RANGE = re.compile(
+    rf"(?:(?<!\w)(?P<coin>(?:{_COINS})\s?)|(?<![\w.,/-]))(?P<a>{_NUMBER})(?P<sign> ?%)?"
+    rf"(?:[-\u2013]| [-\u2013] )(?=(?P<other>(?:{_COINS})\s?)?(?P<b>{_NUMBER})(?![\w/\u2013-]))"
+)
 _SAID = re.compile(
-    rf"(?<!\w)(?:{_COINS})\s?(?=(?:{_NUMBER})(?:\s(?:{_BIG}))?(?:\sde)?"
-    r"\s(?:pesos?|dólar(?:es)?|euros?|libras?|sol(?:es)?|quetzal(?:es)?|colon(?:es)?|lempiras?)\b)"
+    rf"(?<!\w)(?:{_COINS})\s?(?=(?:{_NUMBER})(?: ?[-\u2013] ?(?:{_NUMBER}))?"
+    rf"(?:\s(?:{_BIG}))?(?:\sde)?\s(?:(?:{_NAMED})(?!\w)|"
+    r"(?:pesos?|dólar(?:es)?|euros?|libras?|sol(?:es)?|quetzal(?:es)?|colon(?:es)?|lempiras?)\b))"
 )
 """A sign before an amount that already says its currency: $500 pesos."""
 _ORDINAL = re.compile(r"(?<![\w.,])(\d{1,3})\.?([ºª])")
@@ -131,7 +132,7 @@ _ONE = {
 
 def say_numbers(text: str) -> str:
     """The text with its figures in words. Those inside a name, such as F10, stay."""
-    text = _SOLES.sub("S/ ", text)
+    text = _SAID.sub("", _SOLES.sub("S/ ", text))
     text = _ISO.sub(lambda m: _date(m[0], int(m[3]), int(m[2]), int(m[1])), text)
     text = _SLASHES.sub(lambda m: _date(m[0], int(m[1]), int(m[3]), int(m[4])), text)
     text = _PHONE.sub(_phone, text)
@@ -140,7 +141,6 @@ def say_numbers(text: str) -> str:
     text = _RANGE.sub(_range, text)
     text = _FIRST.sub("primero", text)
     text = _CLOCK.sub(lambda m: _clock(int(m[1]), int(m[2])), text)
-    text = _SAID.sub("", text)
     text = re.sub(r"\bPEN\b", "soles", _PRICE.sub(_price, text))
     text = _WORDED.sub(_worded, text)
     text = _ORDINAL.sub(_ordinal, text)
@@ -198,7 +198,8 @@ def _range(found: re.Match[str]) -> str:
     low, high = found["a"], found["b"]
     if _is_code(low) or _is_code(high) or _value(low) >= _value(high):
         return found[0]
-    return f"{low}{found['sign'] or ''} a "
+    coin = found["coin"] or ""
+    return f"{coin}{low}{found['sign'] or ''} a {'' if found['other'] else coin}"
 
 
 def _value(number: str) -> float:
@@ -228,19 +229,23 @@ def _price(found: re.Match[str]) -> str:
 
 
 def _amount(number: str, money: tuple[str, str, str]) -> str:
-    """0.50 is fifty cents, 0.5 too, and 1.00 is one."""
+    """12.50 is “doce soles con cincuenta céntimos”. 12.5 is the same, and 12.00 has no cents."""
     one, many, cent = money
-    if (cents := _CENTS.fullmatch(number)) and (count := int(cents[1].ljust(2, "0"))):
-        return f"{_agree(_whole(count), women=False)} {cent}{'' if count == 1 else 's'}"
-    said = _agree(_say(re.sub(r"[.,]00?$", "", number)), women=many == "libras")
+    if parts := _CENTS.fullmatch(number):
+        count = int(parts[2].ljust(2, "0"))
+        cents = f"{_agree(_whole(count), women=False)} {cent}{'' if count == 1 else 's'}"
+        if not count:
+            return _amount(parts[1], money)
+        return f"{_amount(parts[1], money)} con {cents}" if int(parts[1][0]) else cents
+    said = _agree(_say(number), women=many == "libras")
     if said.endswith(("millón", "millones")):
         said += " de"
     return f"{said} {one if said in ('un', 'una') else many}"
 
 
 def _worded(found: re.Match[str]) -> str:
-    """With the currency in words: 0.50 soles."""
-    if not re.search(r"^0+[.,]\d{1,2}$|[.,]00?$", found["n"]):
+    """With the currency in words: 12.50 soles."""
+    if not _CENTS.fullmatch(found["n"]):
         return found[0]
     return _amount(found["n"], next(one for one in _MONEY.values() if found["word"] in one))
 
