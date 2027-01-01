@@ -1,5 +1,5 @@
 <script lang="ts">
-import { api, type Defaults, type StemModel } from '../api';
+import { api, baseName, type Defaults, type StemModel, type Stems } from '../api';
 import { app } from '../state/app.svelte';
 import { fileSize } from '../state/time';
 import { several } from '../state/tools';
@@ -15,6 +15,8 @@ let files = $state.raw<string[]>([]);
 const options = app.options.stems;
 let found = $state.raw<Defaults['stem_models'][StemModel] | null>(null);
 let removing = $state(false);
+/** What to ask before separating again: the songs with results in this format. */
+let asking = $state.raw<{ taken: string[]; number: number } | null>(null);
 
 const tracks = $derived(files.length === 1 ? (app.video?.sounds ?? []) : []);
 const silent = $derived(files.length === 1 && !app.video?.sounds.length);
@@ -28,6 +30,11 @@ const ended = $derived(
 $effect(() => {
   void ended;
   void app.attempt(look);
+});
+$effect(() => {
+  void ended;
+  void options.outputDir;
+  void app.attempt(() => app.findStems());
 });
 async function look() {
   found = (await api.defaults()).stem_models[MODEL];
@@ -61,21 +68,66 @@ async function pickFolder() {
   });
 }
 
-$effect(() => {
-  const body = {
-    songs: files,
+/** Those without results yet. */
+const rest = $derived(files.filter((file) => !asking?.taken.includes(file)));
+
+async function start() {
+  await app.attempt(async () => {
+    const found = await api.foundStems(files, options.format, options.outputDir);
+    const taken = found.filter((one) => one.number > 1);
+    if (taken.length) asking = { taken: taken.map((one) => one.song), number: taken[0].number };
+    else await separate(files);
+  });
+}
+
+async function separate(songs: string[], existing: { overwrite?: boolean; keep?: boolean } = {}) {
+  asking = null;
+  await app.run('stems', {
+    songs,
     format: options.format,
     track: tracks.length > 1 ? options.track : 1,
     output_dir: options.outputDir,
-    overwrite: options.overwrite,
-  };
+    ...existing,
+  });
+}
+
+const when = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+function describe({ kind, number, modified }: Stems) {
+  const version = number > 1 ? ` (${number})` : '';
+  return `${kind.toUpperCase()}${version}, ${when.format(modified * 1000)}`;
+}
+
+$effect(() => {
   return app.offer({
-    label: several(download ? 'Download and separate' : 'Separate', files.length, 'files'),
-    run: files.length && !silent ? () => app.run('stems', body) : null,
+    label: several(
+      download
+        ? 'Download and separate'
+        : files.length === 1 && app.stems
+          ? 'Separate again'
+          : 'Separate',
+      files.length,
+      'files',
+    ),
+    run: files.length && !silent ? start : null,
     why: silent ? 'This video has no audio.' : undefined,
   });
 });
 </script>
+
+{#if app.stems}
+  <section>
+    <h2>Already separated</h2>
+    <p class="hint">Listen to it here, without doing it again.</p>
+    {#if app.foundStems.length > 1}
+      <label class="field"><span>Result</span>
+        <select value={app.stems.files[0]} onchange={(e) => (app.chosenStems = e.currentTarget.value)}>
+          {#each app.foundStems as one (one.files[0])}<option value={one.files[0]}>{describe(one)}</option>{/each}
+        </select>
+      </label>
+    {:else}<p>{describe(app.stems)}</p>{/if}
+    <button type="button" class="link" onclick={() => app.attempt(async () => { if (app.stems) await api.reveal(app.stems.files[0]); })}>Show in folder</button>
+  </section>
+{/if}
 
 <section>
   <h2>Separate the voice from the music</h2>
@@ -115,7 +167,6 @@ $effect(() => {
 <section>
   <h2>Files</h2>
   <FileList bind:files bind:more={options.more} kind="songs" />
-  <label class="check"><input type="checkbox" bind:checked={options.overwrite} />Replace existing results</label>
   <details open={Boolean(options.outputDir)}>
     <summary>Where the results go</summary>
     <div class="row">
@@ -126,6 +177,23 @@ $effect(() => {
     <p class="hint">They are called <em>name</em>_vocals.{options.format} and <em>name</em>_instrumental.{options.format}.</p>
   </details>
 </section>
+
+{#if asking}
+  <Modal title={files.length === 1 ? 'This song is already separated' : `${asking.taken.length} of ${files.length} files are already separated`}
+    onClose={() => (asking = null)} onSubmit={() => separate(files, { keep: true })}>
+    {#if files.length === 1}
+      <p class="path">{baseName(files[0])}</p>
+      <p>There is a voice or a music in {options.format.toUpperCase()} already. Keep both, and the new ones end in <strong>_{asking.number}</strong>, or replace what there is?</p>
+    {:else}
+      <p>They have results in {options.format.toUpperCase()}. Keep both, and the new ones get a number, or replace what there is?</p>
+    {/if}
+    {#snippet buttons()}
+      {#if rest.length}<button type="button" onclick={() => separate(rest)}>Only the other {rest.length}</button>{/if}
+      <button type="button" class="danger" onclick={() => separate(files, { overwrite: true })}>Replace</button>
+      <button type="submit" class="primary">Keep both</button>
+    {/snippet}
+  </Modal>
+{/if}
 
 {#if removing && found}
   <Modal title="Delete {NAME}?" onClose={() => (removing = false)} onSubmit={removeModel}>

@@ -238,9 +238,9 @@ function goTo(e: Event & { currentTarget: HTMLInputElement }) {
 
 <style>
   .player { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: var(--space-2); min-height: 0; padding: var(--space-4); background: var(--canvas); }
-  .player.waves { --names: 7.5rem; grid-template-rows: minmax(0, 1fr) auto auto auto; }
+  .player.waves { --names: 7.5rem; --wave: 4.5rem; grid-template-rows: minmax(0, 1fr) auto auto auto; }
   .player.waves .timeline { margin-left: var(--names); }
-  .player.sound { grid-template-rows: minmax(0, 1fr) auto auto; }
+  .player.sound { --wave: 8rem; grid-template-rows: minmax(0, 1fr) auto auto; }
   .sound .screen { display: none; }
   .screen { position: relative; min-height: 0; background: #000; border-radius: var(--radius); overflow: hidden; }
   video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }

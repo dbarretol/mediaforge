@@ -63,8 +63,8 @@ function jump(i: number, e: MouseEvent & { currentTarget: HTMLElement }) {
 </div>
 
 <style>
-  .rows { display: grid; grid-auto-rows: minmax(3rem, 8rem); gap: var(--space-2); align-content: center; min-height: 0; overflow-y: auto; }
-  .row { display: grid; grid-template-columns: var(--names) minmax(0, 1fr); gap: 0; }
+  .rows { display: grid; grid-auto-rows: minmax(3rem, var(--wave)); gap: var(--space-2); align-content: center; min-height: 0; overflow-y: auto; }
+  .row { display: grid; grid-template-columns: var(--names) minmax(0, 1fr); gap: 0; align-items: stretch; }
   button { justify-content: start; height: 100%; margin-right: var(--space-2); }
   .on button { border-color: var(--accent); background: var(--accent); color: #fff; }
   /* The thumb of the position below is 16 px wide: its middle starts 8 px later. */
