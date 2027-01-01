@@ -202,10 +202,11 @@ const media = (picture: Media['picture']): Media => ({
 });
 const film = media({ codec: 'h264', width: 1, height: 1, rate: 25 });
 
-test('a recording without picture can only be transcribed', () => {
-  expect(toolsFor(film)).toHaveLength(6);
-  expect(toolsFor(media(null)).map((t) => t.id)).toEqual(['transcribe']);
-  expect(toolAfterOpening(media(null), 'split', null)).toBe('transcribe');
+test('a recording without picture can be transcribed or separated', () => {
+  expect(toolsFor(film)).toHaveLength(7);
+  expect(toolsFor(media(null)).map((t) => t.id)).toEqual(['transcribe', 'stems']);
+  expect(toolAfterOpening(media(null), 'split', null)).toBeNull();
+  expect(toolAfterOpening(media(null), undefined, 'stems')).toBe('stems');
 });
 
 test('a picture can only be cut out, and nothing else can', () => {

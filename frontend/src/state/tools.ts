@@ -26,6 +26,11 @@ export const GROUPS: { title: string; tools: ToolInfo[] }[] = [
         name: 'Transcribe',
         goal: 'Turn what is said into text, and correct it.',
       },
+      {
+        id: 'stems',
+        name: 'Separate',
+        goal: 'Get the voice of a song and its music, each in a file.',
+      },
     ],
   },
   {
@@ -45,9 +50,12 @@ export const TOOLS = GROUPS.flatMap((group) => group.tools);
 /** The only one for pictures, so there is nothing to choose. */
 const CUTOUT: ToolInfo = { id: 'cutout', name: 'Cutout', goal: 'Remove the background.' };
 
-/** A recording without picture can only be transcribed, and a picture only cut out. */
+/** Those that need no picture. */
+const FOR_SOUND: Tool[] = ['transcribe', 'stems'];
+
+/** A recording without picture has fewer, and a picture can only be cut out. */
 export const toolsFor = (media: Media | null): ToolInfo[] =>
-  media?.still ? [CUTOUT] : TOOLS.filter(({ id }) => media?.picture || id === 'transcribe');
+  media?.still ? [CUTOUT] : TOOLS.filter(({ id }) => media?.picture || FOR_SOUND.includes(id));
 
 /** The tool for a file just opened: the one asked for or, while working, the one in use. */
 export function toolAfterOpening(
@@ -56,9 +64,8 @@ export function toolAfterOpening(
   inUse: Tool | null,
 ): Tool | null {
   if (media.still) return 'cutout';
-  if (!media.picture) return 'transcribe';
   const tool = asked === undefined ? inUse : asked;
-  return tool === 'cutout' ? null : tool;
+  return toolsFor(media).some(({ id }) => id === tool) ? tool : null;
 }
 
 /** A text has a page of its own, as there is nothing to play yet. */

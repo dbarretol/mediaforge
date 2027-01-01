@@ -17,6 +17,7 @@ import SpeakPanel from './components/SpeakPanel.svelte';
 import SpeakView from './components/SpeakView.svelte';
 import SplitPanel from './components/SplitPanel.svelte';
 import StartPage from './components/StartPage.svelte';
+import StemsPanel from './components/StemsPanel.svelte';
 import ToolChooser from './components/ToolChooser.svelte';
 import TranscribePanel from './components/TranscribePanel.svelte';
 import { app, type Place } from './state/app.svelte';
@@ -230,6 +231,7 @@ function drop(e: DragEvent) {
             {#if app.tool === 'mux'}<MuxPanel bind:hear />
             {:else if app.tool === 'split'}<SplitPanel bind:this={split} />
             {:else if app.tool === 'transcribe'}<TranscribePanel />
+            {:else if app.tool === 'stems'}<StemsPanel />
             {:else if app.tool === 'cutout'}<CutoutPanel />
             {:else if app.tool === 'archive'}<ArchivePanel />
             {:else}{#key app.tool}<PicturesPanel kind={app.tool} />{/key}{/if}
