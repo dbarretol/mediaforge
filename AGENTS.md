@@ -31,7 +31,9 @@
   still pictures and `files.py` finds the videos in a folder.
   `packets.py` reads what a file really holds, to compare a result with its original. `awake.py` keeps the computer awake:
   `cli.py` and `server/jobs.py` use it around every long job.
-- `downloads.py` fetches, checks and removes the models of any tool. Each tool lists its own.
+- `models.toml` is the only list of models: origin, license, revision, size and SHA-256. `inventory.py`
+  reads it, and the `models.py` of each tool says which ones it uses. `downloads.py` fetches, checks and
+  removes them, and `availability.py` asks whether they can still be downloaded, only when a person asks.
 - Each tool has its own folder. In `mux/` and `split/`, `plan.py` decides everything without
   writing, and `run.py` writes and checks the result. `split/cuts.py` reads the YAML file.
 - `sheet/` makes contact sheets and snapshots; `moments.py` chooses what to show.
@@ -83,7 +85,7 @@
   result. `history.py` writes down how each run ended, without folders.
 - Never lose quality, tracks or length without saying so in `notes`.
 - Audio never leaves the computer unless the person asks for it in that run.
-- Pin each model to an exact revision, with its size and SHA-256. Tests never download models:
+- Pin each model in `models.toml` to an exact revision, with its size and SHA-256. Tests never download models:
   they use a pretend engine.
 - The server only listens on 127.0.0.1 and refuses requests from other sites (`security.py`).
 - Messages can name an option of the command line. If the interface shows it, add its label to

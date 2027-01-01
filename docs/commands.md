@@ -254,6 +254,7 @@ They are kept in `%LOCALAPPDATA%\mediaforge\models`, or in the folder that `MEDI
 
 ```bash
 uv run mediaforge models                        # which ones are here, and the space they take
+uv run mediaforge models check                  # can they all still be downloaded?
 uv run mediaforge models download               # now, instead of at the first transcript
 uv run mediaforge models download --speakers    # with the ones that tell speakers apart
 uv run mediaforge models download --model cohere
@@ -269,6 +270,28 @@ uv run mediaforge models remove                 # deletes them all, after asking
   read aloud or downloaded.
 - The next time, each tool downloads again what it needs. In Transcribe and in Cutout, the interface shows
   which ones are here, with a button to download or delete each one.
+
+#### Where they come from, and whether they are still there
+
+[`models.toml`](../src/mediaforge/models.toml) lists every model: what it is for, who made it, its
+license, where it is downloaded from, its exact version, and the size and SHA-256 of each file. The
+application reads that same file.
+
+They belong to other people, who could take them down one day. `models check` asks Hugging Face about
+all of them, in a few seconds and without downloading them:
+
+| It says | What it means |
+|---|---|
+| `can be downloaded` | It is there, and is the same file |
+| `CANNOT BE DOWNLOADED` | It was taken down, or is private now |
+| `HAS CHANGED` | There is another file in its place. mediaforge would not accept it |
+| `not known` | No answer, for example without a connection. Try again later |
+
+- If you have a model that is gone, **do not delete it**, and keep a copy of its folder. To use it
+  again, put the folder back in that of the models.
+- The exit code is 0 only if all can be downloaded.
+- `mediaforge models` says when the last check was, and when it is time to repeat it: after 30 days. It
+  never asks by itself. `models remove` warns before deleting one that was gone in the last check.
 
 ## cutout: remove the background of pictures
 
