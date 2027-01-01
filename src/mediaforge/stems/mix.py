@@ -110,7 +110,7 @@ def choose(found: Found, volumes: Mapping[str, float]) -> list[tuple[Path, float
         raise MediaError(
             f"{_MUSIC} is the sum of the instruments: give its volume, or that of each one."
         )
-    chosen = {name: volumes.get(name, 1.0) for name in (_VOICE, *instruments)}
+    chosen = {name: volumes.get(name, 1.0) for name in files if name != _MUSIC}
     same = {chosen[name] for name in instruments}
     if _MUSIC in files and len(same) < 2:
         # All the instruments alike: their sum has them already, with less rounding.

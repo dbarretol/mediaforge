@@ -467,7 +467,10 @@ def stems_command(
     ],
     parts: Annotated[
         Parts,
-        typer.Option(help="The voice and the music, or also each instrument in its own file."),
+        typer.Option(
+            help="The voice and the music, or also each instrument. With no-voice, only the "
+            "instruments: for music where nobody sings."
+        ),
     ] = "voice",
     kind: Annotated[
         StemFormat,
@@ -488,7 +491,8 @@ def stems_command(
     """Separate the voice of a song from its music: <name>_vocals.wav and <name>_instrumental.wav.
 
     With --parts instruments, also drums, bass, guitar, piano and other, which has the rest. The
-    piano is the least reliable.
+    piano is the least reliable. If nobody sings, use --parts no-voice: the model can take a melody
+    for a voice, and that way it goes to rest, with what is not drums, bass, guitar or piano.
 
     All the work is done on this computer. The first time, the model is downloaded. A little of
     one part can be heard in the other."""
@@ -555,7 +559,7 @@ def remix_command(
     """Join the parts of a song again, each as loud as you want: <name>_mix.wav.
 
     The parts are vocals and instrumental or, after stems --parts instruments, also drums, bass,
-    guitar, piano and other. Those that you do not name stay as in the song: 100 is as it was, and
+    guitar, piano and other, or rest after no-voice. Those that you do not name stay as in the song: 100 is as it was, and
     200 the most. The last parts made are used. Later mixes get a number."""
     volumes = _volumes(without or [], volume or [])
 

@@ -29,11 +29,13 @@ _CUTOUT = re.compile(rf"{CUTOUT_ENDING}(_(rmbg|birefnet)(_\d+)?)?$")
 
 STEM_ENDINGS = ("_vocals", "_instrumental")
 INSTRUMENT_ENDINGS = (*STEM_ENDINGS, "_drums", "_bass", "_guitar", "_piano", "_other")
+REST_ENDING = "_rest"
+"""If nobody sings: what would be in the voice and in “_other”, which cannot be believed apart."""
 """In the names of the parts of a song, before the number that later ones have."""
 MIX_ENDING = "_mix"
 """In the name of a mix of those parts."""
 _STEM = re.compile(
-    rf"(?P<song>.+)(?P<part>{'|'.join((*INSTRUMENT_ENDINGS, MIX_ENDING))})(?P<number>_\d+)?"
+    rf"(?P<song>.+)(?P<part>{'|'.join((*INSTRUMENT_ENDINGS, REST_ENDING, MIX_ENDING))})(?P<number>_\d+)?"
 )
 
 # A folder with both holds the archive of a video, and its summary is not one more video.
@@ -69,7 +71,7 @@ def find_songs(sources: list[Path], *, deep: bool = False) -> list[Path]:
     separated = {
         path.with_name(name["song"])
         for path, name in names
-        if name and name["part"] == STEM_ENDINGS[0]
+        if name and name["part"] in (STEM_ENDINGS[0], REST_ENDING)
     }
 
     def is_part(path: Path) -> bool:
@@ -78,9 +80,10 @@ def find_songs(sources: list[Path], *, deep: bool = False) -> list[Path]:
             return False
         if name["part"] == MIX_ENDING:  # its number is not that of its parts
             return path.with_name(name["song"]) in separated
-        # “_other” or “_piano” can be the name of a song too, if there is no voice with them.
-        voice = f"{name['song']}{STEM_ENDINGS[0]}{name['number'] or ''}"
-        return name["part"] in STEM_ENDINGS or path.with_name(voice) in songs
+        # “_other” or “_rest” can be the name of a song too, if it is not with these.
+        by = ("_drums",) if name["part"] == REST_ENDING else (STEM_ENDINGS[0], REST_ENDING)
+        beside = {path.with_name(f"{name['song']}{one}{name['number'] or ''}") for one in by}
+        return name["part"] in STEM_ENDINGS or not beside.isdisjoint(songs)
 
     return [path for path in found if path in given or not is_part(path)]
 
