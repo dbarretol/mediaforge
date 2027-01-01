@@ -13,11 +13,13 @@ import PicturesPanel from './components/PicturesPanel.svelte';
 import Player from './components/Player.svelte';
 import Results from './components/Results.svelte';
 import ReviewPanel from './components/ReviewPanel.svelte';
+import SpeakPanel from './components/SpeakPanel.svelte';
+import SpeakView from './components/SpeakView.svelte';
 import SplitPanel from './components/SplitPanel.svelte';
 import StartPage from './components/StartPage.svelte';
 import ToolChooser from './components/ToolChooser.svelte';
 import TranscribePanel from './components/TranscribePanel.svelte';
-import { app } from './state/app.svelte';
+import { app, type Place } from './state/app.svelte';
 import { neighbour } from './state/marks';
 import { clock, fileSize } from './state/time';
 import { toolsFor } from './state/tools';
@@ -54,14 +56,16 @@ onMount(() => {
 });
 
 $effect(() => {
-  document.title = app.video ? `${app.video.name} – mediaforge` : 'mediaforge';
+  const name = app.video?.name ?? (app.script && (app.script.file?.name ?? 'Text'));
+  document.title = name ? `${name} – mediaforge` : 'mediaforge';
 });
 
 // Each screen is a step for the Back button of the browser, and survives reloading.
 $effect(() => {
-  const place = app.video && { video: app.video.path, tool: app.tool };
-  const now = history.state;
-  if (!app.ready || (now?.video === place?.video && now?.tool === place?.tool)) return;
+  const place: Place | null = app.video
+    ? { video: app.video.path, tool: app.tool }
+    : app.script && { text: app.script.file?.path ?? null };
+  if (!app.ready || JSON.stringify(history.state) === JSON.stringify(place)) return;
   history.pushState(place, '', location.pathname);
 });
 
@@ -175,6 +179,10 @@ function drop(e: DragEvent) {
       <span class="muted facts">{facts}</span>
       <button type="button" class="quiet" onclick={() => app.close()}>Close</button>
     {/if}
+    {#if app.script}
+      <span class="title" title={app.script.file?.path}>{app.script.file?.name ?? 'Text'}</span>
+      <button type="button" class="quiet" onclick={() => app.close()}>Close</button>
+    {/if}
     <span class="space"></span>
     {#if app.busy}<span class="muted" role="status">Opening…</span>{/if}
     {#if app.action?.why && !app.review}<span class="muted why" title={app.action.why}>{app.action.why}</span>{/if}
@@ -193,7 +201,17 @@ function drop(e: DragEvent) {
     <Notice tone={app.notice.tone} onDismiss={() => (app.notice = null)}>{app.notice.text}</Notice>
   {/if}
 
-  {#if app.video && app.tool}
+  {#if app.script}
+    <div class="work">
+      {#key app.script}
+        <SpeakView script={app.script} />
+        <aside>
+          <nav aria-label="Tools"><h1>Speak</h1></nav>
+          <div class="panel"><SpeakPanel script={app.script} /></div>
+        </aside>
+      {/key}
+    </div>
+  {:else if app.video && app.tool}
     <div class={['work', { review: app.review }]}>
       {#key app.video}
         {#if app.video.still}<CutoutView media={app.video} />{:else}

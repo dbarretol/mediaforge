@@ -1,6 +1,6 @@
 /** What is chosen in the tools that work on several files. It lasts while the video is open, so
  * that a look at another tool loses nothing. */
-import type { CutoutModel, SpeechModel } from '../api';
+import type { CutoutModel, SpeechModel, Voice } from '../api';
 import type { Outline } from './outline';
 
 export const freshOptions = () => ({
@@ -31,6 +31,13 @@ export const freshOptions = () => ({
     /** While what to keep is being drawn. The outlines stay, to change them and try again. */
     drawing: false,
     outlines: [] as Outline[],
+    outputDir: null as string | null,
+    overwrite: false,
+  },
+  speak: {
+    model: 'piper' as Voice,
+    format: 'wav' as 'wav' | 'm4a',
+    listen: false,
     outputDir: null as string | null,
     overwrite: false,
   },

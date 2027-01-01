@@ -25,7 +25,7 @@ export type Tool = 'mux' | 'split' | 'sheet' | 'snapshots' | 'transcribe' | 'arc
 
 export interface Job {
   id: number;
-  tool: Tool | 'lookup' | 'models' | 'preview';
+  tool: Tool | 'speak' | 'lookup' | 'models' | 'preview';
   title: string;
   /** The file it works on. */
   source: string | null;
@@ -42,6 +42,8 @@ export interface Job {
   warnings: string[];
   /** How a cutout was made: `drawn` if only what a person drew around was looked at. */
   cutout: { model: CutoutModel; drawn: boolean } | null;
+  /** What read a text aloud. */
+  voice: Voice | null;
   /** The archived video, while it can still be deleted. */
   original: { path: string; size: number } | null;
 }
@@ -52,6 +54,9 @@ export type SpeechModel = 'parakeet' | 'cohere';
 /** What tells the subject of a picture from its background. */
 export type CutoutModel = 'birefnet' | 'rmbg';
 
+/** What reads a text aloud. */
+export type Voice = 'piper' | 'kokoro';
+
 export interface Defaults {
   archive_dir: string;
   /** In bytes: what is not on this computer yet, and what the model itself takes on it. */
@@ -60,6 +65,29 @@ export interface Defaults {
   models_size: number;
   /** `licence` is what to know before downloading it, or empty. */
   cutout_models: Record<CutoutModel, { to_download: number; size: number; licence: string }>;
+  voices: Record<Voice, { to_download: number; size: number }>;
+  /** Whether the part that speaks, which is apart, is installed. */
+  can_speak: boolean;
+  /** Where the speech of a text without a file goes. */
+  speech_dir: string;
+}
+
+export interface TextFile {
+  path: string;
+  name: string;
+  folder: string;
+  text: string;
+}
+
+export interface SpeakPlan {
+  words: number;
+  seconds: number;
+  /** Whether it is so long that the person is asked first. */
+  long: boolean;
+  /** Seconds that each voice may take to make it. */
+  work: Record<Voice, number>;
+  /** The paragraphs as the voice gets them. */
+  said: string[];
 }
 
 export interface MuxPlan {
@@ -144,12 +172,16 @@ export const api = {
   splitPlan: (body: object) => call<SplitPlan>('POST', 'split/plan', body),
   saveCuts: (body: object) => call<{ path: string }>('POST', 'cuts/save', body),
   openCuts: (path: string) => call<Cuts>('POST', 'cuts/open', { path }),
-  run: (tool: Tool | 'lookup', body: object) => call<Job | Job[]>('POST', tool, body),
+  openText: (path: string) => call<TextFile>('POST', 'text/open', { path }),
+  speakPlan: (text: string) => call<SpeakPlan>('POST', 'speak/plan', { text }),
+  pronunciations: () => call<{ text: string }>('GET', 'pronunciations'),
+  savePronunciations: (text: string) => call<null>('POST', 'pronunciations', { text }),
+  run: (tool: Tool | 'speak' | 'lookup', body: object) => call<Job | Job[]>('POST', tool, body),
   defaults: () => call<Defaults>('GET', 'defaults'),
-  downloadModels: (model: SpeechModel | CutoutModel, speakers = false) =>
+  downloadModels: (model: SpeechModel | CutoutModel | Voice, speakers = false) =>
     call<Job>('POST', 'models/download', { model, speakers }),
   /** Only one, or all the speech models. */
-  removeModels: (model: SpeechModel | CutoutModel | null) =>
+  removeModels: (model: SpeechModel | CutoutModel | Voice | null) =>
     call<{ size: number; freed: number }>('POST', 'models/remove', { model }),
   letGo: (id: number) => call<null>('POST', `jobs/${id}/let-go`),
   /** The one chosen or, without it, the one beside the recording: null if there is none. */
@@ -165,6 +197,7 @@ export const fileUrl = (path: string) => `/api/file?path=${encodeURIComponent(pa
 export const previewUrl = (path: string) => `/api/preview?path=${encodeURIComponent(path)}`;
 export const stillUrl = (path: string) => `/api/still?path=${encodeURIComponent(path)}`;
 export const cutoutUrl = (job: number) => `/api/jobs/${job}/cutout`;
+export const speechUrl = (job: number) => `/api/jobs/${job}/speech`;
 export const pictureUrl = (job: number) => `/api/jobs/${job}/picture`;
 export const summaryUrl = (job: number) => `/api/jobs/${job}/summary`;
 export const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;

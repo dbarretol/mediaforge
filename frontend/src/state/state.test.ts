@@ -4,7 +4,7 @@ import { neighbour, withMark } from './marks';
 import { isUseful, type Outline, toPath, withPoint } from './outline';
 import { channels, median, piecesAt } from './sound';
 import { clock, parseClock } from './time';
-import { toolAfterOpening, toolsFor } from './tools';
+import { isText, toolAfterOpening, toolsFor } from './tools';
 import {
   confirm,
   giveRest,
@@ -194,6 +194,13 @@ test('another video goes on with the tool in use, unless one is asked for', () =
   expect(toolAfterOpening(film, undefined, 'split')).toBe('split');
   expect(toolAfterOpening(film, null, 'split')).toBeNull();
   expect(toolAfterOpening(film, 'mux', 'split')).toBe('mux');
+});
+
+test('a text is known by its name, also as Explorer copies it', () => {
+  for (const path of ['C:\\a\\notes.txt', 'notes.MD', '"C:\\a b\\notes.markdown"'])
+    expect(isText(path)).toBe(true);
+  for (const path of ['talk.mp4', 'notes.txt.mp4', 'txt', 'C:\\notes.txt\\talk.mkv'])
+    expect(isText(path)).toBe(false);
 });
 
 test('an outline follows the border, and a click is not one', () => {

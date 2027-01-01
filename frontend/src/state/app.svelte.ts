@@ -1,9 +1,18 @@
 /** What the page is working on. The jobs live in the server; here there is only a copy. */
-import { api, baseName, type Job, type Media, type Tool, type Transcript } from '../api';
+import {
+  api,
+  baseName,
+  type Job,
+  type Media,
+  type SpeakPlan,
+  type Tool,
+  type Transcript,
+} from '../api';
 import { withMark } from './marks';
 import { freshOptions } from './options';
 import { Review } from './review.svelte';
-import { toolAfterOpening } from './tools';
+import { Script } from './script.svelte';
+import { isText, toolAfterOpening } from './tools';
 
 /** What was decided about a video. Kept in the browser at each change, so nothing is lost. */
 export interface Draft {
@@ -51,10 +60,10 @@ export interface Action {
 }
 
 /** Where the person is, for the Back button of the browser and for reloading the page. */
-export interface Place {
-  video: string;
-  tool: Tool | null;
-}
+export type Place =
+  | { video: string; tool: Tool | null }
+  /** The path of the text, or null if it is typed. */
+  | { text: string | null };
 
 class AppState {
   /** Null while it is being chosen. */
@@ -63,6 +72,10 @@ class AppState {
   audio = $state.raw<Media | null>(null);
   draft = $state.raw<Draft>(BLANK);
   options = $state(freshOptions());
+  /** The text on the screen, to read it aloud. There is no video then. */
+  script = $state.raw<Script | null>(null);
+  /** How long that text takes. */
+  plan = $state.raw<SpeakPlan | null>(null);
   /** The transcript on the screen, while it is read or corrected. */
   review = $state.raw<Review | null>(null);
   /** The moment of the picture on the screen. */
@@ -97,7 +110,7 @@ class AppState {
       await this.refresh();
       const place: Place | null = history.state;
       const asked = new URLSearchParams(location.search).get('open');
-      if (place?.video) await this.open(place.video, place.tool);
+      if (place) await this.visit(place);
       else if (asked) await this.open(asked);
     });
     this.ready = true;
@@ -105,8 +118,11 @@ class AppState {
 
   /** Where the Back and Forward buttons of the browser lead. */
   async visit(place: Place | null): Promise<void> {
-    if (!place?.video) await this.close();
-    else if (place.video !== this.video?.path) await this.open(place.video, place.tool);
+    if (!place) await this.close();
+    else if ('text' in place) {
+      if (!this.script || (this.script.file?.path ?? null) !== place.text)
+        await this.write(place.text);
+    } else if (place.video !== this.video?.path) await this.open(place.video, place.tool);
     else if (await this.leaveReview()) this.tool = place.tool;
   }
 
@@ -135,6 +151,7 @@ class AppState {
 
   /** Without `tool`, it goes on with the one in use, or asks which. */
   async open(path: string, tool?: Tool | null): Promise<void> {
+    if (isText(path)) return this.write(path);
     if (!(await this.leaveReview())) return;
     this.busy = true;
     try {
@@ -145,6 +162,7 @@ class AppState {
       this.audio = null;
       this.moment = 0;
       this.video = video;
+      this.script = null;
       this.draft = { ...BLANK, ...this.#stored(video.path) };
       this.options = freshOptions();
       this.#undo = [];
@@ -159,8 +177,23 @@ class AppState {
     }
   }
 
+  /** Show a text to read it aloud: that of a file or, without it, the one typed last. */
+  async write(path: string | null = null): Promise<void> {
+    if (!(await this.leaveReview())) return;
+    this.busy = true;
+    try {
+      const file = path === null ? null : await api.openText(path);
+      await this.close();
+      this.script = new Script(file);
+      if (file) this.recent = await api.recent();
+    } finally {
+      this.busy = false;
+    }
+  }
+
   async close(): Promise<void> {
     if (!(await this.leaveReview())) return;
+    this.script = null;
     this.video = null;
     this.tool = null;
     this.audio = null;
@@ -345,7 +378,7 @@ class AppState {
     if (job.source && this.video?.path !== job.source) await this.open(job.source);
   }
 
-  async run(tool: Tool | 'lookup', body: object): Promise<void> {
+  async run(tool: Tool | 'speak' | 'lookup', body: object): Promise<void> {
     await this.attempt(async () => {
       await api.run(tool, body);
       this.notice = null;
