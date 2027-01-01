@@ -35,6 +35,7 @@ class VoiceTools:
         self.choice: models.Choice = choice
         self.voice: models.Voice = voice
         self._engine: Engine | None = None
+        self._other: Engine | None = None
 
     def load(self, report: Stage, cancel: Event | None = None) -> Engine:
         if self._engine is None:
@@ -61,6 +62,20 @@ class VoiceTools:
                 on_progress=lambda done: report(stage, done / size),
                 cancel=cancel,
             )
+
+    def load_both(self, report: Stage, cancel: Event | None = None) -> dict[models.Voice, Engine]:
+        """The voices of the man and of the woman, for a conversation."""
+        other: models.Voice = "woman" if self.voice == "man" else "man"
+        mine = self.load(report, cancel)
+        if self._other is None:
+            if self.choice == "kokoro":
+                from mediaforge.speak.kokoro import Kokoro
+
+                if isinstance(mine, Kokoro):
+                    self._other = mine.other(other)
+            if self._other is None:
+                self._other = VoiceTools(self.choice, other).load(report, cancel)
+        return {self.voice: mine, other: self._other}
 
     def _open(self, report: Stage, cancel: Event | None) -> Engine:
         self.download(report, cancel)

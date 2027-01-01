@@ -25,6 +25,7 @@ or from the command line, built on [FFmpeg](https://ffmpeg.org).
 | **Transcribe** | Turn speech in English or Spanish into text, say who speaks, and correct it beside the video | `talk_transcript.md` and `.json`, `talk.srt` |
 | **Cutout** | Remove the background of pictures | `photo_cutout_rmbg.png`, or `.webp` |
 | **Speak** | Read a text in Spanish aloud | `notes_speech_piper.wav`, or `.m4a` |
+| **Dialogue** | Read a conversation in Spanish with two voices, from the command line | `script_dialogue_piper.wav`, or `.m4a` |
 | **Archive** | Keep a summary, pictures and a fingerprint of a heavy video, and recognise it later | A folder, usually of 1 to 5 MB |
 
 What you can count on:
@@ -177,6 +178,7 @@ uv run mediaforge sheet C:\Videos -r                           # a sheet of ever
 uv run mediaforge snapshots talk.mkv --every 5:00 --zip        # a picture every 5 minutes
 uv run mediaforge transcribe meeting.m4a --speakers 4 --srt    # text and subtitles
 uv run mediaforge speak notes.txt                              # read it aloud
+uv run mediaforge dialogue script.txt                          # a conversation, with two voices
 uv run mediaforge archive talk.mkv                             # keep its essence
 uv run mediaforge lookup downloaded.mp4                        # was it archived already?
 ```

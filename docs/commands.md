@@ -11,6 +11,7 @@ Everything that `mediaforge` does from the command line, with all its options. T
 - [transcribe](#transcribe-speech-to-markdown): speech to Markdown and subtitles
 - [cutout](#cutout-remove-the-background-of-pictures): remove the background of pictures
 - [speak](#speak-read-a-text-aloud): read a text aloud
+- [dialogue](#dialogue-a-conversation-with-two-voices): a conversation with two voices
 - [archive and lookup](#archive-and-lookup-keep-the-essence-of-a-heavy-video): keep the essence of
   a heavy video, and recognise it later
 - [ui](#ui-open-the-interface): open the interface in the browser
@@ -107,8 +108,8 @@ those places empty, and a warning says how many are missing.
 
 ## Many files at once
 
-`sheet`, `snapshots`, `transcribe`, `cutout`, `speak`, `archive` and `lookup` take any number of files
-and folders:
+`sheet`, `snapshots`, `transcribe`, `cutout`, `speak`, `dialogue`, `archive` and `lookup` take any
+number of files and folders:
 
 ```bash
 uv run mediaforge sheet C:\Videos -r                 # with the folders inside it
@@ -140,7 +141,7 @@ Checked: all 219771 pictures, identical; all 171696 packets of sound, identical;
 | `archive` | That the summary, the sheet and the fingerprint cover the picture from start to end |
 | `sheet`, `snapshots` | That the pictures cover the video from start to end, and that the first, the middle and the last one, read again, are of the moment that they say |
 | `cutout` | That it has the size of the picture, that the subject has its colours (or almost, in a WebP), and that something was found, but not everything |
-| `speak` | That it is not silent, that it lasts what so many words usually take, and that it has no long silences. With `--listen`, that every part of the text is heard |
+| `speak`, `dialogue` | That it is not silent, that it lasts what so many words usually take, and that it has no long silences. With `--listen`, that every part of the text is heard |
 | `transcribe` | That the sound was read to its end, that there is no speech without text, and that every word reached the files |
 
 - If something does not match, a line starts with `Warning:`, the exit code is 1, and the result is
@@ -420,6 +421,41 @@ Open a text, or press **Write or paste a text**. What you type is kept in your b
 - **Look for missing words** is the same as `--listen`.
 
 The voice was made by a computer: say so when someone could take it for a person.
+
+## dialogue: a conversation with two voices
+
+A man and a woman, in Spanish, in a single file. It uses the models of
+[speak](#speak-read-a-text-aloud), and it is installed in the same way. For now, only from the command
+line.
+
+```text
+1: Hola. ¿Cómo va el viaje?
+2: ¡Muy bien! Ya tengo los boletos.
+1: ¿Y cuánto te costó todo?
+```
+
+```bash
+uv run mediaforge dialogue script.txt                   # writes script_dialogue_piper.wav
+uv run mediaforge dialogue script.txt --model kokoro    # slower, more natural
+uv run mediaforge dialogue script.txt --woman Ana       # Ana has the voice of the woman
+uv run mediaforge dialogue script.txt --pause 0.8       # a slower conversation
+```
+
+| Option | What it does |
+|---|---|
+| `--model piper\|kokoro` | Which model, for both voices. By default, `piper` |
+| `--woman NAME` | Who has the voice of the woman. By default, `2` or, with names, the second one to speak |
+| `--pause SECONDS` | Between one turn and the next, from 0 to 2. By default, 0.5 |
+| `--say`, `--format`, `--listen`, `--yes`, `--overwrite` | As in `speak` |
+
+- **Each turn begins with `1:`, the man, or `2:`, the woman**, or with a name of up to three words,
+  such as `Ana:`. A line without any of them goes on with the turn before.
+- With names, it says which voice each one got, as it does not guess it from the name.
+- There are two voices. With more speakers it stops and names them: often, one is a line such as
+  `Nota: …`, which has to go at the end of the one before.
+- **Both voices are made equally loud.** Without that, in Kokoro the woman is much louder.
+- Each turn is made apart, so it sounds as a dialogue that is read: nobody interrupts or laughs.
+- Figures, the words that it says wrong and long texts work as in `speak`.
 
 ## archive and lookup: keep the essence of a heavy video
 

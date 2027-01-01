@@ -18,6 +18,8 @@ _FEW = 8
 """With less words than these, the speed says nothing."""
 _SILENCE = 2.5
 """Seconds. The longest pause written is much shorter."""
+_PAUSE = 0.2
+"""Seconds. Inside a word, the silences are shorter."""
 _QUIET = 0.01
 _RATE = 16_000
 _LOST = 3
@@ -38,15 +40,17 @@ def check_speech(written: Path, text: str, work: Path) -> Checked:
 
     count = len(words(say_numbers(text)))
     shown = format_time(length).partition(".")[0]
-    speed = count / length
-    if count >= _FEW and not _SLOWEST < speed < _QUICKEST:
-        what = "some of the text may be missing" if speed > _SLOWEST else "something may be wrong"
+    heard = np.flatnonzero(loud)
+    gaps = np.diff(heard) / _RATE
+    # A conversation has many pauses, which do not mean that it is said slowly.
+    spoken = length - gaps[gaps > _PAUSE].sum()
+    quick, slow = count / length >= _QUICKEST, count / spoken <= _SLOWEST
+    if count >= _FEW and (quick or slow):
+        what = "some of the text may be missing" if quick else "something may be wrong"
         checked.warnings.append(f"{shown} for {count} words is unusual: {what}. Listen to it.")
     else:
         checked.facts.append(f"{shown} for {count} words, a usual speed")
 
-    heard = np.flatnonzero(loud)
-    gaps = np.diff(heard) / _RATE
     if len(gaps) and gaps.max() > _SILENCE:
         where = format_time(float(heard[gaps.argmax()]) / _RATE).partition(".")[0]
         checked.warnings.append(f"There is a silence of {gaps.max():.1f} s at {where}.")
