@@ -45,6 +45,8 @@ USUAL |= {
 for _written, _said in (("oaxaqueñ", "huajaqueñ"), ("xalapeñ", "jalapeñ"), ("texan", "tejan")):
     USUAL |= {_written + end: _said + end for end in ("o", "a", "os", "as")}
 
+_POINT = re.compile(r"^[ \t]*(?:[-*+•][ \t]+|(\d{1,3})[.)][ \t]+)(?=\S)", re.MULTILINE)
+_RULE = re.compile(r"\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*")
 _MARKDOWN = frozenset({".md", ".markdown"})
 _END = re.compile(r"[.!?…:;,][\"'”»)\]]*$")
 
@@ -111,6 +113,7 @@ def without_marks(text: str) -> str:
     text = re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.DOTALL)
     text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
     text = re.sub(r"^\s*(?:```|~~~).*$", "", text, flags=re.MULTILINE)
+    text = _without_tables(text)
     text = re.sub(r"^\s*(?:[-*_]\s*){3,}$", "", text, flags=re.MULTILINE)
     text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)
     text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
@@ -120,8 +123,30 @@ def without_marks(text: str) -> str:
     return re.sub(r"(?<!\w)([*_])(?=\S)(.+?)(?<=\S)\1(?!\w)", r"\2", text)
 
 
+def _without_tables(text: str) -> str:
+    """Each row apart, with commas between its cells."""
+    lines = text.split("\n")
+    for at in range(1, len(lines)):
+        if "|" not in lines[at] or "|" not in lines[at - 1] or not _RULE.fullmatch(lines[at]):
+            continue
+        lines[at] = ""
+        lines[at - 1] = _row(lines[at - 1])
+        for row in range(at + 1, len(lines)):
+            if "|" not in lines[row]:
+                break
+            lines[row] = _row(lines[row])
+    return "\n".join(lines)
+
+
+def _row(line: str) -> str:
+    cells = (cell.replace("\\|", "|").strip() for cell in re.split(r"(?<!\\)\|", line))
+    return f"\n{', '.join(cell for cell in cells if cell)}\n"
+
+
 def paragraphs(text: str) -> list[str]:
-    """Separated by an empty line, as in Markdown. One without a full stop at its end gets it."""
+    """Separated by an empty line, as in Markdown, or points of a list. One without a full stop at
+    its end gets it."""
+    text = _POINT.sub(lambda found: f"\n\n{found[1]}. " if found[1] else "\n\n", text)
     found = (" ".join(block.split()) for block in re.split(r"\n\s*\n", text))
     return [one if _END.search(one) else f"{one}." for one in found if re.search(r"\w", one)]
 
