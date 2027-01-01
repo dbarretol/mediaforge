@@ -25,6 +25,12 @@ dependencies = [
 [project.scripts]
 mediaforge = "mediaforge.cli:app"
 
+[project.optional-dependencies]
+speak = [
+    "num2words>=0.5.14",
+    "piper-tts>=1.9.3",
+]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
@@ -57,6 +63,7 @@ dev = [
     "httpx2>=2.18.1",
     "jiwer>=4.0.0",
     "num2words>=0.5.14",
+    "piper-tts>=1.9.3",
     "psutil>=7.2.2",
     "pyright>=1.1.414",
     "pytest>=9.2.0",
