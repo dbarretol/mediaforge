@@ -12,7 +12,7 @@ from typer.testing import CliRunner
 from mediaforge import cli
 from mediaforge.errors import MediaError
 from mediaforge.history import history_file
-from mediaforge.speak.dialogue import prepare_dialogue
+from mediaforge.speak.dialogue import Kept, prepare_dialogue
 from mediaforge.speak.engine import Sound
 from mediaforge.speak.models import Voice
 from mediaforge.speak.sound import levelled
@@ -87,6 +87,31 @@ def test_a_line_without_a_name_goes_on_with_the_turn() -> None:
     text = "1: Salimos\na las\n8:30 de la mañana\n\nhttps://a.b es la página\n2:\nVale\n1:\n"
     talk = prepare_dialogue(text, {})
     assert talk.written == ["Salimos a las 8:30 de la mañana. https://a.b es la página.", "Vale."]
+
+
+def test_with_headings_a_colon_is_only_something_that_is_said() -> None:
+    text = (
+        "===Luis====\nLuis: entonces enumero:\nlo siguiente: huevos, pan.\n\n"
+        "=== María del Mar Ruiz ===\nVale.\n=== luis === Adiós."
+    )
+    talk = prepare_dialogue(text, {})
+    assert talk.speakers == {"Luis": "man", "María del Mar Ruiz": "woman"}
+    assert talk.written[0] == "Luis: entonces enumero: lo siguiente: huevos, pan."
+    assert talk.voices == ["man", "woman", "man"]
+    assert prepare_dialogue("=== 2 ===\nHola.", {}).voices == ["woman"]
+    # In the short way, only the start of a line counts.
+    assert prepare_dialogue("Luis: enumero lo siguiente: pan", {}).written == [
+        "enumero lo siguiente: pan."
+    ]
+
+
+def test_the_last_turns_are_kept_until_there_is_no_room() -> None:
+    kept, sound = Kept(most=250), np.ones(100, np.float32)
+    for said in ("a", "b"):
+        kept.put("piper", "man", said, RATE, sound)
+    assert kept.get("piper", "man", "a") and not kept.get("piper", "woman", "a")
+    kept.put("piper", "man", "c", RATE, sound)
+    assert kept.get("piper", "man", "a") and not kept.get("piper", "man", "b")
 
 
 @pytest.mark.parametrize(

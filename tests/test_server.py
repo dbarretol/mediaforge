@@ -612,6 +612,61 @@ def test_the_speech_is_listened_to_if_asked(
     assert any("faltan bastantes palabras" in note for note in job["notes"])
 
 
+TURNS = [
+    {"voice": "man", "text": "Son 3 palabras."},
+    {"voice": "woman", "text": "  "},
+    {"voice": "woman", "text": "Y un secreto."},
+]
+
+
+def test_a_conversation_is_made_and_only_what_changed_is_said_again(
+    client: TestClient, voice: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    said: list[str] = []
+    real = PretendVoice.say
+    monkeypatch.setattr(PretendVoice, "say", lambda self, one: said.append(one) or real(self, one))
+    monkeypatch.setattr(VoiceTools, "to_download", lambda _: 0)
+    plan = client.post("/api/dialogue/plan", json={"turns": TURNS, "pause": 1}).json()
+    assert plan["said"] == ["Son tres palabras.", "Y un secreto."] and plan["words"] == 6
+    heard = client.post("/api/dialogue/turn", json=TURNS[0])
+    assert heard.status_code == 200 and heard.content[:4] == b"RIFF"
+    assert said == ["Son tres palabras."]
+
+    def make(**more: object) -> dict[str, Any]:
+        body = {"turns": TURNS, **more}
+        return finish(client, client.post("/api/dialogue", json=body).json()["id"])
+
+    job = make()
+    assert job["state"] == "done", job["error"]
+    assert said == ["Son tres palabras.", "Y un secreto."]
+    assert Path(job["outputs"][0]).name == "dialogue_piper.wav"
+    assert (job["tool"], job["title"]) == ("dialogue", "Conversation")
+    assert job["speech"] == {"model": "piper", "voice": None} and "secreto" not in str(job)
+    assert Path(make(pause=0)["outputs"][0]).name == "dialogue_piper_2.wav" and len(said) == 2
+    assert client.get(f"/api/jobs/{job['id']}/speech").content[:4] == b"RIFF"
+    make(model="kokoro")
+    assert len(said) == 4
+
+
+def test_a_conversation_that_cannot_be_made_is_refused(client: TestClient, voice: Path) -> None:
+    for body in ({"turns": []}, {"turns": [TURNS[1]]}):
+        assert client.post("/api/dialogue", json=body).status_code == 400
+    assert client.post("/api/dialogue", json={"turns": TURNS, "pause": 9}).status_code == 422
+    alone = client.post("/api/dialogue/turn", json=TURNS[0])
+    assert alone.status_code == 400 and "Download it first" in alone.json()["detail"]
+    assert not voice.exists()
+
+
+def test_a_pasted_script_becomes_turns(client: TestClient) -> None:
+    text = "=== Luis ===\nHola: pan.\n=== Ana ===\nVale."
+    assert client.post("/api/dialogue/script", json={"text": text}).json() == {
+        "turns": [{"voice": "man", "text": "Hola: pan."}, {"voice": "woman", "text": "Vale."}],
+        "speakers": {"Luis": "man", "Ana": "woman"},
+    }
+    wrong = client.post("/api/dialogue/script", json={"text": "Hola."})
+    assert wrong.status_code == 400 and "who starts" in wrong.json()["detail"]
+
+
 def test_the_pronunciations_are_changed_from_the_page(client: TestClient, voice: Path) -> None:
     assert client.get("/api/pronunciations").json() == {"text": ""}
     text = "# Mine\nOTI = oficina de tecnología\n"
