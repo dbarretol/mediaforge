@@ -10,7 +10,9 @@ works.
   the command line. It takes songs and videos, and writes two files as long as the original, in WAV, FLAC or
   M4A. Its model takes 110 MB, and [declares no license](docs/commands.md#stems-separate-the-voice-of-a-song-from-its-music):
   that is said before downloading it. `mediaforge models` lists it, downloads it and removes it too.
-  The page draws the waves of the song, the voice and the music, to listen to any of them at the same moment.
+  With `--parts instruments`, or **Each instrument** on the page, it writes six files: voice, drums, bass, guitar,
+  piano, which is the least reliable, and other, with the rest.
+  The page draws the waves of the song and of its parts, to listen to any of them at the same moment.
   A song that is already separated shows its results when it is opened, and doing it again asks whether to replace
   them or to keep both.
 - In Mux, changing or moving the sound while it was still being read could leave the player without sound and
