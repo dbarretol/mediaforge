@@ -33,6 +33,9 @@ from mediaforge.speak import run as speaking
 from mediaforge.speak.text import pronunciations_file
 from mediaforge.speak.tools import VoiceTools
 from mediaforge.split.cuts import CutList, read_cuts, write_cuts
+from mediaforge.stems import models as stem_models
+from mediaforge.stems.engine import RATE as SONG_RATE
+from mediaforge.stems.tools import StemTools
 from mediaforge.transcribe import models
 from mediaforge.transcribe.run import Tools
 from mediaforge.transcribe.tools import SpeechTools
@@ -527,6 +530,74 @@ def test_a_cutout_model_is_downloaded_and_removed_by_itself(
     after = client.get("/api/defaults").json()
     assert (after["cutout_models"]["rmbg"]["size"], after["models_size"]) == (0, 5)
     assert after["cutout_models"]["birefnet"]["size"] == 5
+
+
+class PretendSeparator:
+    """Half of the sound is the voice."""
+
+    name = "Pretend"
+    parts = ("vocals", "other")
+    length = SONG_RATE
+
+    def separate(self, piece: Sound) -> Sound:
+        return np.stack([piece, piece]) * np.float32(0.5)
+
+
+def test_a_song_is_separated_and_heard(
+    client: TestClient, talk: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(StemTools, "load", lambda *_: PretendSeparator())
+    body = {"songs": [str(talk)], "format": "flac"}
+    [job] = client.post("/api/stems", json=body).json()
+    done = finish(client, job["id"])
+    assert done["state"] == "done", done["error"]
+    names = ["talk_vocals.flac", "talk_instrumental.flac"]
+    assert done["outputs"] == [str(tmp_path / name) for name in names]
+    assert "together they make the song" in done["checked"] and not done["warnings"]
+    for number, name in enumerate(names):
+        heard = client.get(f"/api/jobs/{job['id']}/stem/{number}")
+        assert heard.content == (tmp_path / name).read_bytes()
+    assert client.get(f"/api/jobs/{job['id']}/stem/2").status_code == 404
+
+    client.post("/api/open", json={"path": str(talk)})
+    [found] = client.post("/api/stems/found", json=body).json()
+    assert found["number"] == 2 and found["results"][0]["files"] == done["outputs"]
+    asked = {"song": str(talk), "files": done["outputs"]}
+    drawn = client.post("/api/stems/waves", json=asked).json()
+    song, voice, music = (np.array(one) for one in drawn["sounds"])
+    assert drawn["stream"] == 1 and len(song) == len(voice) == len(music) and song.max() > 0.01
+    assert np.allclose(voice, song / 2, atol=0.01) and np.allclose(music, song / 2, atol=0.01)
+    # Only the results of that song are drawn.
+    wrong = {**asked, "files": [str(talk), str(talk)]}
+    assert client.post("/api/stems/waves", json=wrong).status_code == 404
+
+    [both] = client.post("/api/stems", json={**body, "keep": True}).json()
+    assert finish(client, both["id"])["outputs"][0].endswith("talk_vocals_2.flac")
+    [found] = client.post("/api/stems/found", json=body).json()
+    assert [one["number"] for one in found["results"]] == [2, 1] and found["number"] == 3
+    [again] = client.post("/api/stems", json=body).json()
+    assert "Replace existing results" in finish(client, again["id"])["error"]
+    twin = shutil.copy(talk, tmp_path / "talk.mkv")
+    both = {**body, "songs": [str(talk), str(twin)], "overwrite": True}
+    assert "same name" in client.post("/api/stems", json=both).json()["detail"]
+    asked = {"paths": [str(tmp_path)], "kind": "songs"}
+    assert len(client.post("/api/videos", json=asked).json()) == 2
+
+
+def test_the_model_for_songs_is_downloaded_and_removed(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    file = downloads.ModelFile("a.onnx", 5, hashlib.sha256(b"right").hexdigest())
+    model = downloads.Model("songs", "someone/songs", (file,))
+    monkeypatch.setitem(stem_models.FOR_STEMS, "demucs", model)
+    monkeypatch.setenv("MEDIAFORGE_MODELS", str(tmp_path / "models"))
+    monkeypatch.setattr(downloads.urllib.request, "urlopen", lambda *_, **__: io.BytesIO(b"right"))
+    before = client.get("/api/defaults").json()["stem_models"]["demucs"]
+    assert before["to_download"] == 5 and "no license" in before["licence"]
+    job = client.post("/api/models/download", json={"model": "demucs"}).json()
+    assert finish(client, job["id"])["notes"] == ["HTDemucs 6s is ready."]
+    gone = client.post("/api/models/remove", json={"model": "demucs"})
+    assert gone.json() == {"size": 5, "freed": 5}
 
 
 class PretendVoice:

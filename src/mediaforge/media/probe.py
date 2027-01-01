@@ -20,6 +20,10 @@ class Stream:
     codec: str
     duration: float
     channels: int = 0
+    rate: int = 0
+    """Samples for each second, if it is audio."""
+    bits: int = 0
+    """Of each sample, or 0 if its format does not say it, as in MP3 and AAC."""
     width: int = 0
     height: int = 0
     frame_rate: float = 0.0
@@ -54,6 +58,16 @@ class Media:
     def of_kind(self, kind: str) -> list[Stream]:
         """The streams of one kind, without cover images."""
         return [s for s in self.streams if s.kind == kind and not s.cover]
+
+
+def audio_track(media: Media, number: int) -> Stream:
+    """One of the audio tracks, counting from 1."""
+    tracks = media.of_kind("audio")
+    if not tracks:
+        raise MediaError(f"{media.path.name} has no audio.")
+    if number > len(tracks):
+        raise MediaError(f"{media.path.name} has {len(tracks)} audio track(s), not {number}.")
+    return tracks[number - 1]
 
 
 def probe(path: Path) -> Media:
@@ -128,6 +142,10 @@ def _stream(data: dict[str, Any], whole: float, start: float) -> Stream:
         codec=data.get("codec_name", "unknown"),
         duration=own or _seconds(tags.get("DURATION")) or whole,
         channels=int(data.get("channels", 0)),
+        rate=int(data.get("sample_rate", 0)),
+        bits=int(data.get("bits_per_raw_sample") or data.get("bits_per_sample") or 0)
+        if data.get("codec_type") == "audio"
+        else 0,
         width=int(data.get("width", 0)),
         height=int(data.get("height", 0)),
         frame_rate=_ratio(data.get("avg_frame_rate", "0/0")),

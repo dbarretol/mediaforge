@@ -1,8 +1,8 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import type { Media, Word } from '../api';
 import { neighbour, withMark } from './marks';
 import { isUseful, type Outline, toPath, withPoint } from './outline';
-import { channels, median, piecesAt } from './sound';
+import { channels, median, OffsetSound, piecesAt } from './sound';
 import { clock, parseClock } from './time';
 import { isText, toolAfterOpening, toolsFor } from './tools';
 import {
@@ -17,6 +17,53 @@ import {
   splitAt,
 } from './transcript';
 import { addAfter, asScript, isBlank, isSwapped, move, swap, turnOf } from './turns';
+import { shape } from './waves';
+
+test('a wave fills its height with the loudest value, and silence is still a line', () => {
+  expect(shape([0.5, 0], 0.5)).toBe('M0 0.000H1L1 0.990H2L2 1.010H1L1 2.000H0Z');
+  expect(shape([0], 0)).toBe('M0 0.990H1L1 1.010H0Z');
+});
+
+test('a sound can be changed or moved while it is still being read', async () => {
+  // As in a browser, where stopping what has not started is an error.
+  const nodes: { started: boolean; stopped: boolean }[] = [];
+  const context = {
+    currentTime: 1,
+    getOutputTimestamp: () => ({ contextTime: 1, performanceTime: 1000 }),
+    createGain: () => ({ connect() {} }),
+    createBuffer: () => ({ duration: 10, getChannelData: () => new Float32Array(2) }),
+    createBufferSource() {
+      const node = {
+        started: false,
+        stopped: false,
+        connect() {},
+        start() {
+          node.started = true;
+        },
+        stop() {
+          if (!node.started) throw new Error('InvalidStateError');
+          node.stopped = true;
+        },
+      };
+      nodes.push(node);
+      return node;
+    },
+  } as unknown as AudioContext;
+  const answers: (() => void)[] = [];
+  const answer = { ok: true, arrayBuffer: async () => new Int16Array(4).buffer };
+  vi.stubGlobal('fetch', () => new Promise((done) => answers.push(() => done(answer))));
+
+  const sound = new OffsetSound(context, {} as AudioNode);
+  sound.source = { path: 'voice', stream: 0, duration: 5, offset: 0 };
+  sound.follow({ moment: 0, at: 1000 });
+  sound.source = { path: 'music', stream: 0, duration: 5, offset: 0 };
+  sound.follow({ moment: 0, at: 1000 });
+  for (const give of answers) give();
+  await vi.waitFor(() => expect(nodes.map((n) => n.started)).toEqual([false, true]));
+  sound.stop();
+  expect(nodes[1].stopped).toBe(true);
+  vi.unstubAllGlobals();
+});
 
 test('a conversation is written as a script, and keeps who has each voice', () => {
   const turns = [turnOf('woman', ' Hola: sí. '), turnOf('man', ' '), turnOf('man', 'Vale')];
@@ -202,10 +249,11 @@ const media = (picture: Media['picture']): Media => ({
 });
 const film = media({ codec: 'h264', width: 1, height: 1, rate: 25 });
 
-test('a recording without picture can only be transcribed', () => {
-  expect(toolsFor(film)).toHaveLength(6);
-  expect(toolsFor(media(null)).map((t) => t.id)).toEqual(['transcribe']);
-  expect(toolAfterOpening(media(null), 'split', null)).toBe('transcribe');
+test('a recording without picture can be transcribed or separated', () => {
+  expect(toolsFor(film)).toHaveLength(7);
+  expect(toolsFor(media(null)).map((t) => t.id)).toEqual(['transcribe', 'stems']);
+  expect(toolAfterOpening(media(null), 'split', null)).toBeNull();
+  expect(toolAfterOpening(media(null), undefined, 'stems')).toBe('stems');
 });
 
 test('a picture can only be cut out, and nothing else can', () => {

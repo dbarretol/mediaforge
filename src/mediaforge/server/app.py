@@ -5,6 +5,7 @@ Files are given as paths and read where they are: nothing is uploaded or copied.
 import io
 import re
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
 from threading import Event, Lock
@@ -25,9 +26,16 @@ from mediaforge.cutout.run import Format, cut_out, output_name
 from mediaforge.cutout.tools import CutoutTools
 from mediaforge.errors import MediaError
 from mediaforge.history import recorded
-from mediaforge.media.files import PICTURE_SUFFIXES, find_pictures, find_recordings, find_videos
+from mediaforge.media.files import (
+    PICTURE_SUFFIXES,
+    find_pictures,
+    find_recordings,
+    find_songs,
+    find_videos,
+)
 from mediaforge.media.packets import Checked, try_to_check
-from mediaforge.media.probe import Media, probe
+from mediaforge.media.probe import Media, audio_track, probe
+from mediaforge.media.waves import waves
 from mediaforge.mux import run as muxing
 from mediaforge.mux.check import check_mux
 from mediaforge.mux.plan import Mode, MuxOptions, default_output
@@ -72,6 +80,11 @@ from mediaforge.split import run as splitting
 from mediaforge.split.check import check_parts
 from mediaforge.split.cuts import CutList, read_cuts, write_cuts
 from mediaforge.split.plan import output_folder
+from mediaforge.stems import models as stem_models
+from mediaforge.stems.run import Format as StemFormat
+from mediaforge.stems.run import find_results, free_number, separate
+from mediaforge.stems.run import outputs as stem_files
+from mediaforge.stems.tools import StemTools
 from mediaforge.transcribe import models
 from mediaforge.transcribe.run import Options, hear, transcribe
 from mediaforge.transcribe.tools import SpeechTools
@@ -87,6 +100,8 @@ from mediaforge.transcribe.transcript import (
 )
 
 APP_ID = "mediaforge"
+WAVE_COLUMNS = 1200
+"""Of the drawing of a sound: about one for each dot of the screen."""
 DIST = Path(__file__).parent / "dist"
 
 # The tools name their options as on the command line; on the page they are boxes to tick.
@@ -98,7 +113,7 @@ _ON_SCREEN = {
 }
 
 # As on the page, which finds the download of each model by this name.
-AnyModel = models.Choice | cutout_models.Choice | voice_models.Choice
+AnyModel = models.Choice | cutout_models.Choice | voice_models.Choice | stem_models.Choice
 _MODEL_NAMES: dict[AnyModel, str] = {
     "parakeet": "Parakeet",
     "cohere": "Cohere 2",
@@ -106,9 +121,15 @@ _MODEL_NAMES: dict[AnyModel, str] = {
     "rmbg": "RMBG 1.4",
     "piper": "Piper",
     "kokoro": "Kokoro",
+    "demucs": "HTDemucs 6s",
 }
 
-_FIND = {"videos": find_videos, "recordings": find_recordings, "pictures": find_pictures}
+_FIND = {
+    "videos": find_videos,
+    "recordings": find_recordings,
+    "songs": find_songs,
+    "pictures": find_pictures,
+}
 
 
 def on_screen(text: str) -> str:
@@ -225,7 +246,16 @@ class Workspace:
 
 class PickIn(BaseModel):
     kind: Literal[
-        "any", "videos", "recordings", "pictures", "sound", "text", "cuts", "transcript", "folder"
+        "any",
+        "videos",
+        "recordings",
+        "songs",
+        "pictures",
+        "sound",
+        "text",
+        "cuts",
+        "transcript",
+        "folder",
     ]
 
 
@@ -272,7 +302,7 @@ class CorrectIn(PathIn):
 
 class PathsIn(BaseModel):
     paths: list[str]
-    kind: Literal["videos", "recordings", "pictures"] = "videos"
+    kind: Literal["videos", "recordings", "songs", "pictures"] = "videos"
     deep: bool = False
     """Whether to look in the folders inside the folders."""
 
@@ -342,6 +372,22 @@ class TranscribeIn(BaseModel):
     track: Annotated[int, Field(ge=1)] = 1
     output_dir: Path | None = None
     overwrite: bool = False
+
+
+class StemsIn(BaseModel):
+    songs: Annotated[list[Path], Field(min_length=1)]
+    format: StemFormat = "wav"
+    track: Annotated[int, Field(ge=1)] = 1
+    output_dir: Path | None = None
+    overwrite: bool = False
+    keep: bool = False
+    """Number the new results if there are some already, instead of replacing them."""
+
+
+class StemWavesIn(BaseModel):
+    song: str
+    files: Annotated[list[Path], Field(min_length=1)]
+    track: Annotated[int, Field(ge=1)] = 1
 
 
 Part = Annotated[float, Field(ge=0, le=1)]
@@ -768,6 +814,14 @@ def create_app(workspace: Workspace) -> FastAPI:
                 }
                 for choice, model in cutout_models.FOR_CUTOUT.items()
             },
+            "stem_models": {
+                choice: {
+                    "to_download": StemTools(choice).to_download(),
+                    "size": downloads.on_disk((model,), root),
+                    "licence": stem_models.LICENCE_NOTES[choice],
+                }
+                for choice, model in stem_models.FOR_STEMS.items()
+            },
             "voices": {
                 choice: {
                     voice: {
@@ -790,6 +844,9 @@ def create_app(workspace: Workspace) -> FastAPI:
             if choice == "birefnet" or choice == "rmbg":
                 CutoutTools(choice).download(staged(report), cancel)
                 return Outcome([], [f"{name} is ready."])
+            if choice == "demucs":
+                StemTools(choice).download(staged(report), cancel)
+                return Outcome([], [f"{name} is ready."])
             if choice == "piper" or choice == "kokoro":
                 VoiceTools(choice, body.voice).download(staged(report), cancel)
                 return Outcome([], [f"{name} is ready."])
@@ -805,6 +862,12 @@ def create_app(workspace: Workspace) -> FastAPI:
                 raise MediaError("A job may need this model. Wait until it ends, or stop it.")
             one = (cutout_models.FOR_CUTOUT[body.model],)
             gone = cutout_models.remove(one, downloads.models_folder())
+            return {"size": gone.size, "freed": gone.freed}
+        if body.model == "demucs":
+            if jobs.busy({"models", "stems"}):
+                raise MediaError("A job may need this model. Wait until it ends, or stop it.")
+            separator = (stem_models.FOR_STEMS[body.model],)
+            gone = downloads.remove(separator, downloads.models_folder())
             return {"size": gone.size, "freed": gone.freed}
         if body.model == "piper" or body.model == "kokoro":
             if jobs.busy({"models", "speak", "dialogue"}):
@@ -860,6 +923,65 @@ def create_app(workspace: Workspace) -> FastAPI:
     @app.post("/api/transcript/save")
     def save_transcript(body: CorrectIn) -> dict[str, Any]:
         return workspace.correct(body)
+
+    @app.post("/api/stems")
+    def stems(body: StemsIn) -> list[dict[str, Any]]:
+        tools = StemTools()
+        folders = [(path, body.output_dir or path.parent) for path in body.songs]
+        results = {str(stem_files(*one, body.format)[0]).lower() for one in folders}
+        if len(results) < len(body.songs):
+            raise MediaError("Two of these files have the same name: do them separately.")
+
+        def job(path: Path, folder: Path) -> Job:
+            def work(report: Report, cancel: Event) -> Outcome:
+                stage = staged(report)
+                with recorded(
+                    "stems", path, model=tools.choice, format=body.format, track=body.track
+                ) as diary:
+                    done = separate(
+                        path,
+                        folder,
+                        lambda: tools.load(stage, cancel),
+                        kind=body.format,
+                        track=body.track,
+                        overwrite=body.overwrite,
+                        keep=body.keep,
+                        on_stage=stage,
+                        cancel=cancel,
+                    )
+                    diary.append(done.checked)
+                return Outcome(done.files, done.notes, done.checked)
+
+            return jobs.add("stems", path.name, work, path)
+
+        return [show(job(*one)) for one in folders]
+
+    @app.post("/api/stems/found")
+    def found_stems(body: StemsIn) -> list[dict[str, Any]]:
+        """For each song, what was separated before, and the number that the next one would get."""
+        return [
+            {
+                "song": str(song),
+                "number": free_number(song, folder, body.format),
+                "results": [asdict(one) for one in find_results(song, folder)],
+            }
+            for song in body.songs
+            for folder in [body.output_dir or song.parent]
+        ]
+
+    @app.post("/api/stems/waves")
+    def stem_waves(body: StemWavesIn) -> dict[str, Any]:
+        """How loud a song and its parts are along its time, and the track they come from."""
+        media = workspace.opened(body.song)
+        if all(body.files != one.files for one in find_results(media.path, body.files[0].parent)):
+            raise HTTPException(404, "The voice or the music is no longer there.")
+        track = audio_track(media, body.track).index
+        sounds = [(media.path, track), *((file, 0) for file in body.files)]
+        with ThreadPoolExecutor(len(sounds)) as pool:
+            drawn = pool.map(
+                lambda one: waves(one[0], one[1], media.duration, WAVE_COLUMNS), sounds
+            )
+            return {"stream": track, "sounds": list(drawn)}
 
     @app.post("/api/cutout")
     def cutouts(body: CutoutIn) -> list[dict[str, Any]]:
@@ -1124,6 +1246,22 @@ def create_app(workspace: Workspace) -> FastAPI:
     @app.get("/api/jobs/{job_id}/speech")
     def speech_sound(job_id: int) -> FileResponse:
         return result(job_id, {".wav", ".m4a"}, "")
+
+    def stems_of(job_id: int) -> Job:
+        made = next((j for j in jobs.all() if j.id == job_id and j.tool == "stems"), None)
+        if made is None or not made.outputs:
+            raise HTTPException(404, "There is no such result.")
+        if not all(file.is_file() for file in made.outputs):
+            raise HTTPException(404, "The voice or the music is no longer there.")
+        return made
+
+    @app.get("/api/jobs/{job_id}/stem/{number}")
+    def stem_sound(job_id: int, number: int) -> FileResponse:
+        """One of the parts of a song, in the order of the results."""
+        made = stems_of(job_id)
+        if not 0 <= number < len(made.outputs):
+            raise HTTPException(404, "There is no such result.")
+        return FileResponse(made.outputs[number], headers={"Cache-Control": "no-cache"})
 
     @app.post("/api/jobs/{job_id}/m4a")
     def smaller(job_id: int) -> dict[str, Any]:

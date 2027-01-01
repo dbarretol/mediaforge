@@ -39,7 +39,7 @@ async function add(from: FileKind | 'folder') {
   {/each}
 </ul>
 <div class="row">
-  <button type="button" onclick={() => add(kind)}>{kind === 'recordings' ? 'Add files…' : `Add ${kind}…`}</button>
+  <button type="button" onclick={() => add(kind)}>{['recordings', 'songs'].includes(kind) ? 'Add files…' : `Add ${kind}…`}</button>
   <button type="button" onclick={() => add('folder')}>Add a folder…</button>
   <label class="check"><input type="checkbox" bind:checked={deep} />With the folders inside</label>
 </div>

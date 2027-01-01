@@ -21,7 +21,8 @@ export interface Media {
   sounds: Sound[];
 }
 
-export type Tool = 'mux' | 'split' | 'sheet' | 'snapshots' | 'transcribe' | 'archive' | 'cutout';
+export type Tool =
+  'mux' | 'split' | 'sheet' | 'snapshots' | 'transcribe' | 'stems' | 'archive' | 'cutout';
 
 export interface Job {
   id: number;
@@ -54,6 +55,26 @@ export type SpeechModel = 'parakeet' | 'cohere';
 /** What tells the subject of a picture from its background. */
 export type CutoutModel = 'birefnet' | 'rmbg';
 
+/** The voice and the music of a song, made before. */
+export interface Stems {
+  files: string[];
+  kind: 'wav' | 'flac' | 'm4a';
+  /** Later ones are numbered from 2. */
+  number: number;
+  /** In seconds. */
+  modified: number;
+}
+
+/** The song, its voice and its music: the loudest of each part of its time, from 0 to 1. */
+export interface Waves {
+  /** The track of the song that was separated. */
+  stream: number;
+  sounds: number[][];
+}
+
+/** What separates the voice of a song from its music. */
+export type StemModel = 'demucs';
+
 /** What reads a text aloud. */
 export type SpeakModel = 'piper' | 'kokoro';
 export type Voice = 'man' | 'woman';
@@ -66,6 +87,7 @@ export interface Defaults {
   models_size: number;
   /** `licence` is what to know before downloading it, or empty. */
   cutout_models: Record<CutoutModel, { to_download: number; size: number; licence: string }>;
+  stem_models: Record<StemModel, { to_download: number; size: number; licence: string }>;
   voices: Record<SpeakModel, Record<Voice, { to_download: number; size: number }>>;
   /** Whether the part that speaks, which is apart, is installed. */
   can_speak: boolean;
@@ -138,7 +160,7 @@ export interface Transcript {
 }
 
 /** The files that a tool can take several of. */
-export type FileKind = 'videos' | 'recordings' | 'pictures';
+export type FileKind = 'videos' | 'recordings' | 'songs' | 'pictures';
 export type PickKind = FileKind | 'any' | 'sound' | 'cuts' | 'transcript' | 'folder';
 
 async function ask(method: string, path: string, body?: unknown): Promise<Response> {
@@ -196,17 +218,26 @@ export const api = {
   run: (tool: Tool | 'speak' | 'dialogue' | 'lookup', body: object) =>
     call<Job | Job[]>('POST', tool, body),
   defaults: () => call<Defaults>('GET', 'defaults'),
-  downloadModels: (model: SpeechModel | CutoutModel, speakers = false) =>
+  downloadModels: (model: SpeechModel | CutoutModel | StemModel, speakers = false) =>
     call<Job>('POST', 'models/download', { model, speakers }),
   downloadVoice: (model: SpeakModel, voice: Voice) =>
     call<Job>('POST', 'models/download', { model, voice }),
   removeVoice: (model: SpeakModel, voice: Voice) =>
     call<{ size: number; freed: number }>('POST', 'models/remove', { model, voice }),
   /** Only one, or all the speech models. */
-  removeModels: (model: SpeechModel | CutoutModel | null) =>
+  removeModels: (model: SpeechModel | CutoutModel | StemModel | null) =>
     call<{ size: number; freed: number }>('POST', 'models/remove', { model }),
   /** A smaller copy of a speech saved as WAV. */
   asM4a: (id: number) => call<Job>('POST', `jobs/${id}/m4a`),
+  /** What was separated before, the last one first, and the number that the next one would get. */
+  foundStems: (songs: string[], format: Stems['kind'], output_dir: string | null) =>
+    call<{ song: string; number: number; results: Stems[] }[]>('POST', 'stems/found', {
+      songs,
+      format,
+      output_dir,
+    }),
+  waves: (song: string, files: string[], track: number) =>
+    call<Waves>('POST', 'stems/waves', { song, files, track }),
   letGo: (id: number) => call<null>('POST', `jobs/${id}/let-go`),
   /** The one chosen or, without it, the one beside the recording: null if there is none. */
   openTranscript: (path: string, transcript: string | null) =>
@@ -222,6 +253,9 @@ export const previewUrl = (path: string) => `/api/preview?path=${encodeURICompon
 export const stillUrl = (path: string) => `/api/still?path=${encodeURIComponent(path)}`;
 export const cutoutUrl = (job: number) => `/api/jobs/${job}/cutout`;
 export const speechUrl = (job: number) => `/api/jobs/${job}/speech`;
+/** One of the parts of a song: the voice is the first. */
+export const stemUrl = (job: number, part: number) => `/api/jobs/${job}/stem/${part}`;
 export const pictureUrl = (job: number) => `/api/jobs/${job}/picture`;
 export const summaryUrl = (job: number) => `/api/jobs/${job}/summary`;
+export const folderOf = (path: string) => path.replace(/[\\/][^\\/]*$/, '');
 export const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;

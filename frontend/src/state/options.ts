@@ -23,6 +23,12 @@ export const freshOptions = () => ({
     outputDir: null as string | null,
     overwrite: false,
   },
+  stems: {
+    more: [] as string[],
+    format: 'wav' as 'wav' | 'flac' | 'm4a',
+    track: 1,
+    outputDir: null as string | null,
+  },
   cutout: {
     more: [] as string[],
     model: 'rmbg' as CutoutModel,

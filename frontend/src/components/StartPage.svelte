@@ -10,7 +10,7 @@ const folder = (path: string) => path.slice(0, -baseName(path).length - 1);
 <main>
   <h1>Open a video, a recording, a picture or a text</h1>
   <p class="muted">Choose it, or drop it anywhere on this page. It is read where it is, and never changed.</p>
-  <p class="muted">Next, you say what to do with it: change its audio, split it, take pictures, transcribe it or archive it. A picture can lose its background, and a text can be read aloud.</p>
+  <p class="muted">Next, you say what to do with it: change its audio, split it, take pictures, transcribe it, separate its voice from its music or archive it. A picture can lose its background, and a text can be read aloud.</p>
   <button type="button" class="primary" onclick={() => app.attempt(() => app.pickFile())} disabled={app.busy}>
     <Icon name="folder" /> Open… <kbd>Ctrl+O</kbd>
   </button>

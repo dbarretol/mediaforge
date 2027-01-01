@@ -29,6 +29,7 @@
 - `src/mediaforge/media/` is what every tool shares: `probe.py` reads files, `ffmpeg.py` runs
   FFmpeg with progress and cancellation, `output.py` writes results safely, `frames.py` takes
   still pictures and `files.py` finds the videos in a folder.
+  `waves.py` measures how loud a track is along its time, to draw it.
   `packets.py` reads what a file really holds, to compare a result with its original. `awake.py` keeps the computer awake:
   `cli.py` and `server/jobs.py` use it around every long job.
 - `models.toml` is the only list of models: origin, license, revision, size and SHA-256. `inventory.py`
@@ -44,6 +45,10 @@
   `transcript.py` saves and corrects the result: its JSON file is the source, and the Markdown and the
   subtitles are made from it. What a person corrected is never replaced by transcribing again.
   An engine that cannot say something, such as its confidence, returns None and warns in `caution`.
+- `stems/` separates the voice of a song from its music. `demucs.py` is the only file that loads the model's
+  library, always on the processor: a graphics card gave results that were not numbers, without any error.
+  It also turns off the telemetry of OpenVINO. `pieces.py` goes through the song in pieces that overlap, so that a
+  long one does not fill the memory, and `check.py` listens to the results again.
 - `cutout/` removes the background of pictures. `birefnet.py` and `rmbg.py` are the only files that load
   the models' libraries, and `picture.py` reads the picture and cleans its edge. `birefnet.py` compares
   the graphics card with the processor before trusting it, because a card can be wrong without any
@@ -65,7 +70,8 @@
   routes, `jobs.py` the long work and `preview.py` what the browser cannot play or show.
 - `frontend/` is the interface (Svelte, TypeScript, Vite). `state/sound.ts` keeps a separate sound
   in step with the picture. `state/tools.ts` lists the tools, for the page that asks what to do and for
-  the panel; each panel gives the main button its text and its reason with `app.offer`.
+  the panel; `App.svelte` hands the player the sound to hear instead of that of the file, for `mux` and for
+  the parts of a song, which `StemsView.svelte` draws; each panel gives the main button its text and its reason with `app.offer`.
   A picture has only one tool, `cutout`, which is therefore not on that page. A text has a page of its
   own, with `state/script.svelte.ts` and, for the turns of a conversation, `state/turns.ts`, as everything else starts from `app.video`. `state/transcript.ts` has
   the changes to a transcript, without the page, and `state/review.svelte.ts` saves them. The build goes

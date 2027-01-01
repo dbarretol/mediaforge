@@ -28,6 +28,11 @@ const mark = (x: number, y: number) => `M${x} ${y}l4 4v5h-8v-5Z`;
   {:else if tool === 'transcribe'}
     {#each WAVE as height, i (i)}<rect class="full" x={10 + i * 5.4} y={13 - height / 2} width="3" {height} rx="1.5" />{/each}
     <path class="text" d="M8 29h34M50 29h38M8 36h52M68 36h14M8 43h40" />
+  {:else if tool === 'stems'}
+    {#each WAVE as height, i (i)}
+      <rect class="full" x={10 + i * 5.4} y={12 - height / 2} width="3" {height} rx="1.5" />
+      <rect class="soft" x={10 + i * 5.4} y={36 - WAVE[14 - i] / 2} width="3" height={WAVE[14 - i]} rx="1.5" />
+    {/each}
   {:else}
     <rect class="soft" x="4" y="6" width="88" height="15" rx="2" />
     <rect class="full" x="4" y="28" width="20" height="15" rx="2" />
