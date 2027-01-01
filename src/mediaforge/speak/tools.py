@@ -13,9 +13,13 @@ Stage = Callable[[str, float], None]
 """Called with what is being done, and the part of it that is finished, from 0 to 1."""
 
 
-def check_installed() -> None:
+def is_installed() -> bool:
     """The libraries to speak are apart: one of them, espeak-ng, has another licence (GPL)."""
-    if any(find_spec(name) is None for name in ("piper_tts", "num2words")):
+    return all(find_spec(name) is not None for name in ("piper_tts", "num2words"))
+
+
+def check_installed() -> None:
+    if not is_installed():
         raise MediaError(
             "The part that speaks is not installed. In a clone of the repository: "
             "uv sync --extra speak\n"

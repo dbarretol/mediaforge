@@ -146,6 +146,14 @@ def read_sound(media: Media, stream: Stream, report: Stage, cancel: Event | None
     return sound
 
 
+def hear(path: Path, load: Callable[[], Tools], report: Stage, cancel: Event | None = None) -> str:
+    """Only the words, for a tool that wants to check a speech that it wrote."""
+    engine, media = load().engine, probe(path)
+    sound = read_sound(media, _track(media, 1), report, cancel)
+    report("Listening to the result", 0)
+    return " ".join(word.text for word in engine.words(sound))
+
+
 def _track(media: Media, number: int) -> Stream:
     tracks = media.of_kind("audio")
     if not tracks:

@@ -3,7 +3,7 @@
 import io
 import subprocess
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import date
@@ -25,7 +25,6 @@ from mediaforge.errors import MediaError
 from mediaforge.history import recorded
 from mediaforge.media.files import find_pictures, find_recordings, find_texts, find_videos
 from mediaforge.media.packets import Checked, try_to_check
-from mediaforge.media.probe import probe
 from mediaforge.mux import run as muxing
 from mediaforge.mux.check import check_mux
 from mediaforge.mux.plan import Mode, MuxOptions, default_output
@@ -34,8 +33,13 @@ from mediaforge.sheet.sheet import SheetOptions, file_size, make_sheet
 from mediaforge.sheet.snapshots import make_snapshots
 from mediaforge.speak import models as voice_models
 from mediaforge.speak.run import Format as SoundFormat
-from mediaforge.speak.run import Spoken, speak
-from mediaforge.speak.text import pronunciation, pronunciations_file, read_pronunciations
+from mediaforge.speak.run import Spoken, clock, prepare, speak
+from mediaforge.speak.text import (
+    pronunciation,
+    pronunciations_file,
+    read_pronunciations,
+    read_text,
+)
 from mediaforge.speak.tools import VoiceTools, check_installed
 from mediaforge.split import run as splitting
 from mediaforge.split.check import check_parts
@@ -43,7 +47,7 @@ from mediaforge.split.cuts import read_cuts
 from mediaforge.split.plan import SplitPlan, output_folder
 from mediaforge.times import format_time, parse_time
 from mediaforge.transcribe import models
-from mediaforge.transcribe.run import Options, read_sound, transcribe
+from mediaforge.transcribe.run import Options, hear, transcribe
 from mediaforge.transcribe.tools import SpeechTools
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
@@ -478,11 +482,12 @@ def speak_command(
         ),
     ] = None,
     overwrite: Overwrite = False,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Do not ask about long texts.")] = False,
 ) -> None:
     """Read texts in Spanish aloud, with the voice of a man: <name>_speech_<model>.wav.
 
-    Up to 2 minutes, some 370 words. All the work is done on this computer. The first time, the
-    model is downloaded."""
+    For more than 2 minutes, some 370 words, it asks first, as it may take a while. All the work
+    is done on this computer. The first time, the model is downloaded."""
     if bool(texts) == (text is not None):
         raise typer.BadParameter("Give some texts, or one with --text.")
     try:
@@ -492,17 +497,15 @@ def speak_command(
     with _errors():
         check_installed()
         ways = {**read_pronunciations(pronunciations_file()), **ways}
+        sources = find_texts(texts or [], deep=recursive) if text is None else [text]
+    if not yes and not _agreed(sources, ways, model):
+        typer.echo("Nothing was written.")
+        return
     tools, ears = VoiceTools(model), SpeechTools()
 
     def read(source: Path | str, folder: Path, progress: Progress) -> Spoken:
         files = [source] if isinstance(source, Path) else []
         show = _stages(Path(files[0].name if files else "Text"), progress)
-
-        def hear(path: Path) -> str:
-            engine, media = ears.load(show).engine, probe(path)
-            show("Listening to the result", 0)
-            sound = read_sound(media, media.of_kind("audio")[0], show)
-            return " ".join(word.text for word in engine.words(sound))
 
         with recorded("speak", *files, model=model, format=kind, listen=listen) as diary:
             done = speak(
@@ -512,7 +515,7 @@ def speak_command(
                 model=model,
                 kind=kind,
                 pronunciations=ways,
-                listen=hear if listen else None,
+                listen=(lambda path: hear(path, lambda: ears.load(show), show)) if listen else None,
                 overwrite=overwrite,
                 on_stage=show,
             )
@@ -542,6 +545,25 @@ def speak_command(
             raise typer.Exit(1)
     if model == "piper":
         typer.echo("If the voice does not convince you, try --model kokoro: slower, more natural.")
+
+
+def _agreed(
+    sources: Sequence[Path | str], ways: dict[str, str], model: voice_models.Choice
+) -> bool:
+    """Ask once about all the long texts. What cannot be read is said later, by each one."""
+    seconds = work = 0.0
+    for source in sources:
+        try:
+            text = prepare(read_text(source) if isinstance(source, Path) else source, ways)
+        except (MediaError, OSError):
+            continue
+        if text.long:
+            name = source.name if isinstance(source, Path) else "This text"
+            typer.echo(f"{name} is long: about {clock(text.seconds)} of speech.")
+            seconds, work = seconds + text.seconds, work + text.work(model)
+    if not seconds:
+        return True
+    return typer.confirm(f"With {model} it may take about {clock(work)} or more. Go on?")
 
 
 def _say_licence(model: cutout_models.Choice, tools: CutoutTools) -> None:
@@ -799,7 +821,10 @@ def _stages(video: Path, progress: Progress) -> Stage:
 @app.command("ui")
 def ui_command(
     video: Annotated[
-        Path | None, typer.Argument(exists=True, dir_okay=False, help="A video to open.")
+        Path | None,
+        typer.Argument(
+            exists=True, dir_okay=False, help="A video, a recording, a picture or a text to open."
+        ),
     ] = None,
     port: Annotated[int, typer.Option(min=1, max=65535, help="Port of the local server.")] = 8060,
     browser: Annotated[
