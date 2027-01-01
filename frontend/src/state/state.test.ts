@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import type { Media, Word } from '../api';
 import { neighbour, withMark } from './marks';
+import { freshFader, mixed, room, summary, volumes } from './mixer';
 import { isUseful, type Outline, toPath, withPoint } from './outline';
 import { channels, median, OffsetSound, piecesAt } from './sound';
 import { clock, parseClock } from './time';
@@ -19,10 +20,37 @@ import {
 import { addAfter, asScript, isBlank, isSwapped, move, swap, turnOf } from './turns';
 import { partName, shape } from './waves';
 
-test('a part is known by the name of its file', () => {
-  expect(partName('C:\\a\\my_other song_vocals.wav')).toBe('Voice');
-  expect(partName('song_piano_2.flac')).toBe('Piano');
-  expect(partName('song_remix.flac')).toBe('Part');
+test('the music is mixed only when its instruments are not there', () => {
+  const all = ['vocals', 'instrumental', 'drums', 'bass'];
+  expect(mixed(all)).toEqual(['vocals', 'drums', 'bass']);
+  expect(mixed(['vocals', 'instrumental'])).toEqual(['vocals', 'instrumental']);
+});
+
+test('each part of a mix has its volume, and solo leaves the others out', () => {
+  const names = ['vocals', 'drums', 'bass'];
+  const fader = (change: object) => ({ ...freshFader(), ...change });
+  expect(volumes(names, {})).toEqual([1, 1, 1]);
+  const faders = { vocals: fader({ muted: true }), bass: fader({ volume: 50 }) };
+  expect(volumes(names, faders)).toEqual([0, 1, 0.5]);
+  expect(volumes(names, { ...faders, bass: fader({ volume: 50, solo: true }) })).toEqual([
+    0, 0, 0.5,
+  ]);
+  // One that another result had does not count.
+  expect(volumes(names, { piano: fader({ solo: true }) })).toEqual([1, 1, 1]);
+  expect(summary(names, [0, 1, 0.5], partName)).toBe('without voice, bass at 50%');
+  expect(summary(names, [1, 1, 1], partName)).toBe('');
+});
+
+test('raising a part lowers them all, and lowering it does not', () => {
+  const waves = [
+    [0.5, 0.1],
+    [0.3, 0.1],
+  ];
+  expect(room(waves, [1, 1])).toBe(1);
+  expect(room(waves, [1, 0])).toBe(1);
+  expect(room(waves, [2, 1])).toBeCloseTo(0.8 / 1.3);
+  expect(room(waves, [0, 0])).toBe(1);
+  expect(room([], [])).toBe(1);
 });
 
 test('a wave fills its height with the loudest value, and silence is still a line', () => {
@@ -32,22 +60,22 @@ test('a wave fills its height with the loudest value, and silence is still a lin
 
 test('a sound can be changed or moved while it is still being read', async () => {
   // As in a browser, where stopping what has not started is an error.
-  const nodes: { started: boolean; stopped: boolean }[] = [];
+  const nodes: { at: number; stopped: boolean }[] = [];
   const context = {
     currentTime: 1,
     getOutputTimestamp: () => ({ contextTime: 1, performanceTime: 1000 }),
-    createGain: () => ({ connect() {} }),
+    createGain: () => ({ gain: { value: 1 }, connect() {}, disconnect() {} }),
     createBuffer: () => ({ duration: 10, getChannelData: () => new Float32Array(2) }),
     createBufferSource() {
       const node = {
-        started: false,
+        at: -1,
         stopped: false,
         connect() {},
-        start() {
-          node.started = true;
+        start(at: number) {
+          node.at = at;
         },
         stop() {
-          if (!node.started) throw new Error('InvalidStateError');
+          if (node.at < 0) throw new Error('InvalidStateError');
           node.stopped = true;
         },
       };
@@ -60,14 +88,21 @@ test('a sound can be changed or moved while it is still being read', async () =>
   vi.stubGlobal('fetch', () => new Promise((done) => answers.push(() => done(answer))));
 
   const sound = new OffsetSound(context, {} as AudioNode);
-  sound.source = { path: 'voice', stream: 0, duration: 5, offset: 0 };
+  sound.source = { tracks: [{ path: 'voice', stream: 0 }], duration: 5, offset: 0 };
   sound.follow({ moment: 0, at: 1000 });
-  sound.source = { path: 'music', stream: 0, duration: 5, offset: 0 };
+  const tracks = ['drums', 'bass'].map((path) => ({ path, stream: 0 }));
+  sound.source = { tracks, duration: 5, offset: 0 };
   sound.follow({ moment: 0, at: 1000 });
-  for (const give of answers) give();
-  await vi.waitFor(() => expect(nodes.map((n) => n.started)).toEqual([false, true]));
+  const [voice, drums, bass] = answers;
+  voice();
+  drums();
+  await new Promise((done) => setTimeout(done, 5));
+  expect(nodes).toEqual([]); // several tracks wait for each other
+  bass();
+  await vi.waitFor(() => expect(nodes.length).toBe(2));
+  expect(nodes[0].at).toBe(nodes[1].at);
   sound.stop();
-  expect(nodes[1].stopped).toBe(true);
+  expect(nodes.every((node) => node.stopped)).toBe(true);
   vi.unstubAllGlobals();
 });
 

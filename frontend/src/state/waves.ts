@@ -10,10 +10,7 @@ const NAMES: Record<string, string> = {
   other: 'Other',
 };
 
-/** What a result has, by the name of its file, which can end in a number. */
-export function partName(file: string): string {
-  return NAMES[/_([a-z]+)(_\d+)?\.\w+$/.exec(file)?.[1] ?? ''] ?? 'Part';
-}
+export const partName = (name: string): string => NAMES[name] ?? name;
 
 /** A closed shape, 2 high and as wide as there are values, the same above and below its middle.
  *  `top` is the value that fills it: the same one for several sounds lets them be compared. */
