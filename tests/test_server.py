@@ -564,6 +564,24 @@ def test_a_text_is_read_aloud_and_heard_on_the_page(client: TestClient, voice: P
     assert Path(job["outputs"][0]).name == names[0] and len(list(voice.iterdir())) == 2
 
 
+def test_a_speech_is_made_smaller_without_making_it_again(client: TestClient, voice: Path) -> None:
+    def post(path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        return finish(client, client.post(path, json=body).json()["id"])
+
+    first = post("/api/speak", {"text": "Son tres palabras."})
+    copies = [post(f"/api/jobs/{first['id']}/m4a") for _ in range(2)]
+    names = [Path(one["outputs"][0]).name for one in copies]
+    assert names == ["speech_piper.m4a", "speech_piper_2.m4a"]
+    assert copies[0]["tool"] == "speak" and "as long as" in copies[0]["checked"]
+    assert copies[0]["speech"] == first["speech"]
+    assert Path(first["outputs"][0]).is_file()
+    again = client.post(f"/api/jobs/{copies[0]['id']}/m4a")
+    assert again.status_code == 400 and "WAV" in again.json()["detail"]
+    Path(first["outputs"][0]).unlink()
+    gone = client.post(f"/api/jobs/{first['id']}/m4a")
+    assert gone.status_code == 400 and "no longer" in gone.json()["detail"]
+
+
 def test_a_text_file_is_opened_and_never_changed(
     client: TestClient, voice: Path, tmp_path: Path
 ) -> None:
