@@ -17,7 +17,7 @@ from mediaforge.media.output import check_output, finished_file
 from mediaforge.media.packets import Checked, try_to_check
 from mediaforge.speak.check import check_speech, not_heard
 from mediaforge.speak.engine import Engine, Sound
-from mediaforge.speak.models import WORK, Choice
+from mediaforge.speak.models import WORK, Choice, Voice
 from mediaforge.speak.text import paragraphs, read_text, to_say, words
 from mediaforge.speak.tools import Stage
 from mediaforge.times import format_time
@@ -79,15 +79,18 @@ def speech_folder() -> Path:
     return Path.home() / "Music" / "mediaforge-speech"
 
 
-def output_name(name: str, model: Choice, kind: Format = "wav", number: int = 1) -> str:
+def output_name(
+    name: str, model: Choice, voice: Voice = "man", kind: Format = "wav", number: int = 1
+) -> str:
     """A text that is not in a file has no name of its own."""
     start, ending = f"{name}_" if name else "", f"_{number}" if number > 1 else ""
-    return f"{start}speech_{model}{ending}.{kind}"
+    who = "" if voice == "man" else f"_{voice}"
+    return f"{start}speech_{model}{who}{ending}.{kind}"
 
 
-def _free(folder: Path, name: str, model: Choice, kind: Format) -> Path:
+def _free(folder: Path, name: str, model: Choice, voice: Voice, kind: Format) -> Path:
     """The first name that is not taken, so that earlier results stay."""
-    paths = (folder / output_name(name, model, kind, n) for n in itertools.count(1))
+    paths = (folder / output_name(name, model, voice, kind, n) for n in itertools.count(1))
     return next(path for path in paths if not path.exists())
 
 
@@ -102,6 +105,7 @@ def speak(
     load: Callable[[], Engine],
     *,
     model: Choice,
+    voice: Voice = "man",
     kind: Format = "wav",
     pronunciations: Mapping[str, str] | None = None,
     listen: Callable[[Path], str] | None = None,
@@ -113,8 +117,9 @@ def speak(
 ) -> Spoken:
     """Write in ``folder`` the speech of a file with text, or of the text itself.
 
-    ``model`` is the one that ``load`` gives, for the name. ``listen`` writes down what it hears
-    in the result, to find what is missing. ``name`` is for a text that is not read from a file.
+    ``model`` and ``voice`` are those that ``load`` gives, for the name.
+    ``listen`` writes down what it hears in the result, to find what is missing. ``name`` is for a
+    text that is not read from a file.
     With ``numbered``, a result that is already there stays, and the new one gets a number."""
 
     def stage(text: str, done: float) -> None:
@@ -124,8 +129,8 @@ def speak(
             on_stage(text, done)
 
     name = source.stem if isinstance(source, Path) else name
-    first = folder / output_name(name, model, kind)
-    out = _free(folder, name, model, kind) if numbered and not overwrite else first
+    first = folder / output_name(name, model, voice, kind)
+    out = _free(folder, name, model, voice, kind) if numbered and not overwrite else first
     check_output(out, [source] if isinstance(source, Path) else [], overwrite=overwrite)
     text = read_text(source) if isinstance(source, Path) else source
     prepared = prepare(text, pronunciations or {})

@@ -10,8 +10,11 @@ import onnxruntime
 from piper_tts.phonemize_espeak import EspeakPhonemizer
 
 from mediaforge.speak.engine import ACCENT, Sound
-from mediaforge.speak.models import KOKORO
+from mediaforge.speak.models import KOKORO, Voice
 
+_FILE: dict[Voice, str] = {"man": "em_alex.bin", "woman": "if_sara.bin"}
+"""The voice of the woman was made for Italian. In the tests it was the best one in Spanish, and
+that made for Spanish sounded like a man."""
 MOST = 500
 """Symbols at once. The model takes 510."""
 _PAUSE = 0.25
@@ -27,14 +30,15 @@ class Kokoro:
     name = "Kokoro 82M"
     rate = 24_000
 
-    def __init__(self, root: Path) -> None:
-        model, voice_file, symbols_file = (root / KOKORO.folder / one.name for one in KOKORO.files)
-        symbols = symbols_file.read_text(encoding="utf-8")
+    def __init__(self, root: Path, voice: Voice = "man") -> None:
+        folder = root / KOKORO.folder
+        symbols = (folder / "tokenizer.json").read_text(encoding="utf-8")
         self._symbols: dict[str, int] = json.loads(symbols)["model"]["vocab"]
         # One style for each length of text.
-        voice = np.fromfile(voice_file, np.float32)
-        self._styles = voice.reshape(-1, 256)
-        self._session = onnxruntime.InferenceSession(str(model), providers=["CPUExecutionProvider"])
+        self._styles = np.fromfile(folder / _FILE[voice], np.float32).reshape(-1, 256)
+        self._session = onnxruntime.InferenceSession(
+            str(folder / "model.onnx"), providers=["CPUExecutionProvider"]
+        )
         self._phonemizer = EspeakPhonemizer()
 
     def say(self, paragraph: str) -> Iterator[tuple[Sound, float]]:
