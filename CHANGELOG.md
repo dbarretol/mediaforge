@@ -19,8 +19,8 @@ works.
   precise. Glass and smoke often come out wrong.
 - On the page, **you can draw around what to keep** in a picture. The model looks at it again only
   there, and the rest goes. It is for backgrounds full of things, which the model can take for the subject.
-- `mediaforge models` also lists, downloads and removes those two. `models remove` without `--model`
-  deletes them too.
+- `mediaforge models` also lists, downloads and removes the models of `cutout` and `speak`. `models
+  remove` without `--model` deletes them too.
 - After opening a video, a page asks **what to do with it**, and says what each tool is for. It also
   says what you left half done, and whether there is already a transcript to read. The tabs, which
   no longer fitted, are now a list at the top of the panel.

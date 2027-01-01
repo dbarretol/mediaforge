@@ -107,7 +107,8 @@ those places empty, and a warning says how many are missing.
 
 ## Many files at once
 
-`sheet`, `snapshots`, `transcribe`, `cutout`, `speak`, `archive` and `lookup` take any number of files and folders:
+`sheet`, `snapshots`, `transcribe`, `cutout`, `speak`, `archive` and `lookup` take any number of files
+and folders:
 
 ```bash
 uv run mediaforge sheet C:\Videos -r                 # with the folders inside it
@@ -257,15 +258,16 @@ uv run mediaforge models download               # now, instead of at the first t
 uv run mediaforge models download --speakers    # with the ones that tell speakers apart
 uv run mediaforge models download --model cohere
 uv run mediaforge models download --model birefnet   # or rmbg, for cutout
+uv run mediaforge models download --model kokoro     # or piper, for speak
 uv run mediaforge models remove --model cohere  # deletes only that one, after asking
 uv run mediaforge models remove                 # deletes them all, after asking
 ```
 
 - `remove` does not use the Recycle Bin, so the space is free at once. `--yes` (`-y`) does not ask.
 - It only deletes the files of the models, not others that may be in that folder.
-- They can be deleted at any time, except while something is being transcribed, archived, cut out
-  or downloaded.
-- The next transcript downloads again what it needs. In Transcribe and in Cutout, the interface shows
+- They can be deleted at any time, except while something is being transcribed, archived, cut out,
+  read aloud or downloaded.
+- The next time, each tool downloads again what it needs. In Transcribe and in Cutout, the interface shows
   which ones are here, with a button to download or delete each one.
 
 ## cutout: remove the background of pictures
@@ -327,7 +329,8 @@ In Spanish, with the voice of a man and a Latin American pronunciation. It is
 ```bash
 uv run mediaforge speak notes.txt                       # writes notes_speech_piper.wav
 uv run mediaforge speak notes.md --model kokoro         # slower, more natural
-uv run mediaforge speak --text "Hola a todos." -o C:\Audio
+uv run mediaforge speak C:\Texts -o C:\Audio             # every .txt and .md in the folder
+uv run mediaforge speak --text "Hola a todos."          # writes speech_piper.wav
 uv run mediaforge speak notes.txt --say "OTI=oficina de tecnología" --overwrite
 ```
 
@@ -351,6 +354,8 @@ a half:
 | Most memory | 380 MB | 920 MB |
 | Download | 63 MB | 326 MB |
 | How it sounds | Clear, with a very light accent of Spain | Clear, more neutral and natural |
+| Model | [`es_ES-davefx-medium`](https://huggingface.co/rhasspy/piper-voices), of Piper | [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M), voice `em_alex` |
+| License | MIT, from recordings in CC0 | Apache 2.0 |
 
 Start with Piper, and try Kokoro if it does not convince you. The results have different names, so
 both stay.
