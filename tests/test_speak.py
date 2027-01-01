@@ -98,6 +98,11 @@ def do(
         ("El 3.no", "El tres.no"),  # a missing space, not an ordinal
         ("MX$500, $500 MXN, $500 pesos", ", ".join(["quinientos pesos"] * 3)),
         ("$2 millones de pesos, 20 EUR", "dos millones de pesos, veinte euros"),
+        ("S/ 5, s/5, S/. 5, s/.5, 5 PEN, PEN 5", ", ".join(["cinco soles"] * 6)),
+        ("S/1, 1 PEN y S/. 12.50", "un sol, un sol y doce punto cincuenta soles"),
+        ("s/10-15 y S/10-S/15", "diez soles a quince y diez soles a quince soles"),
+        ("S/ 2 millones, S/50 soles", "dos millones de soles, cincuenta soles"),
+        ("En PEN o USD 20. Un PENdiente s/n", "En soles o veinte dólares. Un PENdiente s/n"),
         ("555-123-4567", "cinco cinco cinco, uno dos tres, cuatro cinco seis siete"),
         ("(55) 1234 5678", "cinco cinco, uno dos tres cuatro, cinco seis siete ocho"),
         (

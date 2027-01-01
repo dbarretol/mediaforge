@@ -399,6 +399,7 @@ both stay.
   and telephones, figure by figure if they are written in groups, as in `55 1234 5678`. The figures of a
   name, such as F10, are left for the voice.
 - **`$` alone is read as “dólares”**, and it says so. For pesos, write `MX$500`, `$500 MXN` or `$500 pesos`.
+  For soles, `S/ 50`, `S/. 50` or `50 PEN`, with the `s` in capitals or not.
 - **Words that it says wrong** can be written as they sound, with `--say` or, for always, in
   `%LOCALAPPDATA%\mediaforge\pronunciations.txt`, one in each line:
 

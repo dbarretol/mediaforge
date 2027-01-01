@@ -34,7 +34,7 @@ _CODES = {
     "PEN": "S/",
     **dict.fromkeys(["MXN", "M.N.", "MN", "COP", "ARS", "CLP"], "MX$"),
 }
-"""After the number. They say more than the sign before it: $500 MXN is in pesos."""
+"""Beside the number. They say more than a sign before it: $500 MXN is in pesos."""
 _BIG = "mil|millón|millones|billón|billones"
 
 # 1.250 and 1,250 are the same number, and 47,5 and 47.5 too: both ways are usual in Spanish.
@@ -58,14 +58,17 @@ _FRACTION = re.compile(
 )
 _RANGE = re.compile(
     rf"(?<![\w.,/-])(?P<a>{_NUMBER})(?P<sign> ?%)?(?:[-\u2013]| [-\u2013] )"
-    rf"(?=(?:[$€£] ?)?(?P<b>{_NUMBER})(?![\w/\u2013-]))"
+    rf"(?=(?:(?:[$€£]|[Ss]/\.?) ?)?(?P<b>{_NUMBER})(?![\w/\u2013-]))"
 )
 _FIRST = re.compile(rf"\b1(?= de (?:{'|'.join(_MONTHS)})\b)", re.IGNORECASE)
 _CLOCK = re.compile(r"(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])")
 _COINS = "|".join(re.escape(sign) for sign in _MONEY)
 _NAMED = "|".join(re.escape(code) for code in _CODES)
+_LETTERS = "|".join(code for code in _CODES if len(code) == 3)
+_SOLES = re.compile(r"(?<!\w)[Ss]/\.?\s?(?=\d)")
+"""All the ways of writing it: S/ 5, s/5 and S/. 5."""
 _PRICE = re.compile(
-    rf"(?<!\w)(?P<before>{_COINS})\s?(?P<a>{_NUMBER})(?P<big_a>\s(?:{_BIG})\b)?"
+    rf"(?<!\w)(?P<before>{_COINS}|{_LETTERS})\s?(?P<a>{_NUMBER})(?P<big_a>\s(?:{_BIG})\b)?"
     rf"(?:\s?(?P<code>{_NAMED})(?!\w))?"
     rf"|{_ALONE}(?P<b>{_NUMBER})(?P<big_b>\s(?:{_BIG})\b)?\s?(?P<after>[€£]|(?:{_NAMED})(?!\w))"
 )
@@ -124,6 +127,7 @@ _ONE = {
 
 def say_numbers(text: str) -> str:
     """The text with its figures in words. Those inside a name, such as F10, stay."""
+    text = _SOLES.sub("S/ ", text)
     text = _ISO.sub(lambda m: _date(m[0], int(m[3]), int(m[2]), int(m[1])), text)
     text = _SLASHES.sub(lambda m: _date(m[0], int(m[1]), int(m[3]), int(m[4])), text)
     text = _PHONE.sub(_phone, text)
@@ -133,7 +137,7 @@ def say_numbers(text: str) -> str:
     text = _FIRST.sub("primero", text)
     text = _CLOCK.sub(lambda m: _clock(int(m[1]), int(m[2])), text)
     text = _SAID.sub("", text)
-    text = _PRICE.sub(_price, text)
+    text = re.sub(r"\bPEN\b", "soles", _PRICE.sub(_price, text))
     text = _ORDINAL.sub(_ordinal, text)
     text = _SHORT_ORDINAL.sub(_short_ordinal, text.replace("ᵉʳ", "er"))
     text = _PERCENT.sub(" por ciento", text)

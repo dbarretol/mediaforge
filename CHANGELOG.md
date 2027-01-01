@@ -9,6 +9,7 @@ works.
 `speak` and `dialogue` read these better:
 
 - **Pesos:** `MX$500`, `$500 MXN` and `$500 pesos`. The last two were read as dollars. A `$` alone still is.
+- **Soles:** `S/ 50`, `s/50`, `S/. 50`, `50 PEN` and `PEN 50`.
 - **Telephones**, figure by figure, and versions and addresses such as `1.2.3` and `192.168.1.10`.
 - **Fractions and ordinals:** `1/2 taza`, `3.er lugar`, `2da`.
 - **Ranges,** such as `10-15 minutos`, and `200 mil personas`, which is “doscientas mil”.
