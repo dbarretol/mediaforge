@@ -40,7 +40,7 @@ What you can count on:
   what they [found](docs/commands.md#what-is-checked).
 - **Private.** Everything runs on your computer, and your files are never uploaded. The network is
   only used to download the models, the first time that you transcribe, cut out a picture or read a
-  text aloud.
+  text aloud, and to see whether they are still there, if you ask.
 
 ## Get started
 
@@ -220,7 +220,8 @@ The pictures on this page come from a video made for them, with a synthetic voic
 
 ## License
 
-[MIT](LICENSE). The models are downloaded apart and have their own licenses: those
+[MIT](LICENSE). The models are downloaded apart and have their own licenses, which are in
+[the list of all of them](src/mediaforge/models.toml). More about those
 [to transcribe](docs/commands.md#which-model-to-choose),
 [to cut out](docs/commands.md#cutout-remove-the-background-of-pictures), one of them for non-commercial
 use only, and [to speak](docs/commands.md#which-voice-to-choose). `speak` also uses GPL libraries,

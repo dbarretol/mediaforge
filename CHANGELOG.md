@@ -21,6 +21,9 @@ works.
   there, and the rest goes. It is for backgrounds full of things, which the model can take for the subject.
 - `mediaforge models` also lists, downloads and removes the models of `cutout` and `speak`. `models
   remove` without `--model` deletes them too.
+- **`mediaforge models check`** says whether each model can still be downloaded, without downloading it.
+  Do it from time to time, above all before you delete one. All of them are now in
+  [one list](src/mediaforge/models.toml), with their origin, license and SHA-256.
 - After opening a video, a page asks **what to do with it**, and says what each tool is for. It also
   says what you left half done, and whether there is already a transcript to read. The tabs, which
   no longer fitted, are now a list at the top of the panel.

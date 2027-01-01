@@ -6,6 +6,7 @@ import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
+from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -13,7 +14,7 @@ import typer
 from rich.console import Console
 from rich.progress import BarColumn, Progress, TaskProgressColumn, TextColumn, TimeRemainingColumn
 
-from mediaforge import __version__, downloads
+from mediaforge import __version__, availability, downloads, inventory
 from mediaforge.archive.catalog import ARCHIVE_VARIABLE, archive_folder, read_catalog
 from mediaforge.archive.run import Done, Stage, archive, let_go, look_up
 from mediaforge.awake import awake
@@ -565,20 +566,60 @@ def models_command(context: typer.Context) -> None:
     root = downloads.models_folder()
     uses = [(choice, (model,)) for choice, model in models.FOR_TEXT.items()]
     cutouts = [(choice, (model,)) for choice, model in cutout_models.FOR_CUTOUT.items()]
+    voices = [(choice, (model,)) for choice, model in voice_models.FOR_SPEECH.items()]
     speech = (*uses, ("any", models.FOR_ANY), ("speakers", models.FOR_SPEAKERS))
-    for use, group in (*speech, *cutouts):
+    for use, group in (*speech, *cutouts, *voices):
         for model in group:
             here = not downloads.missing((model,), root)
             state = "on this computer" if here else "not downloaded"
             typer.echo(f"{use:9} {model.folder:29} {file_size(model.size):>9}  {state}")
-    for use, group in voice_models.FOR_SPEECH.items():  # one voice, though in several files
-        state = "not downloaded" if downloads.missing(group, root) else "on this computer"
-        weight = file_size(sum(model.size for model in group))
-        typer.echo(f"{use:9} {group[0].folder:29} {weight:>9}  {state}")
     size = downloads.on_disk(models.every(), root)
     size += cutout_models.on_disk(cutout_models.every(), root)
     size += downloads.on_disk(voice_models.every(), root)
     typer.echo(f"They take {file_size(size)} in {root}")
+    last = availability.last_check()
+    if last is None:
+        typer.echo("To see whether they can still be downloaded: mediaforge models check")
+        return
+    typer.echo(f"Last check that they can still be downloaded: {last.day}.")
+    for folder in last.lost:
+        typer.echo(f"Warning: {folder} could not be downloaded then. Do not delete it.")
+    if (date.today() - last.day).days >= availability.OFTEN:
+        typer.echo("That was a while ago. To repeat it: mediaforge models check")
+
+
+@models_app.command("check")
+def models_check_command() -> None:
+    """Ask whether each model can still be downloaded, and is the same. It downloads none."""
+    every_one = inventory.every()
+    typer.echo("Asking Hugging Face. Nothing is downloaded.")
+    answers = availability.check(every_one)
+    availability.remember(every_one, answers)
+    root = downloads.models_folder()
+    says = {
+        "there": "can be downloaded",
+        "gone": "CANNOT BE DOWNLOADED",
+        "changed": "HAS CHANGED",
+        "unknown": "not known",
+    }
+    for model, answer in zip(every_one, answers, strict=True):
+        typer.echo(f"{model.folder:29} {says[answer.state]}")
+        if answer.why:
+            typer.echo(f"  {answer.why}")
+        if answer.state in ("gone", "changed"):
+            folder = root / model.folder
+            here = not downloads.missing((model,), root)
+            typer.echo(
+                f"  You have it: do not delete it, and keep a copy of {folder}"
+                if here
+                else "  It is not on this computer either. Look for a new version of mediaforge."
+            )
+    states = [answer.state for answer in answers]
+    if "unknown" in states:
+        typer.echo("Some gave no answer. Check the connection, and try again later.")
+    if any(state != "there" for state in states):
+        raise typer.Exit(1)
+    typer.echo(f"All {len(every_one)} can still be downloaded, and are the same.")
 
 
 @models_app.command("download")
@@ -623,17 +664,17 @@ def models_remove_command(
 ) -> None:
     """Delete the models to free their space. They are downloaded again when needed."""
     root = downloads.models_folder()
-    one = {
-        name: (each,)
-        for name, each in (*models.FOR_TEXT.items(), *cutout_models.FOR_CUTOUT.items())
-    }
-    named = {**one, **voice_models.FOR_SPEECH}
+    named = {**models.FOR_TEXT, **cutout_models.FOR_CUTOUT, **voice_models.FOR_SPEECH}
     every_one = (*models.every(), *cutout_models.every(), *voice_models.every())
-    chosen = named[model] if model else every_one
+    chosen = (named[model],) if model else every_one
     size = cutout_models.on_disk(chosen, root)
     if not size:
         typer.echo("There are no models to delete on this computer.")
         return
+    last = availability.last_check()
+    for one in chosen:
+        if last and one.folder in last.lost and downloads.on_disk((one,), root):
+            typer.echo(f"Warning: on {last.day}, {one.folder} could not be downloaded any more.")
     what = f"the model {model}" if model else "all the models"
     if not yes and not typer.confirm(f"Delete {what} in {root} ({file_size(size)})?"):
         typer.echo("Nothing was deleted.")

@@ -1,0 +1,184 @@
+# Every model that mediaforge can download. The application reads this file, so it is always true.
+#
+#   folder    where it is kept, inside the folder of the models
+#   page      who made it, with its license
+#   source    the repository in Hugging Face that it is downloaded from, often a converted copy
+#   revision  the exact version there, so that it never changes by itself
+#   size      in bytes
+#
+# `mediaforge models check` asks whether each one can still be downloaded.
+
+[[model]]
+title = "Parakeet TDT 0.6B v3"
+tool = "transcribe"
+use = "Text. The usual one (--model parakeet)"
+folder = "parakeet-tdt-0.6b-v3-int8"
+page = "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"
+license = "CC BY 4.0"
+source = "istupakov/parakeet-tdt-0.6b-v3-onnx"
+revision = "2b137ccbd5ba5421c1e1391a227af0ab94a9beb5"
+
+[[model.file]]
+path = "encoder-model.int8.onnx"
+size = 636_386_400
+sha256 = "e8d4ad9e39f32d3fa75d7b688bd125fb9e4e471f84ef633254d8407982c80642"
+
+[[model.file]]
+path = "decoder_joint-model.int8.onnx"
+size = 23_543_873
+sha256 = "d72f8bc415771d70a03ce0bc5cb4d585ea1affb38d6c8177b44552915e5863b6"
+
+[[model.file]]
+path = "nemo128.onnx"
+size = 138_778
+sha256 = "52a876971ab68a567d3654ae5790234601146ca2808381204e00fdc5b99a3c07"
+
+[[model.file]]
+path = "vocab.txt"
+size = 93_939
+sha256 = "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"
+
+[[model.file]]
+path = "config.json"
+size = 221
+sha256 = "eaab520009b972fb278a2ecdadb80661031aac7d14cda8b23b6a89eefe1ddd1c"
+
+[[model]]
+title = "Cohere Transcribe 2"
+tool = "transcribe"
+use = "Text, with --model cohere"
+folder = "cohere-transcribe-2.0-q4_k_m"
+page = "https://huggingface.co/CohereLabs/cohere-transcribe-2.0"
+license = "Apache 2.0"
+source = "handy-computer/cohere-transcribe-2.0-gguf"
+revision = "c5ee570b152bafdede71a08da15a10526d889209"
+
+[[model.file]]
+path = "cohere-transcribe-2.0-Q4_K_M.gguf"
+size = 1_404_711_296
+sha256 = "27ce7f9d9a69bf00353e8d69a17a4a79f070fad993a3e836ab76514589da8890"
+
+[[model]]
+title = "Silero VAD"
+tool = "transcribe"
+use = "Finding speech, with both models"
+folder = "silero-vad"
+page = "https://github.com/snakers4/silero-vad"
+license = "MIT"
+source = "istupakov/silero-vad-onnx"
+revision = "4eb445749f1adca3812a6a971e870c7d344d733d"
+
+[[model.file]]
+path = "silero_vad.onnx"
+size = 2_204_103
+sha256 = "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"
+
+[[model.file]]
+path = "config.json"
+size = 30
+sha256 = "1094039d370c82889582ba739a3d1caac5754c8b3a17a66a534200c9f72086e2"
+
+[[model]]
+title = "pyannote segmentation 3.0"
+tool = "transcribe"
+use = "Telling the voices apart (--speakers)"
+folder = "pyannote-segmentation-3.0"
+page = "https://huggingface.co/pyannote/segmentation-3.0"
+license = "MIT"
+source = "csukuangfj/sherpa-onnx-pyannote-segmentation-3-0"
+revision = "9403a6902bb58e3d5ae8c7e77c3422de279db2e0"
+
+[[model.file]]
+path = "model.onnx"
+size = 5_992_913
+sha256 = "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079"
+
+[[model]]
+title = "TitaNet small"
+tool = "transcribe"
+use = "Recognising each voice (--speakers)"
+folder = "titanet-small"
+page = "https://catalog.ngc.nvidia.com/orgs/nvidia/teams/nemo/models/titanet_small"
+license = "Apache 2.0"
+source = "csukuangfj/speaker-embedding-models"
+revision = "7829dca2f727a909e19d85983779c16db91a8f98"
+
+[[model.file]]
+path = "nemo_en_titanet_small.onnx"
+size = 40_257_283
+sha256 = "ad4a1802485d8b34c722d2a9d04249662f2ece5d28a7a039063ca22f515a789e"
+
+[[model]]
+title = "RMBG 1.4"
+tool = "cutout"
+use = "The usual one (--model rmbg)"
+folder = "rmbg-1.4"
+page = "https://huggingface.co/briaai/RMBG-1.4"
+license = "Non-commercial use only"
+source = "briaai/RMBG-1.4"
+revision = "da1d078376e6691105a5530a374a010627fc60b5"
+
+[[model.file]]
+path = "onnx/model.onnx"
+size = 176_153_355
+sha256 = "8cafcf770b06757c4eaced21b1a88e57fd2b66de01b8045f35f01535ba742e0f"
+
+[[model]]
+title = "BiRefNet lite"
+tool = "cutout"
+use = "More precise, with --model birefnet"
+folder = "birefnet-lite"
+page = "https://huggingface.co/ZhengPeng7/BiRefNet_lite"
+license = "MIT"
+source = "onnx-community/BiRefNet_lite-ONNX"
+revision = "de15b22ba131738a16dff04aab8bdf8dc32e3ac1"
+
+[[model.file]]
+path = "onnx/model.onnx"
+size = 224_005_088
+sha256 = "5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333"
+
+[[model]]
+title = "Piper, voice es_ES-davefx-medium"
+tool = "speak"
+use = "The usual one (--model piper)"
+folder = "piper-es-davefx"
+page = "https://huggingface.co/rhasspy/piper-voices"
+license = "MIT"
+source = "rhasspy/piper-voices"
+revision = "8d2c956a41f53fda9e69322732b123196795ab29"
+
+[[model.file]]
+path = "es/es_ES/davefx/medium/es_ES-davefx-medium.onnx"
+size = 63_221_984
+sha256 = "d2c9224e122321aac3c33343957fff4d0f465226cb74c66b0f520ca3f8c0dd07"
+
+[[model.file]]
+path = "es/es_ES/davefx/medium/es_ES-davefx-medium.onnx.json"
+size = 6_175
+sha256 = "7d82d069eccca0f87963bd23c33166fe1ef6d24a6b231543931bfe692397f256"
+
+[[model]]
+title = "Kokoro 82M, voice em_alex"
+tool = "speak"
+use = "More natural, with --model kokoro"
+folder = "kokoro-82m"
+page = "https://huggingface.co/hexgrad/Kokoro-82M"
+license = "Apache 2.0"
+source = "onnx-community/Kokoro-82M-v1.0-ONNX"
+revision = "1939ad2a8e416c0acfeecc08a694d14ef25f2231"
+
+[[model.file]]
+path = "onnx/model.onnx"
+size = 325_532_232
+sha256 = "8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb"
+
+[[model.file]]
+path = "voices/em_alex.bin"
+size = 522_240
+sha256 = "27809e9eafdcbcfff90a3016c697568676531de2a2c39cee29c96c7bd6b83e95"
+
+[[model.file]]
+path = "tokenizer.json"
+size = 3_497
+sha256 = "77a02c8e164413299b4b4c403b14f8e0e1c1b727db4d46a09d6327b861060a34"
