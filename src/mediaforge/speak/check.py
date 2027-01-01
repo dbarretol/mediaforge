@@ -22,6 +22,8 @@ _PAUSE = 0.2
 """Seconds. Inside a word, the silences are shorter."""
 _QUIET = 0.01
 _RATE = 16_000
+_SHORTER = 0.15
+"""Seconds. AAC goes in blocks, which add a little at the end."""
 _LOST = 3
 """Words in a row that were not heard. One or two are often a mistake of who listens."""
 
@@ -56,6 +58,16 @@ def check_speech(written: Path, text: str, work: Path) -> Checked:
         checked.warnings.append(f"There is a silence of {gaps.max():.1f} s at {where}.")
     else:
         checked.facts.append("no long silences")
+    return checked
+
+
+def check_copy(written: Path, source: Path) -> Checked:
+    checked = Checked()
+    length, whole = probe(written).duration, probe(source).duration
+    if abs(length - whole) > _SHORTER:
+        checked.warnings.append(f"It lasts {length:.1f} s, and the original {whole:.1f} s.")
+    else:
+        checked.facts.append("as long as the original")
     return checked
 
 

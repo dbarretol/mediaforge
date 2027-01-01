@@ -15,7 +15,7 @@ from mediaforge.errors import Cancelled, MediaError
 from mediaforge.media.ffmpeg import run_ffmpeg
 from mediaforge.media.output import check_output, finished_file
 from mediaforge.media.packets import Checked, try_to_check
-from mediaforge.speak.check import check_speech, not_heard
+from mediaforge.speak.check import check_copy, check_speech, not_heard
 from mediaforge.speak.engine import Engine, Sound
 from mediaforge.speak.models import WORK, Choice, Voice
 from mediaforge.speak.text import paragraphs, read_text, to_say, words
@@ -153,6 +153,28 @@ def speak(
     )
 
 
+def _encode(sound: Path, part: Path, cancel: Event | None) -> None:
+    run_ffmpeg(["-i", str(sound), "-c:a", "aac", "-b:a", "128k", str(part)], cancel=cancel)
+
+
+def as_m4a(
+    sound: Path, *, on_stage: Stage | None = None, cancel: Event | None = None
+) -> tuple[Path, Checked]:
+    """A smaller copy beside a speech that is already made, which stays."""
+    stage = stages(on_stage, cancel)
+
+    def named(number: int) -> str:
+        return f"{sound.stem}_{number}.m4a" if number > 1 else f"{sound.stem}.m4a"
+
+    out = free(sound.parent, named)
+    check_output(out, [sound], overwrite=False)
+    stage("Writing", 0)
+    with finished_file(out, overwrite=False) as part:
+        _encode(sound, part, cancel)
+    stage("Checking", 0.9)
+    return out, try_to_check(lambda: check_copy(out, sound))
+
+
 def stages(on_stage: Stage | None, cancel: Event | None) -> Stage:
     """Says what is being done, and stops there if the person asked for it."""
 
@@ -189,8 +211,7 @@ def write_speech(
             write_wav(whole, rate, sounds)
             if kind == "m4a":
                 stage("Writing", 0.9)
-                args = ["-i", str(whole), "-c:a", "aac", "-b:a", "128k", str(part)]
-                run_ffmpeg(args, cancel=cancel)
+                _encode(whole, part, cancel)
         stage("Checking", 0.95)
         checked = try_to_check(lambda: check_speech(out, text, work))
 

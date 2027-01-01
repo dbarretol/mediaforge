@@ -53,6 +53,7 @@ from mediaforge.speak.dialogue import (
 from mediaforge.speak.run import Format as SoundFormat
 from mediaforge.speak.run import (
     Prepared,
+    as_m4a,
     check_text,
     prepare,
     speak,
@@ -1123,6 +1124,25 @@ def create_app(workspace: Workspace) -> FastAPI:
     @app.get("/api/jobs/{job_id}/speech")
     def speech_sound(job_id: int) -> FileResponse:
         return result(job_id, {".wav", ".m4a"}, "")
+
+    @app.post("/api/jobs/{job_id}/m4a")
+    def smaller(job_id: int) -> dict[str, Any]:
+        """A smaller copy of a speech that was made as WAV, without making it again."""
+        made = jobs.get(job_id)
+        sound = made.outputs[0] if made.outputs else None
+        if not isinstance(made.kept, AloudIn) or sound is None or sound.suffix != ".wav":
+            raise MediaError("Only a speech saved as WAV can be converted.")
+        if not sound.is_file():
+            raise MediaError(f"{sound.name} is no longer there.")
+        kept = made.kept.model_copy(update={"format": "m4a"})
+
+        def work(report: Report, cancel: Event) -> Outcome:
+            with recorded("m4a", sound) as diary:
+                file, checked = as_m4a(sound, on_stage=staged(report), cancel=cancel)
+                diary.append(checked)
+            return Outcome([file], [], checked, kept)
+
+        return show(jobs.add(made.tool, made.title, work, *made.sources))
 
     @app.get("/api/jobs/{job_id}/summary")
     def summary(job_id: int) -> FileResponse:
