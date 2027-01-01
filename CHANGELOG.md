@@ -4,7 +4,7 @@ What changes for the people who use mediaforge. Versions follow
 [Semantic Versioning](https://semver.org); before 1.0, a new minor version can change how something
 works.
 
-## Unreleased
+## 0.4.0 - 2027-01-01
 
 - **`stems` separates the voice of a song from its music**, in the browser, where it is called Separate, and from
   the command line. It takes songs and videos, and writes two files as long as the original, in WAV, FLAC or
