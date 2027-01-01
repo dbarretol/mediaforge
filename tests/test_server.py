@@ -448,7 +448,7 @@ def test_a_picture_is_shown_and_cut_out(
     done = finish(client, job["id"])
     assert (done["state"], done["notes"], asked) == ("done", ["Said once."], [False])
     assert done["outputs"] == [str(tmp_path / "photo_cutout_rmbg.png")]
-    assert done["model"] == "rmbg"
+    assert done["cutout"] == {"model": "rmbg", "drawn": False}
     result = client.get(f"/api/jobs/{job['id']}/cutout")
     assert "photo_cutout_rmbg.png" in result.headers["content-disposition"]
     assert Image.open(io.BytesIO(result.content)).mode == "RGBA"
@@ -460,7 +460,17 @@ def test_a_picture_is_shown_and_cut_out(
 
     [again] = client.post("/api/cutout", json=body).json()
     assert finish(client, again["id"])["outputs"] == [str(tmp_path / "photo_cutout_rmbg_2.png")]
+    drawn = {**body, "outlines": [[[0, 0], [1, 0], [1, 0.5], [0, 0.5]]]}
+    [half] = client.post("/api/cutout", json=drawn).json()
+    done = finish(client, half["id"])
+    assert done["cutout"] == {"model": "rmbg", "drawn": True}
+    bottom = Image.open(done["outputs"][0]).getchannel("A").crop((0, 62, 80, 120))
+    assert bottom.getextrema() == (0, 0)
+    wrong = {**body, "outlines": [[[0, 0], [2, 0], [1, 1]]]}
+    assert client.post("/api/cutout", json=wrong).status_code == 422
     twin = draw(tmp_path / "photo.jpg")
+    several = client.post("/api/cutout", json={**drawn, "pictures": [str(photo), str(twin)]})
+    assert several.status_code == 400 and "one picture" in several.json()["detail"]
     both = {"pictures": [str(photo), str(twin)], "overwrite": True}
     refused = client.post("/api/cutout", json=both)
     assert refused.status_code == 400 and "same name" in refused.json()["detail"]

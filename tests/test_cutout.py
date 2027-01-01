@@ -200,6 +200,36 @@ def test_cutouts_in_a_folder_are_not_cut_again(tmp_path: Path) -> None:
         find_pictures([tmp_path])
 
 
+def test_only_what_was_drawn_around_is_looked_at_and_kept(tmp_path: Path) -> None:
+    image = Image.new("RGB", (300, 200), BLUE)
+    for left in (20, 120, 220):
+        image.paste(RED, (left, 60, left + 60, 140))
+    image.save(tmp_path / "three.png")
+
+    def square(left: float, right: float) -> list[tuple[float, float]]:
+        return [(left, 0.1), (right, 0.1), (right, 0.9), (left, 0.9)]
+
+    engine = Pretend()
+    done = do(tmp_path / "three.png", engine, outlines=[square(0, 1 / 3)])
+    assert engine.seen is not None and engine.seen.size == (101, 161)  # nothing else
+    alpha = np.asarray(Image.open(done.file).getchannel("A"))
+    assert alpha[100, 50] == 255 and not alpha[:, 102:].any()
+
+    steps: list[float] = []
+    both = do(
+        tmp_path / "three.png",
+        outlines=[square(0, 1 / 3), square(2 / 3, 1)],
+        on_stage=lambda _, done: steps.append(done),
+    )
+    alpha = np.asarray(Image.open(both.file).getchannel("A"))
+    assert (alpha[100, 50], alpha[100, 150], alpha[100, 250]) == (255, 0, 255)
+    assert steps == sorted(steps)
+
+    for small in ([(0.5, 0.5), (0.51, 0.5), (0.51, 0.51)], [(0.1, 0.1), (0.9, 0.9)]):
+        with pytest.raises(MediaError, match="too small"):
+            do(tmp_path / "three.png", outlines=[small])
+
+
 def test_webp_is_smaller_and_says_what_it_loses(tmp_path: Path) -> None:
     original = tmp_path / "noise.png"
     pixels = np.random.default_rng(1).normal(120, 8, (200, 300, 3)).clip(0, 255).astype(np.uint8)
