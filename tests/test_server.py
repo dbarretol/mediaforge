@@ -558,6 +558,14 @@ def test_a_song_is_separated_and_heard(
         heard = client.get(f"/api/jobs/{job['id']}/stem/{number}")
         assert heard.content == (tmp_path / name).read_bytes()
     assert client.get(f"/api/jobs/{job['id']}/stem/2").status_code == 404
+    drawn = client.get(f"/api/jobs/{job['id']}/waves").json()
+    song, voice, music = (np.array(one) for one in drawn["sounds"])
+    assert drawn["stream"] == 1 and len(song) == len(voice) == len(music) and song.max() > 0.01
+    assert np.allclose(voice, song / 2, atol=0.01) and np.allclose(music, song / 2, atol=0.01)
+
+    (tmp_path / names[1]).rename(tmp_path / "kept.flac")
+    assert client.get(f"/api/jobs/{job['id']}/waves").status_code == 404
+    (tmp_path / "kept.flac").rename(tmp_path / names[1])
 
     [again] = client.post("/api/stems", json=body).json()
     assert "Replace existing results" in finish(client, again["id"])["error"]
