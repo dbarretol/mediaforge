@@ -293,15 +293,14 @@ def test_the_silence_around_a_piece_goes() -> None:
 
 
 def test_the_voices_are_listed_and_removed(monkeypatch: pytest.MonkeyPatch) -> None:
-    small = tuple(
-        downloads.Model(one.folder, "", (downloads.ModelFile(one.files[0].name, 3, ""),))
-        for one in models.FOR_SPEECH["kokoro"]
-    )
+    real = models.FOR_SPEECH["kokoro"]
+    files = tuple(downloads.ModelFile(one.path, 3, "") for one in real.files)
+    small = downloads.Model(real.folder, "", files)
     monkeypatch.setitem(models.FOR_SPEECH, "kokoro", small)
     folder = downloads.models_folder() / "kokoro-82m"
     folder.mkdir(parents=True)
-    for one in small:
-        (folder / one.files[0].name).write_bytes(b"abc")
+    for one in files:
+        (folder / one.name).write_bytes(b"abc")
     listed = CliRunner().invoke(cli.app, ["models"]).output.splitlines()
     assert [line.endswith("on this computer") for line in listed if "kokoro" in line] == [True]
     result = CliRunner().invoke(cli.app, ["models", "remove", "--model", "kokoro", "--yes"])
