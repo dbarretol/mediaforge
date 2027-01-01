@@ -1,12 +1,14 @@
 # mediaforge
 
 **Everyday work with audio, video and pictures, on your own computer:** replace the sound of a video,
-cut it into parts, see it at a glance, turn speech into text and text into speech, remove the background of a picture, and
-keep the essence of the videos that take too much space. In the browser or from the command line, built on [FFmpeg](https://ffmpeg.org).
+cut it into parts, see it at a glance, turn speech into text and text into speech, remove the
+background of a picture, and keep the essence of the videos that take too much space. In the browser
+or from the command line, built on [FFmpeg](https://ffmpeg.org).
 
 ![The Split tool: a video, three marks on its timeline, and the list of the parts that they make](docs/images/split.png)
 
-> **Status:** early development. Every tool works, in the browser and from the command line.
+> **Status:** early development. Every tool works, in the browser and from the command line,
+> except `speak`, which is only in the command line for now.
 > It is made and tested on Windows 11; other systems are untested.
 
 [What it does](#what-it-does) · [Get started](#get-started) · [In the browser](#in-the-browser) ·
@@ -33,10 +35,12 @@ What you can count on:
 - **No half-made files.** An unfinished result never gets the final name. If something fails or you
   stop it, nothing is left.
 - **Checked.** `mux`, `split` and `archive` compare each result with the original, and `transcribe`
-  looks for speech left without text. `cutout` checks the size and the colours. `sheet` and `snapshots` check that they show the
-  right moments. All of them say what they [found](docs/commands.md#what-is-checked).
+  looks for speech left without text. `cutout` checks the size and the colours, and `speak` the length
+  and the silences. `sheet` and `snapshots` check that they show the right moments. All of them say
+  what they [found](docs/commands.md#what-is-checked).
 - **Private.** Everything runs on your computer, and your files are never uploaded. The network is
-  only used to download the models, the first time that you transcribe, cut out a picture or read a text aloud.
+  only used to download the models, the first time that you transcribe, cut out a picture or read a
+  text aloud.
 
 ## Get started
 
@@ -100,8 +104,8 @@ whose licence is the GPL, not the MIT of mediaforge:
 uv sync --extra speak          # in a clone of the repository
 ```
 
-If you installed mediaforge, repeat the command of [Install it](#install-it) with `"mediaforge[speak] @ URL"` instead of the
-URL. It needs a release later than 0.2.0.
+If you installed mediaforge, repeat the command of [Install it](#install-it) with
+`"mediaforge[speak] @ URL"` instead of the URL. It needs a release later than 0.2.0.
 
 ## In the browser
 
@@ -176,13 +180,14 @@ uv run mediaforge lookup downloaded.mp4                        # was it archived
 
 ## How it works
 
-The browser and the command line are two doors to the same tools, so both give the same results.
+The browser and the command line are two doors to the same tools, so what is in both gives the same
+results.
 
 ```mermaid
 flowchart TD
     browser["Browser<br/>Svelte"] --> server["Local server<br/>FastAPI, 127.0.0.1 only"]
     terminal["Command line<br/>Typer"] --> tools
-    server --> tools["Tools<br/>mux · split · sheet · snapshots<br/>transcribe · speak · archive"]
+    server --> tools["Tools<br/>mux · split · sheet · snapshots<br/>transcribe · cutout · speak · archive"]
     tools --> ffmpeg["FFmpeg"]
     tools --> models["Models<br/>to transcribe, cut out and speak"]
     originals[("Your files")] -. "only read" .-> tools
@@ -215,5 +220,8 @@ The pictures on this page come from a video made for them, with a synthetic voic
 
 ## License
 
-[MIT](LICENSE). The speech models are downloaded apart and have
-[their own licenses](docs/commands.md#transcribe-speech-to-markdown).
+[MIT](LICENSE). The models are downloaded apart and have their own licenses: those
+[to transcribe](docs/commands.md#which-model-to-choose),
+[to cut out](docs/commands.md#cutout-remove-the-background-of-pictures), one of them for non-commercial
+use only, and [to speak](docs/commands.md#which-voice-to-choose). `speak` also uses GPL libraries,
+[installed only if you ask for them](#to-read-texts-aloud).
