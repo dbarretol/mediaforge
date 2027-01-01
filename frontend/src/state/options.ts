@@ -28,7 +28,6 @@ export const freshOptions = () => ({
     format: 'wav' as 'wav' | 'flac' | 'm4a',
     track: 1,
     outputDir: null as string | null,
-    overwrite: false,
   },
   cutout: {
     more: [] as string[],

@@ -55,6 +55,16 @@ export type SpeechModel = 'parakeet' | 'cohere';
 /** What tells the subject of a picture from its background. */
 export type CutoutModel = 'birefnet' | 'rmbg';
 
+/** The voice and the music of a song, made before. */
+export interface Stems {
+  files: string[];
+  kind: 'wav' | 'flac' | 'm4a';
+  /** Later ones are numbered from 2. */
+  number: number;
+  /** In seconds. */
+  modified: number;
+}
+
 /** The song, its voice and its music: the loudest of each part of its time, from 0 to 1. */
 export interface Waves {
   /** The track of the song that was separated. */
@@ -219,7 +229,15 @@ export const api = {
     call<{ size: number; freed: number }>('POST', 'models/remove', { model }),
   /** A smaller copy of a speech saved as WAV. */
   asM4a: (id: number) => call<Job>('POST', `jobs/${id}/m4a`),
-  waves: (id: number) => call<Waves>('GET', `jobs/${id}/waves`),
+  /** What was separated before, the last one first, and the number that the next one would get. */
+  foundStems: (songs: string[], format: Stems['kind'], output_dir: string | null) =>
+    call<{ song: string; number: number; results: Stems[] }[]>('POST', 'stems/found', {
+      songs,
+      format,
+      output_dir,
+    }),
+  waves: (song: string, files: string[], track: number) =>
+    call<Waves>('POST', 'stems/waves', { song, files, track }),
   letGo: (id: number) => call<null>('POST', `jobs/${id}/let-go`),
   /** The one chosen or, without it, the one beside the recording: null if there is none. */
   openTranscript: (path: string, transcript: string | null) =>
@@ -239,4 +257,5 @@ export const speechUrl = (job: number) => `/api/jobs/${job}/speech`;
 export const stemUrl = (job: number, part: number) => `/api/jobs/${job}/stem/${part}`;
 export const pictureUrl = (job: number) => `/api/jobs/${job}/picture`;
 export const summaryUrl = (job: number) => `/api/jobs/${job}/summary`;
+export const folderOf = (path: string) => path.replace(/[\\/][^\\/]*$/, '');
 export const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;

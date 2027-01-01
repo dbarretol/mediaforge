@@ -45,26 +45,28 @@ const track = $derived(app.tool === 'mux' ? app.audio?.sounds[0] : undefined);
 /** Of the separated song: the song itself is 0, and then come its parts. */
 let part = $state(0);
 let waves = $state.raw<Waves | null>(null);
-const stemsId = $derived(app.stems?.id);
+/** Changes too if the same files are made again. */
+const stemsKey = $derived(app.stems && `${app.stems.files[0]} ${app.stems.modified}`);
 $effect(() => {
-  const id = stemsId;
+  const key = stemsKey;
+  const song = app.video?.path;
+  const track = app.options.stems.track;
   part = 0;
   waves = null;
-  if (id === undefined) return;
-  // The list of jobs is renewed often, and only another result matters.
-  const files = untrack(() => app.stems?.outputs ?? []);
+  if (!key || !song) return;
+  const files = untrack(() => app.stems?.files ?? []);
   void app.attempt(async () => {
     // So that they can be listened to in step with the song.
     for (const file of files) await api.open(file, true);
-    const found = await api.waves(id);
-    if (id === stemsId) waves = found;
+    const found = await api.waves(song, files, track);
+    if (key === stemsKey) waves = found;
   });
 });
 /** Heard instead of the sound of the file, if it is not that one. */
 const stem = $derived.by(() => {
   if (!app.video || !app.stems || !waves) return null;
   const { path, duration, sounds } = app.video;
-  if (part) return { path: app.stems.outputs[part - 1], stream: 0, duration, offset: 0 };
+  if (part) return { path: app.stems.files[part - 1], stream: 0, duration, offset: 0 };
   return waves.stream === sounds[0]?.index
     ? null
     : { path, stream: waves.stream, duration, offset: 0 };
