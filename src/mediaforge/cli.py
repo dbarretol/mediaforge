@@ -475,11 +475,17 @@ def stems_command(
         typer.Option("--output-dir", "-o", help="Folder for the results. By default, each one's."),
     ] = None,
     overwrite: Overwrite = False,
+    keep_both: Annotated[
+        bool,
+        typer.Option("--keep-both", help="If there are results already, number the new ones."),
+    ] = False,
 ) -> None:
     """Separate the voice of a song from its music: <name>_vocals.wav and <name>_instrumental.wav.
 
     All the work is done on this computer. The first time, the model is downloaded. A little of
     one part can be heard in the other."""
+    if overwrite and keep_both:
+        raise typer.BadParameter("Choose --overwrite or --keep-both, not both.")
     tools = StemTools()
     _say_licence(stem_models.LICENCE_NOTES[tools.choice], tools)
 
@@ -493,6 +499,7 @@ def stems_command(
                 kind=kind,
                 track=track,
                 overwrite=overwrite,
+                keep=keep_both,
                 on_stage=show,
             )
             diary.append(done.checked)

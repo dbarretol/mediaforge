@@ -82,8 +82,8 @@ from mediaforge.split.cuts import CutList, read_cuts, write_cuts
 from mediaforge.split.plan import output_folder
 from mediaforge.stems import models as stem_models
 from mediaforge.stems.run import Format as StemFormat
+from mediaforge.stems.run import find_results, free_number, separate
 from mediaforge.stems.run import outputs as stem_files
-from mediaforge.stems.run import separate
 from mediaforge.stems.tools import StemTools
 from mediaforge.transcribe import models
 from mediaforge.transcribe.run import Options, hear, transcribe
@@ -380,6 +380,14 @@ class StemsIn(BaseModel):
     track: Annotated[int, Field(ge=1)] = 1
     output_dir: Path | None = None
     overwrite: bool = False
+    keep: bool = False
+    """Number the new results if there are some already, instead of replacing them."""
+
+
+class StemWavesIn(BaseModel):
+    song: str
+    files: Annotated[list[Path], Field(min_length=1)]
+    track: Annotated[int, Field(ge=1)] = 1
 
 
 Part = Annotated[float, Field(ge=0, le=1)]
@@ -937,15 +945,43 @@ def create_app(workspace: Workspace) -> FastAPI:
                         kind=body.format,
                         track=body.track,
                         overwrite=body.overwrite,
+                        keep=body.keep,
                         on_stage=stage,
                         cancel=cancel,
                     )
                     diary.append(done.checked)
-                return Outcome(done.files, done.notes, done.checked, body)
+                return Outcome(done.files, done.notes, done.checked)
 
             return jobs.add("stems", path.name, work, path)
 
         return [show(job(*one)) for one in folders]
+
+    @app.post("/api/stems/found")
+    def found_stems(body: StemsIn) -> list[dict[str, Any]]:
+        """For each song, what was separated before, and the number that the next one would get."""
+        return [
+            {
+                "song": str(song),
+                "number": free_number(song, folder, body.format),
+                "results": [asdict(one) for one in find_results(song, folder)],
+            }
+            for song in body.songs
+            for folder in [body.output_dir or song.parent]
+        ]
+
+    @app.post("/api/stems/waves")
+    def stem_waves(body: StemWavesIn) -> dict[str, Any]:
+        """How loud a song and its parts are along its time, and the track they come from."""
+        media = workspace.opened(body.song)
+        if all(body.files != one.files for one in find_results(media.path, body.files[0].parent)):
+            raise HTTPException(404, "The voice or the music is no longer there.")
+        track = audio_track(media, body.track).index
+        sounds = [(media.path, track), *((file, 0) for file in body.files)]
+        with ThreadPoolExecutor(len(sounds)) as pool:
+            drawn = pool.map(
+                lambda one: waves(one[0], one[1], media.duration, WAVE_COLUMNS), sounds
+            )
+            return {"stream": track, "sounds": list(drawn)}
 
     @app.post("/api/cutout")
     def cutouts(body: CutoutIn) -> list[dict[str, Any]]:
@@ -1226,20 +1262,6 @@ def create_app(workspace: Workspace) -> FastAPI:
         if not 0 <= number < len(made.outputs):
             raise HTTPException(404, "There is no such result.")
         return FileResponse(made.outputs[number], headers={"Cache-Control": "no-cache"})
-
-    @app.get("/api/jobs/{job_id}/waves")
-    def stem_waves(job_id: int) -> dict[str, Any]:
-        """How loud the song and its parts are along its time, and the track they come from."""
-        made = stems_of(job_id)
-        assert isinstance(made.kept, StemsIn)
-        media = probe(made.sources[0])
-        track = audio_track(media, made.kept.track).index
-        sounds = [(media.path, track), *((file, 0) for file in made.outputs)]
-        with ThreadPoolExecutor(len(sounds)) as pool:
-            drawn = pool.map(
-                lambda one: waves(one[0], one[1], media.duration, WAVE_COLUMNS), sounds
-            )
-            return {"stream": track, "sounds": list(drawn)}
 
     @app.post("/api/jobs/{job_id}/m4a")
     def smaller(job_id: int) -> dict[str, Any]:

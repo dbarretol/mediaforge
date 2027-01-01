@@ -1,5 +1,7 @@
 """From a song, or a video with music, to its voice and its music."""
 
+import itertools
+import re
 import shutil
 import tempfile
 from collections.abc import Callable
@@ -29,6 +31,7 @@ _CODECS: dict[Format, tuple[str, ...]] = {
     "flac": ("-c:a", "flac", "-sample_fmt", "s16"),
     "m4a": ("-c:a", "aac", "-b:a", "256k"),
 }
+_KINDS: dict[str, Format] = {".wav": "wav", ".flac": "flac", ".m4a": "m4a"}
 _FRAME = 4 * CHANNELS
 """Bytes of a moment of sound while working."""
 
@@ -41,8 +44,44 @@ class Separated:
     checked: Checked
 
 
-def outputs(path: Path, folder: Path, kind: Format = "wav") -> list[Path]:
-    return [folder / f"{path.stem}_{name}.{kind}" for name in NAMES]
+@dataclass(frozen=True)
+class Found:
+    """The voice and the music of a song, made before."""
+
+    files: list[Path]
+    kind: Format
+    number: int
+    modified: float
+
+
+def outputs(path: Path, folder: Path, kind: Format = "wav", number: int = 1) -> list[Path]:
+    ending = f"_{number}" if number > 1 else ""
+    return [folder / f"{path.stem}_{name}{ending}.{kind}" for name in NAMES]
+
+
+def free_number(path: Path, folder: Path, kind: Format) -> int:
+    """The first one with both names free, so that earlier results stay. 1 is without number."""
+    return next(
+        n
+        for n in itertools.count(1)
+        if not any(out.exists() for out in outputs(path, folder, kind, n))
+    )
+
+
+def find_results(path: Path, folder: Path) -> list[Found]:
+    """What ``separate`` left in ``folder`` for a song, the last one first."""
+    voice = re.compile(rf"{re.escape(path.stem)}_{NAMES[0]}(?:_([2-9]|[1-9]\d+))?")
+    found: list[Found] = []
+    for file in folder.iterdir() if folder.is_dir() else ():
+        name = voice.fullmatch(file.stem)
+        kind = _KINDS.get(file.suffix)
+        if name is None or kind is None:
+            continue
+        number = int(name[1] or 1)
+        files = outputs(path, folder, kind, number)
+        if all(one.is_file() for one in files):
+            found.append(Found(files, kind, number, files[0].stat().st_mtime))
+    return sorted(found, key=lambda one: (one.modified, one.number), reverse=True)
 
 
 def separate(
@@ -53,12 +92,14 @@ def separate(
     kind: Format = "wav",
     track: int = 1,
     overwrite: bool = False,
+    keep: bool = False,
     on_stage: Stage | None = None,
     cancel: Event | None = None,
 ) -> Separated:
     """Write in ``folder`` the voice and the music of a song, as long as the original.
 
-    ``load`` is called once all is checked."""
+    ``load`` is called once all is checked. With ``keep``, if there are results already the new
+    ones get a number."""
 
     def stage(text: str, done: float) -> None:
         if cancel is not None and cancel.is_set():
@@ -66,7 +107,7 @@ def separate(
         if on_stage is not None:
             on_stage(text, done)
 
-    outs = outputs(path, folder, kind)
+    outs = outputs(path, folder, kind, free_number(path, folder, kind) if keep else 1)
     for out in outs:
         check_output(out, [path], overwrite=overwrite)
     media = probe(path)
