@@ -114,11 +114,11 @@ uv tool install --python 3.13 "mediaforge[speak] @ https://github.com/dbarretol/
 
 ## In the browser
 
-Open a video and say what to do with it. A picture goes straight to
+Open a video or a recording and say what to do with it. A picture goes straight to
 Cutout, and a text to Speak. The list at the top of the panel changes to another tool, and **All
 tools** goes back to this page:
 
-![The page to choose a tool: Mux, Split, Sheet, Snapshots, Transcribe and Archive, each with a drawing of what it does](docs/images/choose.png)
+![The page to choose a tool: Mux, Split, Sheet, Snapshots, Transcribe, Separate and Archive, each with a drawing of what it does](docs/images/choose.png)
 
 The button at the top right says what it is about to do, such as **Split into 4 parts**, and what is
 missing if it cannot yet. **Results**, beside it, shows how the work goes from any page.
