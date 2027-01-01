@@ -220,6 +220,8 @@ class DroppedIn(BaseModel):
 
 class ModelsIn(BaseModel):
     model: AnyModel = "parakeet"
+    voice: voice_models.Voice = "man"
+    """Which one of a model that speaks."""
     speakers: bool = False
     """Whether to get the ones that tell speakers apart as well."""
 
@@ -227,6 +229,7 @@ class ModelsIn(BaseModel):
 class RemoveIn(BaseModel):
     model: AnyModel | None = None
     """Only this one, or all the speech models."""
+    voice: voice_models.Voice = "man"
 
 
 class PathIn(BaseModel):
@@ -352,6 +355,7 @@ class SpeakIn(TextIn):
     file: Path | None = None
     """Where the text comes from, for the name. What is read aloud is ``text``."""
     model: voice_models.Choice = "piper"
+    voice: voice_models.Voice = "man"
     format: SoundFormat = "wav"
     listen: bool = False
     output_dir: Path | None = None
@@ -472,7 +476,7 @@ def show(job: Job) -> dict[str, Any]:
         "original": original and {"path": str(original.source), "size": original.stamp[0]},
         "error": on_screen(job.error),
         "cutout": cutout and {"model": cutout.model, "drawn": bool(cutout.outlines)},
-        "voice": speech and speech.model,
+        "speech": speech and {"model": speech.model, "voice": speech.voice},
         "outputs": [str(path) for path in job.outputs],
     }
 
@@ -724,10 +728,13 @@ def create_app(workspace: Workspace) -> FastAPI:
             },
             "voices": {
                 choice: {
-                    "to_download": VoiceTools(choice).to_download(),
-                    "size": downloads.on_disk((model,), root),
+                    voice: {
+                        "to_download": VoiceTools(choice, voice).to_download(),
+                        "size": downloads.on_disk((model,), root),
+                    }
+                    for voice, model in both.items()
                 }
-                for choice, model in voice_models.FOR_SPEECH.items()
+                for choice, both in voice_models.FOR_SPEECH.items()
             },
             "can_speak": is_installed(),
             "speech_dir": str(speech_folder()),
@@ -742,7 +749,7 @@ def create_app(workspace: Workspace) -> FastAPI:
                 CutoutTools(choice).download(staged(report), cancel)
                 return Outcome([], [f"{name} is ready."])
             if choice == "piper" or choice == "kokoro":
-                VoiceTools(choice).download(staged(report), cancel)
+                VoiceTools(choice, body.voice).download(staged(report), cancel)
                 return Outcome([], [f"{name} is ready."])
             SpeechTools(choice, tell_apart=body.speakers).download(staged(report), cancel)
             return Outcome([], ["The speech models are ready."])
@@ -760,7 +767,7 @@ def create_app(workspace: Workspace) -> FastAPI:
         if body.model == "piper" or body.model == "kokoro":
             if jobs.busy({"models", "speak"}):
                 raise MediaError("A job may need this voice. Wait until it ends, or stop it.")
-            voice = (voice_models.FOR_SPEECH[body.model],)
+            voice = (voice_models.FOR_SPEECH[body.model][body.voice],)
             gone = downloads.remove(voice, downloads.models_folder())
             return {"size": gone.size, "freed": gone.freed}
         if jobs.busy({"models", "transcribe", "archive", "speak"}):
@@ -891,7 +898,7 @@ def create_app(workspace: Workspace) -> FastAPI:
         ways = read_pronunciations(pronunciations_file())
         check_text(prepare(body.text, ways))
         folder = body.folder()
-        tools, ears = VoiceTools(body.model), SpeechTools()
+        tools, ears = VoiceTools(body.model, body.voice), SpeechTools()
         files = [body.file] if body.file else []
 
         def work(report: Report, cancel: Event) -> Outcome:
@@ -900,13 +907,14 @@ def create_app(workspace: Workspace) -> FastAPI:
             def listen(path: Path) -> str:
                 return hear(path, lambda: ears.load(stage, cancel), stage, cancel)
 
-            asked = body.model_dump(include={"model", "format", "listen"})
+            asked = body.model_dump(include={"model", "voice", "format", "listen"})
             with recorded("speak", *files, **asked) as diary:
                 done = speak(
                     body.text,
                     folder,
                     lambda: tools.load(stage, cancel),
                     model=body.model,
+                    voice=body.voice,
                     kind=body.format,
                     pronunciations=ways,
                     listen=listen if body.listen else None,

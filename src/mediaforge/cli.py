@@ -447,6 +447,11 @@ def cutout_command(
     _for_each(pictures, output_dir, make, deep=recursive, find=find_pictures)
 
 
+VoiceOption = Annotated[
+    voice_models.Voice, typer.Option(help="The voice of a man or of a woman, with both models.")
+]
+
+
 @app.command("speak")
 def speak_command(
     texts: Annotated[
@@ -457,6 +462,7 @@ def speak_command(
         str | None, typer.Option("--text", help="Read this, instead of a file.")
     ] = None,
     model: Annotated[voice_models.Choice, typer.Option(help=_VOICE_HELP)] = "piper",
+    voice: VoiceOption = "man",
     say: Annotated[
         list[str] | None,
         typer.Option(metavar="WORD=SOUND", help="How to say a word, such as “PDF=pe de efe”."),
@@ -484,7 +490,7 @@ def speak_command(
     overwrite: Overwrite = False,
     yes: Annotated[bool, typer.Option("--yes", "-y", help="Do not ask about long texts.")] = False,
 ) -> None:
-    """Read texts in Spanish aloud, with the voice of a man: <name>_speech_<model>.wav.
+    """Read texts in Spanish aloud: <name>_speech_<model>.wav.
 
     For more than 2 minutes, some 370 words, it asks first, as it may take a while. All the work
     is done on this computer. The first time, the model is downloaded."""
@@ -501,18 +507,21 @@ def speak_command(
     if not yes and not _agreed(sources, ways, model):
         typer.echo("Nothing was written.")
         return
-    tools, ears = VoiceTools(model), SpeechTools()
+    tools, ears = VoiceTools(model, voice), SpeechTools()
 
     def read(source: Path | str, folder: Path, progress: Progress) -> Spoken:
         files = [source] if isinstance(source, Path) else []
         show = _stages(Path(files[0].name if files else "Text"), progress)
 
-        with recorded("speak", *files, model=model, format=kind, listen=listen) as diary:
+        with recorded(
+            "speak", *files, model=model, voice=voice, format=kind, listen=listen
+        ) as diary:
             done = speak(
                 source,
                 folder,
                 lambda: tools.load(show),
                 model=model,
+                voice=voice,
                 kind=kind,
                 pronunciations=ways,
                 listen=(lambda path: hear(path, lambda: ears.load(show), show)) if listen else None,
@@ -588,7 +597,7 @@ def models_command(context: typer.Context) -> None:
     root = downloads.models_folder()
     uses = [(choice, (model,)) for choice, model in models.FOR_TEXT.items()]
     cutouts = [(choice, (model,)) for choice, model in cutout_models.FOR_CUTOUT.items()]
-    voices = [(choice, (model,)) for choice, model in voice_models.FOR_SPEECH.items()]
+    voices = [(choice, voice_models.of(choice)) for choice in voice_models.FOR_SPEECH]
     speech = (*uses, ("any", models.FOR_ANY), ("speakers", models.FOR_SPEAKERS))
     for use, group in (*speech, *cutouts, *voices):
         for model in group:
@@ -655,6 +664,7 @@ def models_download_command(
     speakers: Annotated[
         bool, typer.Option("--speakers", help="Also the ones that tell speakers apart.")
     ] = False,
+    voice: VoiceOption = "man",
 ) -> None:
     """Download the models now, instead of the first time that they are needed.
 
@@ -669,7 +679,7 @@ def models_download_command(
             return
         if model == "piper" or model == "kokoro":
             with _progress() as progress:
-                VoiceTools(model).download(_stages(Path("Models"), progress))
+                VoiceTools(model, voice).download(_stages(Path("Models"), progress))
             typer.echo("The voice is ready.")
             return
         with _progress() as progress:
@@ -686,9 +696,11 @@ def models_remove_command(
 ) -> None:
     """Delete the models to free their space. They are downloaded again when needed."""
     root = downloads.models_folder()
-    named = {**models.FOR_TEXT, **cutout_models.FOR_CUTOUT, **voice_models.FOR_SPEECH}
+    one = {**models.FOR_TEXT, **cutout_models.FOR_CUTOUT}
+    named = {name: (each,) for name, each in one.items()}
+    named |= {choice: voice_models.of(choice) for choice in voice_models.FOR_SPEECH}
     every_one = (*models.every(), *cutout_models.every(), *voice_models.every())
-    chosen = (named[model],) if model else every_one
+    chosen = named[model] if model else every_one
     size = cutout_models.on_disk(chosen, root)
     if not size:
         typer.echo("There are no models to delete on this computer.")
