@@ -1,8 +1,8 @@
 # mediaforge
 
-**Everyday work with audio, video and pictures, on your own computer:** replace the sound of a video, cut it
-into parts, see it at a glance, turn speech into text, and keep the essence of the ones that take
-too much space. In the browser or from the command line, built on [FFmpeg](https://ffmpeg.org).
+**Everyday work with audio, video and pictures, on your own computer:** replace the sound of a video,
+cut it into parts, see it at a glance, turn speech into text, remove the background of a picture, and
+keep the essence of the videos that take too much space. In the browser or from the command line, built on [FFmpeg](https://ffmpeg.org).
 
 ![The Split tool: a video, three marks on its timeline, and the list of the parts that they make](docs/images/split.png)
 
@@ -32,7 +32,7 @@ What you can count on:
 - **No half-made files.** An unfinished result never gets the final name. If something fails or you
   stop it, nothing is left.
 - **Checked.** `mux`, `split` and `archive` compare each result with the original, and `transcribe`
-  looks for speech left without text. `sheet` and `snapshots` check that they show the
+  looks for speech left without text. `cutout` checks the size and the colours. `sheet` and `snapshots` check that they show the
   right moments. All of them say what they [found](docs/commands.md#what-is-checked).
 - **Private.** Everything runs on your computer, and your files are never uploaded. The network is
   only used to download the models, the first time that you transcribe or cut out a picture.
@@ -91,8 +91,9 @@ uv run mediaforge sheet talk.mkv
 
 ## In the browser
 
-Open a video, a recording or a picture, and say what to do with it. The list at the top of the panel changes to another tool, and
-**All tools** goes back to this page:
+Open a video and say what to do with it. A recording goes straight to Transcribe, and a picture to
+Cutout. The list at the top of the panel changes to another tool, and **All tools** goes back to this
+page:
 
 ![The page to choose a tool: Mux, Split, Sheet, Snapshots, Transcribe and Archive, each with a drawing of what it does](docs/images/choose.png)
 
@@ -119,11 +120,11 @@ are two models to choose from, and the page says
 
 ![A transcript beside its video: the word that is heard is lit up, and a doubtful one is marked](docs/images/transcribe.png)
 
-**Cutout:** open a picture, or several, and see each one beside its cutout, or slide
-a line over it to compare them, on white, on dark or on any colour. The page says which of the [two models](docs/commands.md#cutout-remove-the-background-of-pictures)
-are on your computer, with a button to download or delete each one. If
-the background is full of things, and some of them stay, draw around what you want to keep: the model looks
-again only there, and the rest goes.
+**Cutout:** open a picture, or several, and slide a line over each one to compare it with its cutout, on
+white, on dark or on any colour. If the background is full of things, and some of them stay, draw
+around what you want to keep: the model looks again only there, and the rest goes. The page says which
+of the [two models](docs/commands.md#cutout-remove-the-background-of-pictures) are on your computer,
+with a button to download or delete each one.
 
 **Archive:** keep the essence of a video, watch its summary, find out whether you had it already, and
 then, if you want, send the original to the Recycle Bin.

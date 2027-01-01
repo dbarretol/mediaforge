@@ -137,7 +137,7 @@ Checked: all 219771 pictures, identical; all 171696 packets of sound, identical;
 | `mux` | The picture, the new audio, where it starts, and where the result ends |
 | `archive` | That the summary, the sheet and the fingerprint cover the picture from start to end |
 | `sheet`, `snapshots` | That the pictures cover the video from start to end, and that the first, the middle and the last one, read again, are of the moment that they say |
-| `cutout` | That it has the size of the picture, that the subject has its colours, and that something was found, but not everything |
+| `cutout` | That it has the size of the picture, that the subject has its colours (or almost, in a WebP), and that something was found, but not everything |
 | `transcribe` | That the sound was read to its end, that there is no speech without text, and that every word reached the files |
 
 - If something does not match, a line starts with `Warning:`, the exit code is 1, and the result is
@@ -269,15 +269,16 @@ uv run mediaforge models remove                 # deletes them all, after asking
 ## cutout: remove the background of pictures
 
 ```bash
-uv run mediaforge cutout photo.jpg                  # writes photo_cutout_rmbg.png, transparent
-uv run mediaforge cutout C:\Pictures -o C:\Cutouts   # every picture in the folder
-uv run mediaforge cutout photo.jpg --model birefnet     # if the first is not enough
-uv run mediaforge cutout photo.jpg --format webp    # writes photo_cutout_rmbg.webp, much smaller
+uv run mediaforge cutout photo.jpg                    # writes photo_cutout_rmbg.png, transparent
+uv run mediaforge cutout C:\Pictures -o C:\Cutouts  # every picture in the folder
+uv run mediaforge cutout photo.jpg --model birefnet   # if the first is not enough
+uv run mediaforge cutout photo.jpg --format webp      # writes photo_cutout_rmbg.webp, much smaller
 ```
 
-The result is a PNG of the same size, or a WebP with `--format webp`. The subject keeps its colours, and its edge loses the colour of
-the old background, so that it can be put on another one. The pictures never leave your computer: the
-network is only used to download the model, the first time.
+The result is a PNG of the same size, or a WebP with `--format webp`. The subject
+keeps its colours, and its edge loses the colour of the old background, so that it can be put on
+another one. The pictures never leave your computer: the network is only used to download the model,
+the first time.
 
 - **Glass, smoke, fire and other transparent things often come out wrong.** When much of the subject
   is half transparent, a warning says so. Not all of them are noticed: look at the result.
@@ -306,8 +307,9 @@ network is only used to download the model, the first time.
 | License | **Non-commercial use only** | MIT |
 
 The error goes from 0 to 1, and less is better. It compares the edge with one cut out by hand, in
-photos of [AIM-500](https://github.com/JizhiziLi/AIM). With so few, the two models are about even. Start
-with RMBG and, if hair or a fine edge comes out wrong, try BiRefNet. For commercial work, use only BiRefNet.
+photos of [AIM-500](https://github.com/JizhiziLi/AIM). With so few, the two models are about even.
+Start with RMBG and, if hair or a fine edge comes out wrong, try BiRefNet. For commercial work, use
+only BiRefNet.
 
 BiRefNet runs on [OpenVINO](https://docs.openvino.ai), which uses the graphics card of Intel
 computers. A card can give a wrong result without any error, so the first picture is done on the
