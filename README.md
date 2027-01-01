@@ -143,8 +143,9 @@ are two models to choose from, and the page says
 
 ![A transcript beside its video: the word that is heard is lit up, and a doubtful one is marked](docs/images/transcribe.png)
 
-**Separate:** songs or videos with music. You get the voice and the music in two files, and listen to both
-on the page. The page says what to know about [its model](docs/commands.md#stems-separate-the-voice-of-a-song-from-its-music)
+**Separate:** songs or videos with music. You get the voice and the music in two files. The page draws the
+waves of the song, the voice and the music, one under the other: change from one to another without losing the
+moment, or click on a wave to listen from there. It also says what to know about [its model](docs/commands.md#stems-separate-the-voice-of-a-song-from-its-music)
 before downloading it.
 
 **Cutout:** open a picture, or several, and slide a line over each one to compare it with its cutout, on
