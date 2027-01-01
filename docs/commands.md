@@ -268,7 +268,7 @@ uv run mediaforge models remove                 # deletes them all, after asking
 - It only deletes the files of the models, not others that may be in that folder.
 - They can be deleted at any time, except while something is being transcribed, archived, cut out,
   read aloud or downloaded.
-- The next time, each tool downloads again what it needs. In Transcribe and in Cutout, the interface shows
+- The next time, each tool downloads again what it needs. In Transcribe, in Cutout and in Speak, the interface shows
   which ones are here, with a button to download or delete each one.
 
 #### Where they come from, and whether they are still there
@@ -364,6 +364,7 @@ uv run mediaforge speak notes.txt --say "OTI=oficina de tecnología" --overwrite
 | `--say WORD=SOUND` | How to say a word. It can be repeated |
 | `--format wav\|m4a` | `m4a` takes several times less space. By default, `wav` |
 | `--listen` | Transcribe the result, to find words that are missing. Slower, and it downloads the usual model of `transcribe` (660 MB) |
+| `--yes` | Do not ask about long texts |
 | `--overwrite` | Replace the result if it exists |
 
 ### Which voice to choose
@@ -385,8 +386,9 @@ both stay.
 
 ### The text
 
-- **Up to 2 minutes**, some 370 words. A longer one is refused before starting, and no speech is ever
-  cut.
+- **For more than 2 minutes**, some 370 words, it asks first and says how long it may take. `--yes`
+  (`-y`) does not ask. Nothing is ever cut. The voices were listened to with texts of up to a minute
+  and a half: listen to the longer ones.
 - An empty line separates two paragraphs, and is heard as a pause. The marks of Markdown are not read.
 - **Figures are said in words:** dates, times, percentages, prices and numbers, with `1.250` and
   `1,250` as the same number. `$` is read as “dólares”: for another currency, write its name. The
@@ -401,6 +403,18 @@ both stay.
   ```
 
   Some usual ones, such as “software” and “marketing”, are already there.
+
+### On the page
+
+Open a text, or press **Write or paste a text**. What you type is kept in your browser until you press
+**Forget them**, and the file that you opened is never changed.
+
+- The result goes beside the file or, if you typed the text, to `Music\mediaforge-speech` in your user
+  folder. You can choose another.
+- A new result does not replace an earlier one: it gets a number, such as `speech_piper_2.wav`.
+- **Words that it says wrong** changes the same list, `pronunciations.txt`, and **What the voice reads**
+  shows the text after the figures and that list.
+- **Look for missing words** is the same as `--listen`.
 
 The voice was made by a computer: say so when someone could take it for a person.
 
@@ -457,7 +471,7 @@ flowchart TD
 
 ```bash
 uv run mediaforge ui                 # opens the browser
-uv run mediaforge ui talk.mkv        # with a video, a recording or a picture open
+uv run mediaforge ui talk.mkv        # with a video, a recording, a picture or a text open
 ```
 
 `--port` changes the port of the local server, which is 8060, and `--no-browser` does not open the

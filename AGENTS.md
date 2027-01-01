@@ -65,7 +65,8 @@
 - `frontend/` is the interface (Svelte, TypeScript, Vite). `state/sound.ts` keeps a separate sound
   in step with the picture. `state/tools.ts` lists the tools, for the page that asks what to do and for
   the panel; each panel gives the main button its text and its reason with `app.offer`.
-  A picture has only one tool, `cutout`, which is therefore not on that page. `state/transcript.ts` has
+  A picture has only one tool, `cutout`, which is therefore not on that page. A text has a page of its
+  own, with `state/script.svelte.ts`, as everything else starts from `app.video`. `state/transcript.ts` has
   the changes to a transcript, without the page, and `state/review.svelte.ts` saves them. The build goes
   to `server/dist`, which is not in the repository.
 - `benchmarks/` compares speech models on public recordings, which are downloaded and never
