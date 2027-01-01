@@ -82,7 +82,7 @@ from mediaforge.split.cuts import CutList, read_cuts, write_cuts
 from mediaforge.split.plan import output_folder
 from mediaforge.stems import models as stem_models
 from mediaforge.stems.run import Format as StemFormat
-from mediaforge.stems.run import find_results, free_number, separate
+from mediaforge.stems.run import Parts, find_results, free_number, separate
 from mediaforge.stems.run import outputs as stem_files
 from mediaforge.stems.tools import StemTools
 from mediaforge.transcribe import models
@@ -376,6 +376,7 @@ class TranscribeIn(BaseModel):
 
 class StemsIn(BaseModel):
     songs: Annotated[list[Path], Field(min_length=1)]
+    parts: Parts = "voice"
     format: StemFormat = "wav"
     track: Annotated[int, Field(ge=1)] = 1
     output_dir: Path | None = None
@@ -936,12 +937,18 @@ def create_app(workspace: Workspace) -> FastAPI:
             def work(report: Report, cancel: Event) -> Outcome:
                 stage = staged(report)
                 with recorded(
-                    "stems", path, model=tools.choice, format=body.format, track=body.track
+                    "stems",
+                    path,
+                    model=tools.choice,
+                    parts=body.parts,
+                    format=body.format,
+                    track=body.track,
                 ) as diary:
                     done = separate(
                         path,
                         folder,
                         lambda: tools.load(stage, cancel),
+                        parts=body.parts,
                         kind=body.format,
                         track=body.track,
                         overwrite=body.overwrite,
@@ -962,7 +969,7 @@ def create_app(workspace: Workspace) -> FastAPI:
         return [
             {
                 "song": str(song),
-                "number": free_number(song, folder, body.format),
+                "number": free_number(song, folder, body.format, body.parts),
                 "results": [asdict(one) for one in find_results(song, folder)],
             }
             for song in body.songs
@@ -974,7 +981,7 @@ def create_app(workspace: Workspace) -> FastAPI:
         """How loud a song and its parts are along its time, and the track they come from."""
         media = workspace.opened(body.song)
         if all(body.files != one.files for one in find_results(media.path, body.files[0].parent)):
-            raise HTTPException(404, "The voice or the music is no longer there.")
+            raise HTTPException(404, "Some of the parts are no longer there.")
         track = audio_track(media, body.track).index
         sounds = [(media.path, track), *((file, 0) for file in body.files)]
         with ThreadPoolExecutor(len(sounds)) as pool:
@@ -1252,7 +1259,7 @@ def create_app(workspace: Workspace) -> FastAPI:
         if made is None or not made.outputs:
             raise HTTPException(404, "There is no such result.")
         if not all(file.is_file() for file in made.outputs):
-            raise HTTPException(404, "The voice or the music is no longer there.")
+            raise HTTPException(404, "Some of the parts are no longer there.")
         return made
 
     @app.get("/api/jobs/{job_id}/stem/{number}")

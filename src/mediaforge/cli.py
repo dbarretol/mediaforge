@@ -54,7 +54,7 @@ from mediaforge.split.cuts import read_cuts
 from mediaforge.split.plan import SplitPlan, output_folder
 from mediaforge.stems import models as stem_models
 from mediaforge.stems.run import Format as StemFormat
-from mediaforge.stems.run import separate
+from mediaforge.stems.run import Parts, separate
 from mediaforge.stems.tools import StemTools
 from mediaforge.times import format_time, parse_time
 from mediaforge.transcribe import models
@@ -464,6 +464,10 @@ def stems_command(
         list[Path],
         typer.Argument(exists=True, help="Songs or videos, or folders with them inside."),
     ],
+    parts: Annotated[
+        Parts,
+        typer.Option(help="The voice and the music, or also each instrument in its own file."),
+    ] = "voice",
     kind: Annotated[
         StemFormat,
         typer.Option("--format", help="flac takes less, and m4a much less, losing a little."),
@@ -482,6 +486,9 @@ def stems_command(
 ) -> None:
     """Separate the voice of a song from its music: <name>_vocals.wav and <name>_instrumental.wav.
 
+    With --parts instruments: vocals, drums, bass, guitar, piano and other, which has the rest. The
+    piano is the least reliable.
+
     All the work is done on this computer. The first time, the model is downloaded. A little of
     one part can be heard in the other."""
     if overwrite and keep_both:
@@ -491,11 +498,14 @@ def stems_command(
 
     def make(path: Path, folder: Path, progress: Progress) -> tuple[str, Checked]:
         show = _stages(path, progress)
-        with recorded("stems", path, model=tools.choice, format=kind, track=track) as diary:
+        with recorded(
+            "stems", path, model=tools.choice, parts=parts, format=kind, track=track
+        ) as diary:
             done = separate(
                 path,
                 folder,
                 lambda: tools.load(show),
+                parts=parts,
                 kind=kind,
                 track=track,
                 overwrite=overwrite,
@@ -505,8 +515,9 @@ def stems_command(
             diary.append(done.checked)
         for note in done.notes:
             progress.console.print(f"- {path.name}: {note}", markup=False, highlight=False)
-        voice, music = done.files
-        return f"{voice} and {music.name}", done.checked
+        voice, *middle, last = done.files
+        names = ", ".join([str(voice), *(file.name for file in middle)])
+        return f"{names} and {last.name}", done.checked
 
     _for_each(songs, output_dir, make, deep=recursive, find=find_songs)
 

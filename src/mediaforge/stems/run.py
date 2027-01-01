@@ -1,10 +1,11 @@
-"""From a song, or a video with music, to its voice and its music."""
+"""From a song, or a video with music, to its voice and its music, or to each instrument."""
 
 import itertools
 import re
 import shutil
 import tempfile
 from collections.abc import Callable
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Event
@@ -14,7 +15,7 @@ import numpy as np
 
 from mediaforge.errors import Cancelled, MediaError
 from mediaforge.media.ffmpeg import LOOK_FURTHER, run_ffmpeg
-from mediaforge.media.files import STEM_ENDINGS
+from mediaforge.media.files import INSTRUMENT_ENDINGS, STEM_ENDINGS
 from mediaforge.media.output import check_output, finished_files
 from mediaforge.media.packets import Checked, try_to_check
 from mediaforge.media.probe import Media, Stream, audio_track, probe
@@ -25,7 +26,14 @@ from mediaforge.stems.pieces import Song, count, separated
 Format = Literal["wav", "flac", "m4a"]
 """WAV and FLAC lose nothing of the result, and FLAC takes less. M4A takes several times less."""
 
-NAMES = tuple(ending.removeprefix("_") for ending in STEM_ENDINGS)
+Parts = Literal["voice", "instruments"]
+"""The voice and all the rest, or each instrument apart."""
+
+NAMES: dict[Parts, tuple[str, ...]] = {
+    "voice": tuple(ending.removeprefix("_") for ending in STEM_ENDINGS),
+    "instruments": tuple(ending.removeprefix("_") for ending in INSTRUMENT_ENDINGS),
+}
+"""In the order of the results. All of them start with the voice."""
 _CODECS: dict[Format, tuple[str, ...]] = {
     "wav": ("-c:a", "pcm_s16le"),
     "flac": ("-c:a", "flac", "-sample_fmt", "s16"),
@@ -46,31 +54,34 @@ class Separated:
 
 @dataclass(frozen=True)
 class Found:
-    """The voice and the music of a song, made before."""
+    """The parts of a song, made before."""
 
     files: list[Path]
+    parts: Parts
     kind: Format
     number: int
     modified: float
 
 
-def outputs(path: Path, folder: Path, kind: Format = "wav", number: int = 1) -> list[Path]:
+def outputs(
+    path: Path, folder: Path, kind: Format = "wav", number: int = 1, parts: Parts = "voice"
+) -> list[Path]:
     ending = f"_{number}" if number > 1 else ""
-    return [folder / f"{path.stem}_{name}{ending}.{kind}" for name in NAMES]
+    return [folder / f"{path.stem}_{name}{ending}.{kind}" for name in NAMES[parts]]
 
 
-def free_number(path: Path, folder: Path, kind: Format) -> int:
-    """The first one with both names free, so that earlier results stay. 1 is without number."""
+def free_number(path: Path, folder: Path, kind: Format, parts: Parts = "voice") -> int:
+    """The first one with all the names free, so that earlier results stay. 1 is without number."""
     return next(
         n
         for n in itertools.count(1)
-        if not any(out.exists() for out in outputs(path, folder, kind, n))
+        if not any(out.exists() for out in outputs(path, folder, kind, n, parts))
     )
 
 
 def find_results(path: Path, folder: Path) -> list[Found]:
     """What ``separate`` left in ``folder`` for a song, the last one first."""
-    voice = re.compile(rf"{re.escape(path.stem)}_{NAMES[0]}(?:_([2-9]|[1-9]\d+))?")
+    voice = re.compile(rf"{re.escape(path.stem)}{STEM_ENDINGS[0]}(?:_([2-9]|[1-9]\d+))?")
     found: list[Found] = []
     for file in folder.iterdir() if folder.is_dir() else ():
         name = voice.fullmatch(file.stem)
@@ -78,9 +89,11 @@ def find_results(path: Path, folder: Path) -> list[Found]:
         if name is None or kind is None:
             continue
         number = int(name[1] or 1)
-        files = outputs(path, folder, kind, number)
-        if all(one.is_file() for one in files):
-            found.append(Found(files, kind, number, files[0].stat().st_mtime))
+        for parts in NAMES:
+            files = outputs(path, folder, kind, number, parts)
+            if all(one.is_file() for one in files):
+                # Both can share the voice, but not the last one.
+                found.append(Found(files, parts, kind, number, files[-1].stat().st_mtime))
     return sorted(found, key=lambda one: (one.modified, one.number), reverse=True)
 
 
@@ -89,6 +102,7 @@ def separate(
     folder: Path,
     load: Callable[[], Engine],
     *,
+    parts: Parts = "voice",
     kind: Format = "wav",
     track: int = 1,
     overwrite: bool = False,
@@ -96,7 +110,7 @@ def separate(
     on_stage: Stage | None = None,
     cancel: Event | None = None,
 ) -> Separated:
-    """Write in ``folder`` the voice and the music of a song, as long as the original.
+    """Write in ``folder`` the parts of a song, as long as the original.
 
     ``load`` is called once all is checked. With ``keep``, if there are results already the new
     ones get a number."""
@@ -107,7 +121,8 @@ def separate(
         if on_stage is not None:
             on_stage(text, done)
 
-    outs = outputs(path, folder, kind, free_number(path, folder, kind) if keep else 1)
+    number = free_number(path, folder, kind, parts) if keep else 1
+    outs = outputs(path, folder, kind, number, parts)
     for out in outs:
         check_output(out, [path], overwrite=overwrite)
     media = probe(path)
@@ -115,7 +130,7 @@ def separate(
     notes = _changes(stream, kind)
     with tempfile.TemporaryDirectory(prefix="mediaforge-", ignore_cleanup_errors=True) as place:
         work = Path(place)
-        _check_space(media, work)
+        _check_space(media, work, len(outs))
         engine = load()
         stage("Reading", 0)
         raw = work / "song.f32"
@@ -131,17 +146,17 @@ def separate(
         )
         if raw.stat().st_size < _FRAME:
             raise MediaError(f"The audio of {path.name} is empty.")
-        parts = [work / f"{name}.f32" for name in NAMES]
-        peak = _separate(raw, parts, engine, stage)
+        sounds = {name: work / f"{name}.f32" for name in NAMES[parts]}
+        peak = _separate(raw, sounds, engine, stage)
         raw.unlink(missing_ok=True)
         gain = min(1.0, 1 / peak) if peak else 1.0
         if gain < 1:
             notes.append(
-                f"Both are {-20 * np.log10(gain):.1f} dB quieter than in the original, "
-                "as they would be distorted otherwise."
+                f"{'Both' if len(outs) == 2 else 'All'} are {-20 * np.log10(gain):.1f} dB "
+                "quieter than in the original, as they would be distorted otherwise."
             )
         with finished_files(outs, overwrite=overwrite) as done:
-            for number, (part, out) in enumerate(zip(parts, outs, strict=True)):
+            for number, (part, out) in enumerate(zip(sounds.values(), outs, strict=True)):
                 stage("Writing", number / len(outs))
                 sound = ["-f", "f32le", "-ar", str(RATE), "-ac", str(CHANNELS), "-i", str(part)]
                 volume = ["-af", f"volume={gain:.8f}:precision=float"] if gain < 1 else []
@@ -150,21 +165,28 @@ def separate(
             stage("Writing", 1)
     if on_stage is not None:
         on_stage("Checking", 0)
-    return Separated(outs, notes, try_to_check(lambda: check_stems(media, stream, outs, cancel)))
+    # Few songs have every instrument.
+    some = parts == "instruments"
+    checked = try_to_check(lambda: check_stems(media, stream, outs, cancel, may_lack=some))
+    return Separated(outs, notes, checked)
 
 
-def _separate(raw: Path, parts: list[Path], engine: Engine, stage: Stage) -> float:
-    """Write the voice and the rest, and return the loudest sample."""
+def _separate(raw: Path, sounds: dict[str, Path], engine: Engine, stage: Stage) -> float:
+    """Write each part in its file, and return the loudest sample."""
     song = Song(raw)
     pieces, peak = count(len(song), engine.length), 0.0
-    voice = engine.parts.index("vocals")
+    rest = [number for number, part in enumerate(engine.parts) if part != "vocals"]
+    made_of = {
+        name: rest if name == "instrumental" else [engine.parts.index(name)] for name in sounds
+    }
     stage("Separating", 0)
-    with parts[0].open("wb") as vocals, parts[1].open("wb") as music:
+    with ExitStack() as files:
+        writers = {name: files.enter_context(file.open("wb")) for name, file in sounds.items()}
         for number, found in enumerate(separated(song, engine), start=1):
-            rest = np.delete(found, voice, axis=0).sum(axis=0)
-            for sound, file in ((found[voice], vocals), (rest, music)):
+            for name, writer in writers.items():
+                sound = found[made_of[name]].sum(axis=0)
                 peak = max(peak, float(np.abs(sound).max()))
-                file.write(sound.T.astype(np.float32).tobytes())
+                writer.write(sound.T.astype(np.float32).tobytes())
             stage("Separating", number / pieces)
     return peak
 
@@ -182,9 +204,9 @@ def _changes(stream: Stream, kind: Format) -> list[str]:
     return notes
 
 
-def _check_space(media: Media, work: Path) -> None:
-    """The song, its two parts and some more, while working."""
-    needed = int(media.duration * RATE * _FRAME * 3.5)
+def _check_space(media: Media, work: Path, parts: int) -> None:
+    """The song, its parts and some more, while working."""
+    needed = int(media.duration * RATE * _FRAME * (parts + 1.5))
     if shutil.disk_usage(work).free < needed:
         raise MediaError(
             f"There is not enough free space to work: {needed / 1e9:.1f} GB are needed in {work}."
