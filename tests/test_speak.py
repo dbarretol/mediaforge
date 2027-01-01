@@ -21,7 +21,7 @@ from mediaforge.speak import models, tools
 from mediaforge.speak.check import check_speech, not_heard
 from mediaforge.speak.engine import Sound
 from mediaforge.speak.kokoro import pack
-from mediaforge.speak.numbers import say_numbers
+from mediaforge.speak.numbers import has_bare_dollars, say_numbers
 from mediaforge.speak.run import ASK_OVER, Spoken, prepare, speak
 from mediaforge.speak.sound import trimmed
 from mediaforge.speak.text import (
@@ -82,6 +82,31 @@ def do(
         ("-5 grados", "menos cinco grados"),
         ("en 1999. Luego", "en mil novecientos noventa y nueve. Luego"),
         ("007", "cero cero siete"),
+        ("200 mil personas, 200 mil pesos", "doscientas mil personas, doscientos mil pesos"),
+        ("de 200 a 300 personas", "de doscientas a trescientas personas"),
+        ("Versión 1.2.3.", "Versión uno punto dos punto tres."),
+        (
+            "192.168.1.10 y 1.250.000",
+            "ciento noventa y dos punto ciento sesenta y ocho punto uno punto diez"
+            " y un millón doscientos cincuenta mil",
+        ),
+        ("1/2 taza, 1/2 kilo y 1/2", "media taza, medio kilo y un medio"),
+        ("3/4 de hora, 2 1/2 tazas", "tres cuartos de hora, dos y media tazas"),
+        ("24/7", "veinticuatro/siete"),
+        ("3.er lugar, 1er piso", "tercer lugar, primer piso"),
+        ("1ra, 2do, 7ma y 10mo", "primera, segundo, séptima y décimo"),
+        ("El 3.no", "El tres.no"),  # a missing space, not an ordinal
+        ("MX$500, $500 MXN, $500 pesos", ", ".join(["quinientos pesos"] * 3)),
+        ("$2 millones de pesos, 20 EUR", "dos millones de pesos, veinte euros"),
+        ("555-123-4567", "cinco cinco cinco, uno dos tres, cuatro cinco seis siete"),
+        ("(55) 1234 5678", "cinco cinco, uno dos tres cuatro, cinco seis siete ocho"),
+        (
+            "+52 55 1234 5678",
+            "más cinco dos, cinco cinco, uno dos tres cuatro, cinco seis siete ocho",
+        ),
+        ("10-15 minutos, 10-15 €", "diez a quince minutos, diez a quince euros"),
+        ("3-1", "tres-uno"),
+        ("15-03-2026", "quince de marzo de dos mil veintiséis"),
         ("F10, mp3 y 4K", "F10, mp3 y 4K"),  # a name, which espeak-ng knows how to spell
     ],
 )
@@ -126,6 +151,33 @@ def test_markdown_is_read_without_its_marks(tmp_path: Path) -> None:
         "dos.",
         "snake_case_name sigue.",
     ]
+
+
+def test_lists_and_tables_are_read_point_by_point(tmp_path: Path) -> None:
+    assert paragraphs("Compra:\n1. Pan\n2) Huevos\n- Leche") == [
+        "Compra:",
+        "1. Pan.",
+        "2. Huevos.",
+        "Leche.",
+    ]
+    assert paragraphs("A las\n8:30, con\n-5 grados") == ["A las 8:30, con -5 grados."]
+    file = tmp_path / "table.md"
+    file.write_text(
+        "Precios\n\n| Día | Precio |\n|:---|---:|\n| **Lunes** | 20 |\n| Martes | |\n\nA | B\n",
+        encoding="utf-8",
+    )
+    assert paragraphs(read_text(file)) == [
+        "Precios.",
+        "Día, Precio.",
+        "Lunes, 20.",
+        "Martes.",
+        "A | B.",
+    ]
+
+
+def test_only_a_bare_dollar_sign_is_warned_about() -> None:
+    assert has_bare_dollars("Cuesta $500.")
+    assert not any(map(has_bare_dollars, ["US$5", "MX$5", "$5 MXN", "$5 pesos", "nada"]))
 
 
 def test_a_text_in_another_encoding_says_what_to_do(tmp_path: Path) -> None:
