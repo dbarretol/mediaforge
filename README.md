@@ -54,7 +54,7 @@ You need:
 ### Install it
 
 ```bash
-uv tool install --python 3.13 https://github.com/dbarretol/mediaforge/releases/download/v0.3.1/mediaforge-0.3.1-py3-none-any.whl
+uv tool install --python 3.13 https://github.com/dbarretol/mediaforge/releases/download/v0.4.0/mediaforge-0.4.0-py3-none-any.whl
 mediaforge ui                  # in the browser
 mediaforge sheet talk.mkv      # or from the command line
 ```
@@ -109,7 +109,7 @@ uv sync --extra speak          # in a clone of the repository
 If you installed mediaforge, close it and run this instead of the command of [Install it](#install-it):
 
 ```bash
-uv tool install --python 3.13 "mediaforge[speak] @ https://github.com/dbarretol/mediaforge/releases/download/v0.3.1/mediaforge-0.3.1-py3-none-any.whl"
+uv tool install --python 3.13 "mediaforge[speak] @ https://github.com/dbarretol/mediaforge/releases/download/v0.4.0/mediaforge-0.4.0-py3-none-any.whl"
 ```
 
 ## In the browser
