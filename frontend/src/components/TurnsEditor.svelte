@@ -4,16 +4,14 @@ import { tick } from 'svelte';
 import { api } from '../api';
 import { app } from '../state/app.svelte';
 import type { Script } from '../state/script.svelte';
-import { addAfter, isBlank, move, other, swap, type Turn, turnOf } from '../state/turns';
+import { addAfter, isBlank, move, other, type Turn, turnOf } from '../state/turns';
 import Icon from './Icon.svelte';
-import Modal from './Modal.svelte';
 
 let { script }: { script: Script } = $props();
 
 const NAMES = { man: 'Man', woman: 'Woman' };
 const turns = $derived(script.turns);
 let list = $state<HTMLElement>();
-let pasted = $state<string | null>(null);
 /** The last one deleted, to bring it back. */
 let gone = $state.raw<{ turn: Turn; at: number } | null>(null);
 
@@ -52,14 +50,12 @@ function onkeydown(e: KeyboardEvent, at: number) {
   add(at);
 }
 
-async function usePasted() {
-  const text = pasted ?? '';
-  await app.attempt(async () => {
-    const who = await script.readTurns(text);
-    gone = null;
-    if (who) app.say(who);
-  });
-  pasted = null;
+async function asText() {
+  quiet();
+  gone = null;
+  script.showPlain();
+  await tick();
+  document.getElementById('plain')?.focus();
 }
 
 // --- Listening to one ---
@@ -102,10 +98,23 @@ async function listen(turn: Turn) {
 </script>
 
 <div class="row tools">
-  <button type="button" onclick={() => (pasted = '')}>Paste a script…</button>
-  <button type="button" onclick={() => (script.turns = swap(turns))} disabled={isBlank(turns)}>Swap the voices</button>
+  {#if script.plain !== null}
+  <button type="button" onclick={() => script.showTurns()} disabled={Boolean(script.wrong)}>Show the turns</button>
+  {:else}
+  <button type="button" onclick={asText}>Write or paste as text</button>
+  <button type="button" onclick={() => script.swap()} disabled={isBlank(turns)}>Swap the voices</button>
   {#if gone}<button type="button" class="link" onclick={bringBack}>Bring back the deleted turn</button>{/if}
+  {/if}
+  {#if script.who && !script.wrong}<span class="muted">{script.who}</span>{/if}
 </div>
+
+{#if script.plain !== null}
+<label class="visually-hidden" for="plain">Conversation as text</label>
+<textarea id="plain" lang="es" value={script.plain} oninput={(e) => script.writePlain(e.currentTarget.value)} aria-describedby="wrong"
+  placeholder={'=== Luis ===\nHola. ¿Cómo va el viaje?\n\n=== Ana ===\n¡Muy bien! Ya tengo los boletos.'}></textarea>
+<p id="wrong" class={{ hint: !script.wrong, 'callout warn': script.wrong }} role="status">
+  {#if script.wrong}{script.wrong}{:else}Who speaks goes above each turn: two names, or <code>=== 1 ===</code> for the man and <code>=== 2 ===</code> for the woman. With names, the second one to speak is the woman, and you can swap them in the turns.{/if}</p>
+{:else}
 
 <ol bind:this={list} aria-label="Turns">
   {#each turns as turn, at (turn.id)}
@@ -130,15 +139,6 @@ async function listen(turn: Turn) {
   <button type="button" onclick={() => add(turns.length - 1)}>Add a turn</button>
   <span class="hint"><kbd>Enter</kbd> adds the next one, with the other voice. <kbd>Shift+Enter</kbd> starts a new line.</span>
 </div>
-
-{#if pasted !== null}
-  <Modal title="Paste a script" onClose={() => (pasted = null)} onSubmit={usePasted}>
-    <label class="field"><span>Who speaks goes above each turn</span>
-      <textarea class="script" lang="es" rows="12" bind:value={pasted} placeholder={'=== Luis ===\nHola. ¿Cómo va el viaje?\n\n=== Ana ===\n¡Muy bien! Ya tengo los boletos.'}></textarea></label>
-    <p class="hint">Two names, or <code>=== 1 ===</code> for the man and <code>=== 2 ===</code> for the woman. With names, the second one to speak is the woman: you can swap them later. <code>Ana: Hola.</code> also works.</p>
-    {#if !isBlank(turns)}<p class="callout warn">It takes the place of the turns that are here now.</p>{/if}
-    {#snippet buttons()}<button type="submit" class="primary" disabled={!pasted?.trim()}>Use it</button>{/snippet}
-  </Modal>
 {/if}
 
 <style>
@@ -148,7 +148,7 @@ async function listen(turn: Turn) {
   .man .voice, .man .voice:hover { background: var(--accent-bg); border-color: var(--accent-soft); }
   .woman .voice, .woman .voice:hover { background: var(--warn-bg); border-color: var(--warn-line); }
   textarea { width: 100%; padding: 0.35rem var(--space-2); resize: none; font: inherit; font-size: var(--text-md); line-height: 1.5; color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); field-sizing: content; }
-  .script { resize: vertical; font-size: var(--text-sm); field-sizing: fixed; }
+  #plain { flex: 1; min-height: 14rem; padding: var(--space-4); line-height: 1.6; field-sizing: fixed; }
   .actions { display: flex; padding-top: 0.125rem; }
   .wait { font-weight: 700; }
   code { overflow-wrap: anywhere; }

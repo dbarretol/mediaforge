@@ -29,4 +29,23 @@ export function move(turns: Turn[], at: number, by: -1 | 1): Turn[] {
 export const swap = (turns: Turn[]): Turn[] =>
   turns.map((turn) => ({ ...turn, voice: other(turn.voice) }));
 
+/** Who has each voice, when the script has names. */
+export type Names = Partial<Record<Voice, string>>;
+
+const NUMBERS = { man: '1', woman: '2' };
+
+/** As it is pasted, or given to the command. */
+export const asScript = (turns: Turn[], names: Names): string =>
+  turns
+    .filter((turn) => turn.text.trim())
+    .map(({ voice, text }) => `=== ${names[voice] ?? NUMBERS[voice]} ===\n${text.trim()}`)
+    .join('\n\n');
+
+/** Whether someone who already had a voice would get the other one. */
+export const isSwapped = (found: Names, known: Names): boolean =>
+  (['man', 'woman'] as const).some((voice) => {
+    const name = found[voice]?.toLowerCase();
+    return name !== undefined && name === known[other(voice)]?.toLowerCase();
+  });
+
 export const isBlank = (turns: Turn[]): boolean => turns.every((turn) => !turn.text.trim());

@@ -205,6 +205,8 @@ export const api = {
   /** Only one, or all the speech models. */
   removeModels: (model: SpeechModel | CutoutModel | null) =>
     call<{ size: number; freed: number }>('POST', 'models/remove', { model }),
+  /** A smaller copy of a speech saved as WAV. */
+  asM4a: (id: number) => call<Job>('POST', `jobs/${id}/m4a`),
   letGo: (id: number) => call<null>('POST', `jobs/${id}/let-go`),
   /** The one chosen or, without it, the one beside the recording: null if there is none. */
   openTranscript: (path: string, transcript: string | null) =>

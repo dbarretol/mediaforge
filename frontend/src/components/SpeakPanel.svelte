@@ -170,6 +170,8 @@ async function pickFolder() {
 
 const missing = $derived.by(() => {
   if (defaults && !defaults.can_speak) return 'The part that speaks is not installed.';
+  if (script.talking && script.plain !== null && script.wrong)
+    return script.wrong.endsWith('…') ? script.wrong : 'The script is not right yet.';
   if (script.talking && isBlank(script.turns)) return 'Write what one of them says.';
   if (!script.talking && !script.text.trim()) return 'Write or paste a text.';
   if (script.talking && !(options.pause >= 0 && options.pause <= 2))

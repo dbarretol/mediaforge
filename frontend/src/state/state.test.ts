@@ -16,7 +16,18 @@ import {
   setSpeaker,
   splitAt,
 } from './transcript';
-import { addAfter, isBlank, move, swap, turnOf } from './turns';
+import { addAfter, asScript, isBlank, isSwapped, move, swap, turnOf } from './turns';
+
+test('a conversation is written as a script, and keeps who has each voice', () => {
+  const turns = [turnOf('woman', ' Hola: sí. '), turnOf('man', ' '), turnOf('man', 'Vale')];
+  expect(asScript(turns, {})).toBe('=== 2 ===\nHola: sí.\n\n=== 1 ===\nVale');
+  expect(asScript(turns, { woman: 'Ana' })).toBe('=== Ana ===\nHola: sí.\n\n=== 1 ===\nVale');
+  // The first one to speak is taken for the man, unless it is known that she is not.
+  expect(isSwapped({ man: 'ANA', woman: 'Luis' }, { man: 'Luis', woman: 'Ana' })).toBe(true);
+  expect(isSwapped({ man: 'Ana' }, { woman: 'Ana' })).toBe(true);
+  expect(isSwapped({ man: 'Luis', woman: 'Eva' }, { man: 'Luis', woman: 'Ana' })).toBe(false);
+  expect(isSwapped({}, {})).toBe(false);
+});
 
 test('the turns of a conversation alternate, move and swap their voices', () => {
   const one = [turnOf('man', 'Hola')];
